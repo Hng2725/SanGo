@@ -221,6 +221,7 @@ export function withAuthGuard<P extends object>(Component: ComponentType<P>, opt
 - [x] `components/`: các component ở mục 8 của `docs/Thiết kế/00_HE_THONG_THIET_KE.md` (`BrandLogo`, `CourtLines`, `PageHeader`, `Section`, `StatusDot`, `EmptyState`, `FullPageSpinner`, `RHFInput`/`RHFPassword`/`RHFSelect`/`RHFTextArea`, `ConfirmAction`, `DashboardShell`), có kiểu props đầy đủ, đúng ở dark mode, mobile-first.
 - [x] `common/utils/format.ts`: `formatCurrency`, `formatDate`, `formatDateTime`, `formatTimeRange(startAt, endAt)` (theo giờ VN, dùng dayjs + offset hoặc hàm shared), `cn()` (clsx).
 - [x] `layouts/`: `MainLayout`, `AuthLayout`, `CustomerLayout`, `OwnerLayout`, `AdminLayout` – **làm đúng bố cục, kích thước, chuyển động ở `docs/Thiết kế/01_Hung_GIAO_DIEN.md` mục A, B, C, D**. Menu là mảng cấu hình để người khác thêm mục bằng 1 dòng.
+- [x] `CustomerLayout` dùng chung `DashboardShell` với chủ sân và quản trị viên, giữ các mục theo vai trò và mục Tìm sân.
 - [x] `pages/`: `HomePage` (placeholder), `NotFoundPage` (404), `ErrorPage` (`useRouteError`, phân biệt `isRouteErrorResponse`), `ForbiddenPage` (403) – theo mục K và phần placeholder của file thiết kế. Mỗi trang gọi `useDocumentTitle`.
 - [x] `test/setup.ts` (jest-dom, MSW `server.listen/resetHandlers/close`), `test/msw/server.ts`, `test/msw/handlers.ts` (handler mặc định `/api/auth/me`), `test/test-utils.tsx`:
 

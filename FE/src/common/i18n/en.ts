@@ -9,6 +9,7 @@ export const en: Record<TranslationKey, string> = {
   registerOwner: 'Register a venue',
   logout: 'Sign out',
   profile: 'Profile',
+  account: 'Account',
   users: 'Users',
   dashboard: 'Dashboard',
   owner: 'Manage venues',

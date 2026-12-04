@@ -103,7 +103,7 @@ Quy tắc đúng mục 6.8 tổng quan (ADMIN bỏ qua mốc giờ nhưng vẫn 
 - [x] `api/myBookingsApi.ts`: `getMyBookings`, `getBooking(id)` (tag `Booking`), `cancelBooking` (invalidate `Booking`, `Availability`).
 - [x] `components/BookingStatusBadge.tsx` (export – người khác dùng): màu + nhãn theo `BOOKING_STATUS_LABELS` (`Record<BookingStatus, { label; className }>`).
 - [x] `pages/MyBookingsPage.tsx` (`/me/bookings`): tab "Sắp tới" / "Đã qua" / "Đã hủy-từ chối" + lọc trạng thái (đồng bộ URL), danh sách thẻ đơn (mã, cụm sân, sân, ngày giờ, tổng tiền, badge), phân trang, EmptyState có nút "Tìm sân".
-- [x] `pages/BookingDetailPage.tsx` (`/me/bookings/:id`, title "Đơn SGxxxx"): thông tin đơn, **bảng breakdown giá**, **timeline trạng thái**, hạn hủy miễn phí ("Hủy miễn phí trước 16:00 20/11"), các nút theo `allowedActions`:
+- [x] `pages/BookingDetailPage.tsx` (`/me/bookings/:id`, title "Đơn SGxxxx"): tóm tắt lịch đặt và tổng tiền, **bảng giá theo khung giờ**, **lịch sử trạng thái**, hạn hủy miễn phí ("Hủy miễn phí trước 16:00 20/11"), các nút theo `allowedActions`:
   - **Hủy** → `ConfirmDialog` nhập lý do → gọi API → `message.success("Đã hủy đơn")` + cập nhật badge; 409 hiển thị lý do (quá hạn).
   - **Đánh giá** (COMPLETED, chưa đánh giá) → `ReviewForm` (D5).
   - **Khiếu nại** → `ComplaintForm` (D6) điền sẵn venue + booking.

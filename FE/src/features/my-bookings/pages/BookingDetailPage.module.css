@@ -1,0 +1,171 @@
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-block-end: 12px;
+  font-weight: 500;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border: 1px solid var(--sg-line);
+  border-radius: 999px;
+  background: var(--sg-surface);
+  font-weight: 500;
+}
+
+.status :global(.status-dot-muted) {
+  color: var(--sg-stone);
+}
+
+.details {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.summary,
+.notes {
+  display: grid;
+  gap: 12px 20px;
+  margin: 0;
+}
+
+.summary {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  padding: 16px;
+  border: 1px solid var(--sg-line);
+  border-radius: 8px;
+  background: var(--sg-base);
+}
+
+.notes {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  margin-block-start: 16px;
+}
+
+.summary dt,
+.notes dt,
+.secondary,
+.priceLabel,
+.event time,
+.empty {
+  color: var(--sg-stone);
+  font-size: 13px;
+}
+
+.summary dd,
+.notes dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.notes dd,
+.comment {
+  max-width: 60ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.venueLink {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.timeRange {
+  display: grid;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.total dd {
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.actions,
+.deadline {
+  margin-block-start: 16px;
+}
+
+.supporting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.supporting > section {
+  flex: 1 1 290px;
+}
+
+.supporting > .pricing {
+  flex-grow: 1.3;
+}
+
+.priceTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.priceTable th,
+.priceTable td {
+  padding: 10px 8px;
+  border-block-end: 1px solid var(--sg-line);
+  text-align: start;
+  vertical-align: top;
+}
+
+.priceTable th {
+  background: var(--sg-base);
+  color: var(--sg-stone);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.priceTable :is(th, td):last-child {
+  padding-inline-start: 4px;
+  text-align: end;
+}
+
+.priceTable td:last-child {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.priceTable tr:last-child td {
+  border-block-end: 0;
+}
+
+.priceLabel {
+  display: block;
+  margin-block-start: 4px;
+  overflow-wrap: anywhere;
+}
+
+.timeline,
+.empty {
+  margin: 0;
+}
+
+.event {
+  display: grid;
+  gap: 2px;
+}
+
+.event time {
+  font-variant-numeric: tabular-nums;
+}

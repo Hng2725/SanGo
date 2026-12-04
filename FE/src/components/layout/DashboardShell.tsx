@@ -27,7 +27,10 @@ export function DashboardShell({ title, rootLabel, items, actions, children }: D
   const location = useLocation();
   const navigate = useNavigate();
   const { t } = useLanguage();
-  const selected = items.find((item) => item.href === location.pathname) ?? items[0];
+  const selected =
+    items
+      .filter(({ href }) => location.pathname === href || location.pathname.startsWith(`${href}/`))
+      .sort((a, b) => b.href.length - a.href.length)[0] ?? items[0];
   const menu = (
     <Menu
       theme="dark"

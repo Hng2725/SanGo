@@ -288,27 +288,6 @@ p {
   font-size: 12px;
   margin: -8px 0 8px;
 }
-.account-layout {
-  display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
-  gap: 24px;
-}
-.account-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.account-nav a {
-  padding: 10px 12px;
-  border-radius: 8px;
-  color: var(--sg-ink);
-}
-.account-nav a:hover {
-  background: var(--sg-base);
-}
-.account-content {
-  min-width: 0;
-}
 .dashboard-shell {
   min-height: 100dvh;
 }
@@ -673,13 +652,8 @@ p {
     padding: 18px 16px;
     flex-direction: column;
   }
-  .account-layout,
   .profile-grid {
     grid-template-columns: 1fr;
-  }
-  .account-nav {
-    flex-direction: row;
-    overflow-x: auto;
   }
   .profile-summary {
     position: static;
@@ -2043,44 +2017,6 @@ p {
 .ant-btn.logout-action:not(:disabled):hover {
   color: var(--sg-logout);
   background: color-mix(in srgb, var(--sg-logout) 10%, var(--sg-surface));
-}
-.account-layout {
-  grid-template-columns: 220px minmax(0, 1fr);
-}
-.account-nav .ant-menu {
-  border-inline-end: 0 !important;
-  background: transparent;
-}
-.account-nav .ant-menu-item-selected::before {
-  content: '';
-  position: absolute;
-  top: 11px;
-  left: -10px;
-  width: 3px;
-  height: 20px;
-  border-radius: 0 2px 2px 0;
-  background: var(--sg-primary);
-}
-.account-tabs {
-  grid-column: 1 / -1;
-}
-.account-tabs .ant-tabs-nav-wrap {
-  overflow: auto;
-  scrollbar-width: none;
-}
-.account-tabs .ant-tabs-nav-wrap::-webkit-scrollbar {
-  display: none;
-}
-.account-tabs .ant-tabs-tab {
-  white-space: nowrap;
-}
-@media (max-width: 991px) {
-  .account-layout {
-    display: block;
-  }
-  .account-tabs {
-    margin-bottom: 20px;
-  }
 }
 @media (max-width: 767px) {
   .main-desktop-actions,

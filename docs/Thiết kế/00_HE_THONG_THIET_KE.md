@@ -266,7 +266,7 @@ body { margin: 0; -webkit-font-smoothing: antialiased; }
 | `FullPageSpinner` | `Spin` | Logo + Spin, hiện sau 300ms để tránh nháy |
 | `RHFInput`, `RHFPassword`, `RHFSelect`, `RHFTextArea` | `Form.Item` + `Controller` | Nối react-hook-form với antd: `validateStatus='error'` + `help={error.message}`. Form dùng `<Form layout="vertical" component="form" onFinish={…}>` |
 | `ConfirmAction` | `modal.confirm` (App.useApp) | Hộp xác nhận có tiêu đề nói rõ hành động, nút xác nhận gọi đúng tên hành động |
-| `DashboardShell` | `Layout`, `Sider`, `Menu`, `Drawer` | Khung khu quản trị dùng chung cho Owner và Admin (xem `01_Hung_GIAO_DIEN.md` mục 4) |
+| `DashboardShell` | `Layout`, `Sider`, `Menu`, `Drawer` | Khung điều hướng dùng chung cho Khách hàng, Chủ sân và Quản trị viên (xem `01_Hung_GIAO_DIEN.md` mục C) |
 
 ---
 

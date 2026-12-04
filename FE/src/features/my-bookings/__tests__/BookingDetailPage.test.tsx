@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/test-utils';
 import { server } from '@/test/msw/server';
@@ -31,6 +31,26 @@ const booking = {
 };
 
 describe('BookingDetailPage', () => {
+  it('căn giá theo khung giờ và giữ đúng ngày khi lịch đặt qua nửa đêm', async () => {
+    const startAt = '2026-11-20T16:00:00.000Z';
+    const endAt = '2026-11-20T17:00:00.000Z';
+    server.use(http.get('/api/bookings/booking-1', () => HttpResponse.json({
+      data: {
+        ...booking,
+        startAt,
+        endAt,
+        priceBreakdown: [{ startAt, endAt, price: 300000, label: 'Giờ vàng' }],
+      },
+    })));
+
+    renderWithProviders(<BookingDetailPage />, { route: '/me/bookings/booking-1', path: '/me/bookings/:id' });
+
+    const prices = await screen.findByRole('table', { name: 'Chi tiết giá' });
+    const row = within(prices).getByRole('row', { name: /20\/11\/2026 23:00.*21\/11\/2026 00:00/ });
+    expect(within(row).getByText('Giờ vàng')).toBeVisible();
+    expect(within(row).getByText('300.000 ₫')).toBeVisible();
+  });
+
   it('cho phép nhập lý do và gửi yêu cầu hủy', async () => {
     const user = userEvent.setup();
     let payload: unknown;
@@ -45,7 +65,7 @@ describe('BookingDetailPage', () => {
     );
 
     renderWithProviders(<BookingDetailPage />, { route: '/me/bookings/booking-1', path: '/me/bookings/:id' });
-    expect(await screen.findByText('Đã xác nhận')).toBeInTheDocument();
+    expect(await screen.findAllByText('Đã xác nhận')).not.toHaveLength(0);
     await user.click(screen.getByRole('button', { name: 'Hủy đơn' }));
     await user.type(screen.getByPlaceholderText('Lý do hủy (không bắt buộc)'), 'Có việc đột xuất');
     await user.click(screen.getByRole('button', { name: 'Xác nhận hủy' }));
@@ -66,7 +86,7 @@ describe('BookingDetailPage', () => {
     renderWithProviders(<BookingDetailPage />, { route: '/me/bookings/booking-1', path: '/me/bookings/:id' });
     expect(await screen.findByText('Sân sạch sẽ')).toBeInTheDocument();
     expect(screen.getByText('Cảm ơn bạn')).toBeInTheDocument();
-    expect(screen.getByText(/Đã xác nhận ·/)).toBeInTheDocument();
+    expect(screen.getByText('Đã xác nhận')).toBeInTheDocument();
     expect(screen.queryByText(/CONFIRMED/)).not.toBeInTheDocument();
     expect(screen.queryByText(/2026-11-20T11:00:00/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Đánh giá' })).not.toBeInTheDocument();

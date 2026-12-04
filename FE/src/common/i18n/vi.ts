@@ -7,6 +7,7 @@ export const vi = {
   registerOwner: 'Đăng ký chủ sân',
   logout: 'Đăng xuất',
   profile: 'Hồ sơ',
+  account: 'Tài khoản',
   users: 'Người dùng',
   dashboard: 'Tổng quan',
   owner: 'Quản lý sân',
