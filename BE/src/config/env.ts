@@ -6,6 +6,11 @@ export const envSchema = z.object({
   JWT_EXPIRES_IN: z.string().default('1d'),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   APP_URL: z.string().url().default('http://localhost:5173'),
+  PUBLIC_API_URL: z
+    .string()
+    .url()
+    .regex(/^https?:\/\//)
+    .optional(),
   MAIL_ENABLED: z
     .enum(['true', 'false'])
     .default('false')

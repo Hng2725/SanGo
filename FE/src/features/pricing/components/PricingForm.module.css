@@ -19,6 +19,21 @@
   max-width: 100%;
 }
 
+.ruleLabelGroup {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.ruleLabelField {
+  flex: 1;
+  min-width: 0;
+}
+
+.ruleLabelText {
+  white-space: nowrap;
+}
+
 .basePrice {
   width: 100%;
   max-width: 280px;

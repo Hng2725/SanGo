@@ -6,8 +6,8 @@ import type { Marker as LeafletMarker } from 'leaflet';
 import {
   DEFAULT_VN_CENTER,
   MAP_ATTRIBUTION,
+  MAP_MARKER_ICON,
   MAP_TILE_URL,
-  setupLeafletIcons,
 } from '../leaflet-setup';
 
 export interface LocationPickerProps {
@@ -40,7 +40,6 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
   onChange,
   height = 360,
 }) => {
-  setupLeafletIcons();
   const { token } = theme.useToken();
   const markerRef = useRef<LeafletMarker>(null);
 
@@ -125,6 +124,7 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
                 ref={markerRef}
                 draggable
                 eventHandlers={markerEventHandlers}
+                icon={MAP_MARKER_ICON}
                 position={markerPosition}
               />
             </>

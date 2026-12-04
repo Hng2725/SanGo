@@ -2,6 +2,14 @@ import { z } from 'zod';
 import { SPORTS } from '../constants/sports';
 import { phoneVnSchema } from './common.schema';
 
+export const MAX_VENUE_IMAGES = 5;
+export const MAX_VENUE_IMAGE_BYTES = 2 * 1024 * 1024;
+export const VENUE_IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export const CANCEL_BEFORE_HOURS_STEP = 0.5;
+export const venueImageCountSchema = z.number().int()
+  .min(1, 'Cụm sân phải có ít nhất 1 ảnh.')
+  .max(MAX_VENUE_IMAGES, `Tối đa ${MAX_VENUE_IMAGES} ảnh cho mỗi cụm sân.`);
+
 const latLngRefine = (data: { latitude?: number | null; longitude?: number | null }) =>
   (data.latitude == null && data.longitude == null) ||
   (data.latitude != null && data.longitude != null);
@@ -18,10 +26,15 @@ export const baseVenueSchema = z.object({
   district: z.string().trim().min(1, 'Quận/Huyện không được để trống').max(100),
   city: z.string().trim().min(1, 'Tỉnh/Thành phố không được để trống').max(100),
   phone: phoneVnSchema.optional().nullable(),
-  imageUrls: z.array(z.string().url('URL ảnh không hợp lệ')).max(8, 'Tối đa 8 ảnh').default([]),
+  imageUrls: z.array(z.string().url('URL ảnh không hợp lệ'))
+    .max(MAX_VENUE_IMAGES, `Tối đa ${MAX_VENUE_IMAGES} ảnh`).default([]),
   latitude: z.number().min(-90, 'Vĩ độ từ -90 đến 90').max(90, 'Vĩ độ từ -90 đến 90').optional().nullable(),
   longitude: z.number().min(-180, 'Kinh độ từ -180 đến 180').max(180, 'Kinh độ từ -180 đến 180').optional().nullable(),
-  cancelBeforeHours: z.number().int().min(0, 'Số giờ hủy từ 0 đến 72').max(72, 'Số giờ hủy từ 0 đến 72').default(2),
+  cancelBeforeHours: z.number()
+    .min(0, 'Số giờ hủy từ 0 đến 72')
+    .max(72, 'Số giờ hủy từ 0 đến 72')
+    .multipleOf(CANCEL_BEFORE_HOURS_STEP, 'Số giờ hủy phải theo bước 30 phút')
+    .default(2),
 });
 
 export const createVenueSchema = baseVenueSchema.refine(latLngRefine, latLngIssue);

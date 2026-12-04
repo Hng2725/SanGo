@@ -1,0 +1,76 @@
+.summary {
+  min-inline-size: 0;
+  margin-block-end: 32px;
+  overflow-wrap: anywhere;
+}
+
+.summary .title {
+  margin-block-end: 16px;
+}
+
+.cell {
+  vertical-align: top;
+}
+
+.courtIdentity {
+  display: grid;
+  gap: 2px;
+}
+
+.secondary {
+  color: var(--sg-stone);
+  font-size: 13px;
+}
+
+.amount,
+.ruleDetails {
+  font-variant-numeric: tabular-nums;
+}
+
+.amount {
+  font-weight: 600;
+}
+
+.courts,
+.rules {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ruleDetails,
+.defaultRate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.court {
+  display: grid;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--sg-line);
+  border-radius: var(--sg-border-radius-lg, 12px);
+  background: var(--sg-surface);
+}
+
+.prices,
+.prices dd {
+  margin: 0;
+}
+
+.specialRates {
+  display: grid;
+  gap: 4px;
+  border-block-start: 1px solid var(--sg-line);
+  margin-block-start: 8px;
+  padding-block-start: 8px;
+}
+
+.specialRates dt {
+  font-weight: 600;
+}

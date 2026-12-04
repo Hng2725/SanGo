@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   Col,
+  ConfigProvider,
   Image,
   Popconfirm,
   Row,
@@ -27,6 +28,7 @@ import { FullPageSpinner } from '@/components/feedback/FullPageSpinner';
 import {
   useHideOwnerVenueMutation,
   useListOwnerVenuesQuery,
+  useReopenOwnerVenueMutation,
 } from '../api/ownerVenueApi';
 
 export const OwnerVenuesPage: React.FC = () => {
@@ -36,6 +38,8 @@ export const OwnerVenuesPage: React.FC = () => {
 
   const { data: venues = [], isLoading, refetch } = useListOwnerVenuesQuery();
   const [hideVenue, { isLoading: isHiding }] = useHideOwnerVenueMutation();
+  const [reopenVenue, { isLoading: isReopening, originalArgs: reopeningVenueId }] =
+    useReopenOwnerVenueMutation();
 
   if (isLoading) {
     return <FullPageSpinner />;
@@ -48,6 +52,15 @@ export const OwnerVenuesPage: React.FC = () => {
       refetch();
     } catch {
       message.error('Không thể ẩn cụm sân');
+    }
+  };
+
+  const handleReopenVenue = async (venueId: string) => {
+    try {
+      await reopenVenue(venueId).unwrap();
+      message.success('Đã mở lại cụm sân');
+    } catch {
+      message.error('Không thể mở lại cụm sân');
     }
   };
 
@@ -118,9 +131,22 @@ export const OwnerVenuesPage: React.FC = () => {
                       </Button>
                     </Popconfirm>
                   ) : (
-                    <Tag key="hidden" color="default" style={{ margin: 'auto' }}>
-                      Đã ẩn
-                    </Tag>
+                    <ConfigProvider
+                      key="reopen"
+                      theme={{
+                        token: { colorPrimary: token.colorInfo },
+                        components: { Button: { primaryColor: token.colorWhite } },
+                      }}
+                    >
+                      <Button
+                        type="primary"
+                        onClick={() => handleReopenVenue(venue.id)}
+                        loading={isReopening && reopeningVenueId === venue.id}
+                        disabled={isReopening && reopeningVenueId !== venue.id}
+                      >
+                        Mở lại
+                      </Button>
+                    </ConfigProvider>
                   ),
                 ]}
               >

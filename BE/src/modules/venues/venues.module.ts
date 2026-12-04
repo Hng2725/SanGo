@@ -1,11 +1,16 @@
 import { Module } from '@nestjs/common';
 import { VenuesService } from './venues.service';
 import { OwnerVenuesController } from './owner-venues.controller';
-import { VenuesPublicController } from './venues-public.controller';
+import { VenueImagesController, VenuesPublicController } from './venues-public.controller';
 import { MetaController } from './meta.controller';
 
 @Module({
-  controllers: [OwnerVenuesController, VenuesPublicController, MetaController],
+  controllers: [
+    OwnerVenuesController,
+    VenuesPublicController,
+    VenueImagesController,
+    MetaController,
+  ],
   providers: [VenuesService],
   exports: [VenuesService],
 })

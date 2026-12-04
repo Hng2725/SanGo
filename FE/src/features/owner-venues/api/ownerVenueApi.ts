@@ -28,7 +28,7 @@ export const ownerVenueApi = baseApi.injectEndpoints({
       query: (id) => `/owner/venues/${id}`,
       providesTags: (_res, _err, id) => [{ type: 'OwnerVenue', id }],
     }),
-    createOwnerVenue: build.mutation<OwnerVenueDetailDto, CreateVenueInput>({
+    createOwnerVenue: build.mutation<OwnerVenueDetailDto, CreateVenueInput | FormData>({
       query: (body) => ({
         url: '/owner/venues',
         method: 'POST',
@@ -38,7 +38,7 @@ export const ownerVenueApi = baseApi.injectEndpoints({
     }),
     updateOwnerVenue: build.mutation<
       OwnerVenueDetailDto,
-      { id: string; body: UpdateVenueInput }
+      { id: string; body: UpdateVenueInput | FormData }
     >({
       query: ({ id, body }) => ({
         url: `/owner/venues/${id}`,
@@ -58,6 +58,14 @@ export const ownerVenueApi = baseApi.injectEndpoints({
         method: 'DELETE',
       }),
       invalidatesTags: ['OwnerVenue', 'Location', 'Availability', 'Venue'],
+    }),
+    reopenOwnerVenue: build.mutation<void, string>({
+      query: (id) => ({
+        url: `/owner/venues/${id}/reopen`,
+        method: 'PATCH',
+      }),
+      invalidatesTags: (_res, error, id) =>
+        error ? [] : [{ type: 'OwnerVenue', id }, 'Location', 'Availability', 'Venue'],
     }),
     replaceOpeningHours: build.mutation<
       OpeningHourDto[],
@@ -130,6 +138,7 @@ export const {
   useCreateOwnerVenueMutation,
   useUpdateOwnerVenueMutation,
   useHideOwnerVenueMutation,
+  useReopenOwnerVenueMutation,
   useReplaceOpeningHoursMutation,
   useCreateCourtMutation,
   useUpdateCourtMutation,

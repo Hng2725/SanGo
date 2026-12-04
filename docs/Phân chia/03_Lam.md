@@ -103,7 +103,7 @@ Quy tắc đúng mục 6.3 tổng quan (dùng `toVnParts`, `isWeekendDay`, `enum
 - `LocationDto { city: string; districts: string[] }`.
 
 **shared `schemas/venue.schema.ts`:**
-- `createVenueSchema`: `name` 3..100, `description` ≤ 2000, `address` 5..200, `district`, `city` (bắt buộc), `phone?` (`phoneVnSchema`), `imageUrls` (mảng URL https, tối đa 8), `latitude?`/`longitude?` (−90..90 / −180..180, **phải có cả hai hoặc không có** – refine), `cancelBeforeHours` int 0..72 mặc định 2.
+- `createVenueSchema`: `name` 3..100, `description` ≤ 2000, `address` 5..200, `district`, `city` (bắt buộc), `phone?` (`phoneVnSchema`), `imageUrls` (mảng URL ảnh, tối đa 5), `latitude?`/`longitude?` (−90..90 / −180..180, **phải có cả hai hoặc không có** – refine), `cancelBeforeHours` từ 0 đến 72 giờ theo bước 30 phút, mặc định 2 giờ.
 - `updateVenueSchema = createVenueSchema.partial()` (→ `UpdateVenueInput = Partial<CreateVenueInput>` – minh chứng utility type).
 - `openingHourSchema` + `openingHoursSchema = z.array(openingHourSchema).length(7)` với `superRefine`: đủ dayOfWeek 0..6 không trùng; ngày mở cửa: `openMinute` 0..1380, `closeMinute` ≤ 1800, đều bội 60, `close - open ≥ 60`; **qua nửa đêm**: `closeMinute − 1440 ≤ openMinute` của ngày kế tiếp (ngày kế tiếp không nghỉ) – báo lỗi ở path `[idx, 'closeMinute']`.
 - `createCourtSchema { name 1..50; sport; basePricePerHour (như pricing) }`, `updateCourtSchema = createCourtSchema.partial().extend({ isActive: z.boolean().optional() })`.
@@ -111,7 +111,7 @@ Quy tắc đúng mục 6.3 tổng quan (dùng `toVnParts`, `isWeekendDay`, `enum
 **BE `modules/venues`:**
 - [x] `venues.service.ts`:
   - `assertVenueOwner(venueId, ownerId)` → không tồn tại 404, khác chủ 403 (**kiểm tra quyền ở tầng dữ liệu**) – export cho Dương dùng.
-  - `listMine(ownerId)`, `getMine(id, ownerId)`, `create(ownerId, input)` (sinh `slug` từ tên bỏ dấu tiếng Việt + hậu tố ngắn nếu trùng; tạo 7 OpeningHour mặc định 06:00–22:00 trong cùng transaction), `update`, `hide` (status HIDDEN).
+  - `listMine(ownerId)`, `getMine(id, ownerId)`, `create(ownerId, input)` (sinh `slug` từ tên bỏ dấu tiếng Việt + hậu tố ngắn nếu trùng; tạo 7 OpeningHour mặc định 06:00–22:00 trong cùng transaction), `update`, `hide` (status HIDDEN), `reopen` (status ACTIVE).
   - `replaceOpeningHours(venueId, ownerId, input)` – transaction xóa/ghi lại 7 dòng (hoặc upsert).
   - `getOpeningHours(venueId): Promise<OpeningHourDto[]>` – Hiếu dùng.
   - `getPublicBySlug(slug)` – chỉ `ACTIVE`, court `isActive`, kèm priceRules → `VenueDetailDto`; không có → 404.
@@ -129,9 +129,9 @@ Quy tắc đúng mục 6.3 tổng quan (dùng `toVnParts`, `isWeekendDay`, `enum
 
 **FE `features/owner-venues`:**
 - [x] `api/ownerVenueApi.ts`: list/get/create/update/hide venue, replace opening hours, create/update/delete court (tags `OwnerVenue`, `Court`; invalidate cả `Availability`).
-- [x] `pages/OwnerVenuesPage.tsx` (`/owner/venues`): thẻ cụm sân (ảnh, tên, số sân, trạng thái), nút "Thêm cụm sân", EmptyState hướng dẫn khi chưa có.
+- [x] `pages/OwnerVenuesPage.tsx` (`/owner/venues`): thẻ cụm sân (ảnh, tên, số sân, trạng thái), nút "Thêm cụm sân" và "Mở lại" cho cụm sân đang ẩn, EmptyState hướng dẫn khi chưa có.
 - [x] `pages/VenueEditorPage.tsx` (`/owner/venues/new` và `/owner/venues/:id`): **Tabs**: Thông tin | Sân con | Giờ mở cửa | Vị trí (tab Vị trí dùng `LocationPicker` – L6).
-  - `VenueInfoForm`: RHF + `zodResolver(createVenueSchema)`; `imageUrls` dùng `useFieldArray` + ảnh xem trước; `cancelBeforeHours` có giải thích chính sách hủy.
+  - `VenueInfoForm`: RHF + `zodResolver(createVenueSchema)`; chọn tỉnh/thành phố từ danh mục có tìm kiếm; menu **Thêm ảnh** hỗ trợ tải file hoặc gắn URL, có ảnh xem trước và yêu cầu từ 1 đến 5 ảnh khi lưu; `cancelBeforeHours` có giải thích chính sách hủy.
   - `CourtsManager`: bảng/thẻ sân con, thêm/sửa inline (modal), bật/tắt hoạt động, nút tới "Bảng giá" và "Bảo trì" của từng sân.
   - `OpeningHoursForm`: 7 dòng (Thứ 2 → CN), switch "Nghỉ", Select giờ mở (00:00–23:00), Select giờ đóng (01:00 → 06:00 (+1)) hiển thị bằng `formatMinute`, nút "Áp dụng cho cả tuần"; lỗi qua nửa đêm hiển thị đúng dòng.
 - [x] Thêm mục "Cụm sân" vào menu OwnerLayout.
@@ -178,24 +178,25 @@ Quy tắc đúng mục 6.3 tổng quan (dùng `toVnParts`, `isWeekendDay`, `enum
 **FE `features/venue-detail`:**
 - [x] `api/venueDetailApi.ts`: `getVenueBySlug(slug)` (tag `Venue`).
 - [x] `pages/VenueDetailPage.tsx` (`/venues/:slug`): `useDocumentTitle(\`${venue.name} – Đặt sân\`)` (**title động**); không tồn tại → hiển thị NotFound (404).
-  - Gallery ảnh (ảnh đầu lớn, còn lại thumbnail, `loading="lazy"`), tên, ★ rating (`avgRating`, `reviewCount`), địa chỉ, điện thoại, chip môn, mô tả.
+  - Gallery ảnh (ảnh lớn, thumbnail, `loading="lazy"`), trượt qua lại bằng nút hoặc phím mũi tên, mở ảnh để xem lớn. Hiển thị tên, ★ rating (`avgRating`, `reviewCount`), địa chỉ, điện thoại, chip môn, mô tả.
   - Bảng **giờ mở cửa** (hiển thị "18:00 – 02:00 (+1)"), **chính sách hủy** ("Hủy miễn phí trước giờ chơi X giờ").
-  - **Bảng giá tóm tắt** theo từng sân (giá mặc định + các khung giá đặc biệt).
+  - **Bảng giá tóm tắt** theo từng sân, căn cột sân, giá mặc định và khung giá đặc biệt; dùng danh sách dễ đọc trên điện thoại.
   - **Bản đồ** `VenueMap` (L6) + nút "Chỉ đường" (link Google Maps `https://www.google.com/maps/dir/?api=1&destination=<lat>,<lng>`).
   - Khối **"Lịch trống & đặt sân"**: `<CourtWeekSchedule venue={...} courts={...} />` của Hiếu.
   - Khối **"Đánh giá"**: `<VenueReviews venueId={...} />` của Dương.
   - Bố cục 1 cột trên mobile, 2 cột trên desktop (thông tin bên phải dính `sticky`).
-- [x] Test: `VenueDetailPage.test.tsx` (**async + MSW**: hiển thị tên, giờ mở cửa qua nửa đêm đúng định dạng, slug sai → 404 state).
+- [x] Test: `VenueDetailPage.test.tsx` (**async + MSW**: hiển thị tên, giờ mở cửa qua nửa đêm đúng định dạng, điều hướng và xem ảnh lớn, slug sai → 404 state).
 
 ### L6 – Bản đồ vị trí sân (NÂNG CAO – miễn phí: Leaflet + OpenStreetMap)
 
-- [x] Cài `leaflet react-leaflet` + `@types/leaflet`. Import `leaflet/dist/leaflet.css`; sửa icon marker mặc định cho Vite (import `marker-icon.png`, `marker-icon-2x.png`, `marker-shadow.png` và `L.Icon.Default.mergeOptions`). Tile `VITE_MAP_TILE_URL`, ghi attribution "© OpenStreetMap contributors".
+- [x] Cài `leaflet react-leaflet` + `@types/leaflet`. Import `leaflet/dist/leaflet.css` và tạo icon dùng chung bằng `L.icon` với URL do Vite xử lý cho `marker-icon.png`, `marker-icon-2x.png` và `marker-shadow.png`. Tile `VITE_MAP_TILE_URL`, ghi attribution "© OpenStreetMap contributors".
 - [x] `features/map/components/`:
   - `LocationPicker` – props `{ value?: { lat; lng }; onChange(v) }`: click bản đồ đặt marker, kéo marker, nút "Dùng vị trí hiện tại" (`navigator.geolocation`), mặc định tâm TP.HCM. Dùng trong tab "Vị trí" của VenueEditor (lưu `latitude/longitude`).
   - `VenueMap` – 1 marker + popup tên/địa chỉ.
   - `VenuesMap` – nhiều marker (props `venues: Pick<VenueCardDto, 'slug'|'name'|'latitude'|'longitude'|'minPricePerHour'>[]`), popup có link `/venues/:slug`, tự `fitBounds`. Hiếu dùng ở tab "Bản đồ" trang tìm kiếm.
 - [x] Các component bản đồ export qua `React.lazy` (`features/map/index.ts` export bản lazy + `Suspense` fallback Skeleton) → **code-splitting** (leaflet nặng, chỉ tải khi cần) – ghi vào báo cáo.
 - [x] Test: `LocationPicker.test.tsx` (mock `react-leaflet` ở mức module, kiểm tra nút "Dùng vị trí hiện tại" gọi `onChange` với tọa độ từ `navigator.geolocation` mock).
+- [x] Test `VenueMap.test.tsx` dùng Leaflet thật để kiểm tra URL ảnh ghim và bóng trên bản đồ.
 
 ---
 

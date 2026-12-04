@@ -105,8 +105,8 @@ export const PricingForm: React.FC<PricingFormProps> = ({
           border: `1px solid ${token.colorBorderSecondary}`,
         }}
       >
-        <Row gutter={[12, 12]} align="middle">
-          <Col xs={12} sm={6}>
+        <Row gutter={[12, 12]} align="top">
+          <Col flex="1 1 96px">
             <Form.Item
               label="Bắt đầu"
               validateStatus={error?.startMinute ? 'error' : ''}
@@ -127,7 +127,7 @@ export const PricingForm: React.FC<PricingFormProps> = ({
             </Form.Item>
           </Col>
 
-          <Col xs={12} sm={6}>
+          <Col flex="1 1 96px">
             <Form.Item
               label="Kết thúc"
               validateStatus={error?.endMinute ? 'error' : ''}
@@ -148,7 +148,7 @@ export const PricingForm: React.FC<PricingFormProps> = ({
             </Form.Item>
           </Col>
 
-          <Col xs={16} sm={6}>
+          <Col flex="1 1 96px">
             <Form.Item
               label="Giá / giờ (₫)"
               validateStatus={error?.pricePerHour ? 'error' : ''}
@@ -173,31 +173,31 @@ export const PricingForm: React.FC<PricingFormProps> = ({
             </Form.Item>
           </Col>
 
-          <Col xs={18} sm={5}>
-            <Form.Item
-              label="Tên nhãn (tùy chọn)"
-              validateStatus={error?.label ? 'error' : ''}
-              help={error?.label?.message}
-              style={{ marginBottom: 0 }}
-            >
-              <Controller
-                control={control}
-                name={`rules.${index}.label`}
-                render={({ field }) => (
-                  <Input {...field} value={field.value ?? ''} placeholder="vd: Giờ vàng" />
-                )}
+          <Col flex="1 1 208px">
+            <div className={styles.ruleLabelGroup}>
+              <Form.Item
+                className={styles.ruleLabelField}
+                label={<span className={styles.ruleLabelText}>Tên nhãn (tùy chọn)</span>}
+                validateStatus={error?.label ? 'error' : ''}
+                help={error?.label?.message}
+                style={{ marginBottom: 0 }}
+              >
+                <Controller
+                  control={control}
+                  name={`rules.${index}.label`}
+                  render={({ field }) => (
+                    <Input {...field} value={field.value ?? ''} placeholder="vd: Giờ vàng" />
+                  )}
+                />
+              </Form.Item>
+              <Button
+                type="text"
+                danger
+                icon={<DeleteOutlined />}
+                onClick={() => remove(index)}
+                title="Xóa khung giá này"
               />
-            </Form.Item>
-          </Col>
-
-          <Col xs={6} sm={1} style={{ textAlign: 'right' }}>
-            <Button
-              type="text"
-              danger
-              icon={<DeleteOutlined />}
-              onClick={() => remove(index)}
-              title="Xóa khung giá này"
-            />
+            </div>
           </Col>
         </Row>
       </Card>

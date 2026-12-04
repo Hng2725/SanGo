@@ -1,0 +1,106 @@
+.drawerBody:global(.ant-drawer-body) {
+  padding: clamp(14px, 4vw, 24px);
+  background: var(--sg-base);
+}
+
+.content {
+  display: grid;
+  gap: 12px;
+  color: var(--sg-ink);
+}
+
+.panel {
+  min-width: 0;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--sg-line);
+  border-radius: var(--sg-border-radius-lg, 12px);
+  background: var(--sg-surface);
+}
+
+.panel h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.panel dt {
+  margin-block-end: 4px;
+  color: var(--sg-stone);
+  font-size: 12px;
+}
+
+.panel dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.overview {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 16px;
+}
+
+.code {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+}
+
+.fields dd {
+  font-weight: 550;
+}
+
+.highlights {
+  align-items: start;
+  margin-block-start: 12px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--sg-line);
+  font-variant-numeric: tabular-nums;
+}
+
+.bookingTimes {
+  display: grid;
+  gap: 2px;
+}
+
+.bookingTimes > span {
+  font-size: 13px;
+}
+
+.total {
+  text-align: end;
+}
+
+.total dd {
+  font-size: clamp(18px, 4vw, 22px);
+  font-weight: 700;
+}
+
+.notes {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.notes dd {
+  white-space: pre-wrap;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

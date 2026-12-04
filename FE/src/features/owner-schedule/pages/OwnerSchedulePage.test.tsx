@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { startOfWeekDateStr, toVnParts } from '@sango/shared';
@@ -7,7 +7,7 @@ import { renderWithProviders } from '@/test/test-utils';
 import { server } from '@/test/msw/server';
 import OwnerSchedulePage from './OwnerSchedulePage';
 
-it('opens the actual booking drawer from a reserved slot instead of an unused highlight URL', async () => {
+it('allows dragging the owner grid without opening the booking and opens it on a click', async () => {
   const weekStart = startOfWeekDateStr(toVnParts(new Date()).dateStr);
   const startAt = `${weekStart}T01:00:00.000Z`;
   let requestedBooking = '';
@@ -70,9 +70,22 @@ it('opens the actual booking drawer from a reserved slot instead of an unused hi
     }),
   );
   renderWithProviders(<OwnerSchedulePage />);
-  await userEvent
-    .setup()
-    .click(await screen.findByRole('button', { name: /Khung 08:00 - Khách An/ }));
+  const slot = await screen.findByRole('button', { name: /Khung 08:00 - Khách An/ });
+  const viewport = screen.getByRole('region', { name: 'Lịch sân theo tuần' });
+  Object.defineProperties(viewport, {
+    clientWidth: { value: 480 },
+    scrollWidth: { value: 880 },
+  });
+
+  fireEvent.pointerDown(slot, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 200 });
+  fireEvent.pointerMove(slot, { pointerId: 1, pointerType: 'mouse', clientX: 130 });
+  fireEvent.pointerUp(slot, { pointerId: 1, pointerType: 'mouse', clientX: 130 });
+  fireEvent.click(slot, { detail: 1 });
+
+  expect(viewport.scrollLeft).toBe(70);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+  await userEvent.setup().click(slot);
   expect(await screen.findByText('SGTEST')).toBeInTheDocument();
   expect(requestedBooking).toBe('booking-1');
   expect(screen.getByRole('heading', { level: 1, name: 'Lịch sân' })).toBeInTheDocument();

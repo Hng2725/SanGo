@@ -111,7 +111,7 @@ export function useSlotSelection<TSlot>(options: SlotSelectionOptions<TSlot>): {
   - `Table` dùng **Render Props** `renderCell` để khách và chủ sân vẽ ô khác nhau trên cùng một khung lưới; ô trống (đóng cửa) vẽ `CLOSED`.
   - `Header` (tên thứ + ngày, highlight hôm nay), `WeekNav` (◀ Tuần trước | Hôm nay | Tuần sau ▶, không cho lùi về tuần đã qua ở mode customer), `Legend` (màu: trống, đã đặt, đang giữ, của bạn, bảo trì, đã qua).
   - Ô (`SlotCell`, `OwnerSlotCell`) bọc `React.memo`; truyền `selected: boolean` thay vì cả mảng selection.
-  - **Mobile (< md):** hiển thị 1 ngày/lần với dải chip chọn ngày (dùng chung Context), không gây cuộn ngang trang; desktop hiển thị 7 cột (cuộn ngang trong container nếu hẹp).
+  - **Mobile (< md):** hiển thị 1 ngày/lần với dải chip chọn ngày (dùng chung Context). Trên desktop, khách và chủ sân có thể giữ chuột và kéo ngang để xem đủ 7 ngày. Cột **Khung giờ** cố định khi cuộn và thao tác kéo không chọn ô hay mở đơn đặt sân.
   - Dùng `useCallback`/`useMemo` có lý do (ghi comment ngắn).
 - [ ] `components/CourtWeekSchedule.tsx` (component ghép sẵn cho **khách**, Lâm nhúng vào trang chi tiết): props `{ venue: { id; slug; name }; courts: CourtSummaryDto[] }` → tab chọn sân con → lưới tuần → thanh tóm tắt dưới (khung đã chọn, tổng tiền tạm tính = tổng `price`) → nút **"Đặt sân"** (guest → `/login?redirect=…`; OWNER/ADMIN → ẩn nút) → lưu `bookingDraft` → (sau K7: tạo hold) → điều hướng `/booking/checkout`. Thêm nút phụ **"Đặt cố định hàng tuần"** (chỉ CUSTOMER, khi đã chọn khung) → điều hướng `/me/recurring/new?courtId=&date=&startMinute=&slotCount=` (trang của Dương).
 - [ ] Xuất trong `features/availability/index.ts`: `AvailabilityGrid`, `CourtWeekSchedule`, `useSlotSelection`.
@@ -119,7 +119,7 @@ export function useSlotSelection<TSlot>(options: SlotSelectionOptions<TSlot>): {
 
 ### K3 – Lịch sân của chủ sân (tái sử dụng grid ở mode owner)
 
-- [ ] `features/owner-schedule/pages/OwnerSchedulePage.tsx` (`/owner/schedule`): chọn cụm sân (dùng API `GET /owner/venues` của Lâm) → chọn sân con → **cùng `AvailabilityGrid`** với `mode="owner"` và `renderCell` riêng (`OwnerSlotCell`: tên khách + màu theo trạng thái đơn, ô bảo trì gạch chéo). Bấm ô có đơn → mở `BookingDetailDrawer` của Dương (`features/owner-bookings`) – chưa có thì link tới `/owner/bookings?highlight=<bookingId>`.
+- [x] `features/owner-schedule/pages/OwnerSchedulePage.tsx` (`/owner/schedule`): chọn cụm sân (dùng API `GET /owner/venues` của Lâm) → chọn sân con → **cùng `AvailabilityGrid`** với `mode="owner"` và `renderCell` riêng (`OwnerSlotCell`: tên khách + màu theo trạng thái đơn, ô bảo trì gạch chéo). Bấm ô có đơn → mở `BookingDetailDrawer` của Dương (`features/owner-bookings`).
 - [ ] Thêm mục "Lịch sân" vào menu OwnerLayout (1 dòng cấu hình).
 
 ### K4 – Tạo đơn đặt sân CHỐNG TRÙNG (trọng tâm)

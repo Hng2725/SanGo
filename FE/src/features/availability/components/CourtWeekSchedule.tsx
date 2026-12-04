@@ -249,7 +249,7 @@ export const CourtWeekSchedule: React.FC<CourtWeekScheduleProps> = ({ venue, cou
           label: (
             <Space size={6}>
               <span>{c.name}</span>
-              <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+              <Tag style={{ marginInlineEnd: 0 }}>
                 {SPORT_LABELS[c.sport] ?? c.sport}
               </Tag>
             </Space>

@@ -25,7 +25,7 @@ describe('VenueEditorPage integration', () => {
       district: 'Quận 1',
       phone: '0901234567',
       description: '',
-      imageUrls: [],
+      imageUrls: ['https://example.com/court.jpg'],
       cancelBeforeHours: 2,
       latitude: 10.7,
       longitude: 106.7,

@@ -8,8 +8,8 @@ import { formatCurrency } from '@/common/utils/format';
 import {
   DEFAULT_VN_CENTER,
   MAP_ATTRIBUTION,
+  MAP_MARKER_ICON,
   MAP_TILE_URL,
-  setupLeafletIcons,
 } from '../leaflet-setup';
 
 export interface VenuesMapProps {
@@ -36,7 +36,6 @@ function FitBounds({
 }
 
 export const VenuesMap: React.FC<VenuesMapProps> = ({ venues, height = 500 }) => {
-  setupLeafletIcons();
   const { token } = theme.useToken();
 
   const validVenues = venues.filter(
@@ -65,7 +64,7 @@ export const VenuesMap: React.FC<VenuesMapProps> = ({ venues, height = 500 }) =>
         <TileLayer attribution={MAP_ATTRIBUTION} url={MAP_TILE_URL} />
         <FitBounds points={points} />
         {validVenues.map((venue) => (
-          <Marker key={venue.slug} position={[venue.latitude, venue.longitude]}>
+          <Marker key={venue.slug} icon={MAP_MARKER_ICON} position={[venue.latitude, venue.longitude]}>
             <Popup>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 <Link to={`/venues/${venue.slug}`} style={{ fontWeight: 600 }}>

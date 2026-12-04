@@ -106,7 +106,7 @@ model Venue {
   longitude         Float?
   phone             String?
   imageUrls         String[]
-  cancelBeforeHours Int         @default(2)
+  cancelBeforeHours Float       @default(2)
   status            VenueStatus @default(ACTIVE)
   avgRating         Float       @default(0) // cập nhật bởi Reviews (Dương)
   reviewCount       Int         @default(0) // cập nhật bởi Reviews (Dương)
@@ -115,11 +115,22 @@ model Venue {
 
   courts       Court[]
   openingHours OpeningHour[]
+  images       VenueImage[]
   reviews      Review[]
   complaints   Complaint[]
 
   @@index([city, district])
   @@index([ownerId])
+}
+
+model VenueImage {
+  id       String @id
+  venueId  String
+  venue    Venue  @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  mimeType String
+  content  Bytes
+
+  @@index([venueId])
 }
 
 model OpeningHour {

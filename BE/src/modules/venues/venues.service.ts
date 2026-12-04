@@ -1,5 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
-import type { Venue } from '@prisma/client';
+import { ConfigService } from '@nestjs/config';
+import { Prisma, type Venue } from '@prisma/client';
+import { venueImageCountSchema } from '@sango/shared';
 import type {
   CreateVenueInput,
   LocationDto,
@@ -11,6 +14,7 @@ import type {
   VenueDto,
 } from '@sango/shared';
 import { AppException } from '../../common/exceptions/app.exception';
+import type { Env } from '../../config/env';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   toOpeningHourDto,
@@ -29,9 +33,47 @@ export function slugifyVn(text: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
+export interface VenueImageFile {
+  buffer: Buffer;
+  mimetype: string;
+}
+
 @Injectable()
 export class VenuesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService<Env>,
+  ) {}
+
+  private prepareImages(urls: string[], files: VenueImageFile[], savedUrls: string[] = []) {
+    const count = venueImageCountSchema.safeParse(urls.length + files.length);
+    if (!count.success) {
+      throw new AppException(
+        HttpStatus.BAD_REQUEST,
+        'VALIDATION_ERROR',
+        count.error.issues[0].message,
+      );
+    }
+
+    const apiUrl =
+      this.config.get<string>('PUBLIC_API_URL') ??
+      new URL('/api', this.config.getOrThrow<string>('APP_URL')).href;
+    const imageBase = `${apiUrl.replace(/\/+$/, '')}/venue-images/`;
+    if (urls.some((url) => url.startsWith(imageBase) && !savedUrls.includes(url))) {
+      throw new AppException(
+        HttpStatus.BAD_REQUEST,
+        'VALIDATION_ERROR',
+        'Ảnh đã tải lên không thuộc cụm sân này hoặc đã bị xóa.',
+      );
+    }
+
+    const images = files.map(({ buffer, mimetype }) => ({
+      id: randomUUID(),
+      mimeType: mimetype,
+      content: new Uint8Array(buffer),
+    }));
+    return { urls: [...urls, ...images.map(({ id }) => imageBase + id)], images };
+  }
 
   /** Kiểm tra quyền sở hữu ở tầng dữ liệu. Không tồn tại -> 404, khác chủ -> 403. */
   async assertVenueOwner(venueId: string, ownerId: string): Promise<Venue> {
@@ -71,7 +113,12 @@ export class VenuesService {
     return toOwnerVenueDetailDto(venue);
   }
 
-  async create(ownerId: string, input: CreateVenueInput): Promise<OwnerVenueDetailDto> {
+  async create(
+    ownerId: string,
+    input: CreateVenueInput,
+    files: VenueImageFile[] = [],
+  ): Promise<OwnerVenueDetailDto> {
+    const { urls, images } = this.prepareImages(input.imageUrls, files);
     let slug = slugifyVn(input.name);
     if (!slug) slug = 'cum-san';
 
@@ -94,7 +141,8 @@ export class VenuesService {
           latitude: input.latitude,
           longitude: input.longitude,
           phone: input.phone,
-          imageUrls: input.imageUrls,
+          imageUrls: urls,
+          ...(images.length ? { images: { create: images } } : {}),
           cancelBeforeHours: input.cancelBeforeHours,
           status: 'ACTIVE',
         },
@@ -124,32 +172,80 @@ export class VenuesService {
     return toOwnerVenueDetailDto(created);
   }
 
-  async update(id: string, ownerId: string, input: UpdateVenueInput): Promise<OwnerVenueDetailDto> {
-    await this.assertVenueOwner(id, ownerId);
-
-    const updated = await this.prisma.venue.update({
-      where: { id },
-      data: {
-        ...(input.name !== undefined ? { name: input.name } : {}),
-        ...(input.description !== undefined ? { description: input.description } : {}),
-        ...(input.address !== undefined ? { address: input.address } : {}),
-        ...(input.district !== undefined ? { district: input.district } : {}),
-        ...(input.city !== undefined ? { city: input.city } : {}),
-        ...(input.latitude !== undefined ? { latitude: input.latitude } : {}),
-        ...(input.longitude !== undefined ? { longitude: input.longitude } : {}),
-        ...(input.phone !== undefined ? { phone: input.phone } : {}),
-        ...(input.imageUrls !== undefined ? { imageUrls: input.imageUrls } : {}),
-        ...(input.cancelBeforeHours !== undefined
-          ? { cancelBeforeHours: input.cancelBeforeHours }
-          : {}),
-      },
-      include: {
-        courts: { orderBy: { createdAt: 'asc' } },
-        openingHours: { orderBy: { dayOfWeek: 'asc' } },
-      },
+  async update(
+    id: string,
+    ownerId: string,
+    input: UpdateVenueInput,
+    files: VenueImageFile[] = [],
+  ): Promise<OwnerVenueDetailDto> {
+    const venue = await this.assertVenueOwner(id, ownerId);
+    const photos =
+      input.imageUrls !== undefined || files.length > 0
+        ? this.prepareImages(input.imageUrls ?? venue.imageUrls, files, venue.imageUrls)
+        : undefined;
+    const keptIds = photos?.urls.flatMap((url) => {
+      const match = /\/venue-images\/([a-f0-9-]{36})$/.exec(new URL(url).pathname);
+      return match ? [match[1]] : [];
     });
 
-    return toOwnerVenueDetailDto(updated);
+    try {
+      const updated = await this.prisma.venue.update({
+        // Check the previous list before changing the row and its stored images.
+        where: { id, ...(photos ? { imageUrls: { equals: venue.imageUrls } } : {}) },
+        data: {
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.description !== undefined ? { description: input.description } : {}),
+          ...(input.address !== undefined ? { address: input.address } : {}),
+          ...(input.district !== undefined ? { district: input.district } : {}),
+          ...(input.city !== undefined ? { city: input.city } : {}),
+          ...(input.latitude !== undefined ? { latitude: input.latitude } : {}),
+          ...(input.longitude !== undefined ? { longitude: input.longitude } : {}),
+          ...(input.phone !== undefined ? { phone: input.phone } : {}),
+          ...(photos
+            ? {
+                imageUrls: photos.urls,
+                images: {
+                  deleteMany: { id: { notIn: keptIds } },
+                  create: photos.images,
+                },
+              }
+            : {}),
+          ...(input.cancelBeforeHours !== undefined
+            ? { cancelBeforeHours: input.cancelBeforeHours }
+            : {}),
+        },
+        include: {
+          courts: { orderBy: { createdAt: 'asc' } },
+          openingHours: { orderBy: { dayOfWeek: 'asc' } },
+        },
+      });
+
+      return toOwnerVenueDetailDto(updated);
+    } catch (error) {
+      if (
+        photos &&
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025'
+      ) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'CONFLICT',
+          'Danh sách ảnh đã thay đổi. Tải lại trang trước khi lưu.',
+        );
+      }
+      throw error;
+    }
+  }
+
+  async getImage(id: string) {
+    const image = await this.prisma.venueImage.findUnique({
+      where: { id },
+      select: { content: true, mimeType: true },
+    });
+    if (!image) {
+      throw new AppException(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Không tìm thấy ảnh cụm sân');
+    }
+    return image;
   }
 
   async hide(id: string, ownerId: string): Promise<void> {
@@ -157,6 +253,14 @@ export class VenuesService {
     await this.prisma.venue.update({
       where: { id },
       data: { status: 'HIDDEN' },
+    });
+  }
+
+  async reopen(id: string, ownerId: string): Promise<void> {
+    await this.assertVenueOwner(id, ownerId);
+    await this.prisma.venue.update({
+      where: { id, ownerId },
+      data: { status: 'ACTIVE' },
     });
   }
 

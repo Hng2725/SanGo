@@ -4,16 +4,13 @@ import iconUrl from 'leaflet/dist/images/marker-icon.png';
 import iconRetinaUrl from 'leaflet/dist/images/marker-icon-2x.png';
 import shadowUrl from 'leaflet/dist/images/marker-shadow.png';
 
-let isSetup = false;
-export function setupLeafletIcons(): void {
-  if (isSetup) return;
-  L.Icon.Default.mergeOptions({
-    iconUrl,
-    iconRetinaUrl,
-    shadowUrl,
-  });
-  isSetup = true;
-}
+// Vite resolves the asset URLs, so Leaflet should use them directly.
+export const MAP_MARKER_ICON = L.icon({
+  ...L.Icon.Default.prototype.options,
+  iconUrl,
+  iconRetinaUrl,
+  shadowUrl,
+});
 
 export const DEFAULT_VN_CENTER: [number, number] = [10.7769, 106.7009]; // TP. Hồ Chí Minh
 export const MAP_TILE_URL =

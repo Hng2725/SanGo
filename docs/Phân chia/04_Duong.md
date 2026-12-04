@@ -115,7 +115,7 @@ Quy tắc đúng mục 6.8 tổng quan (ADMIN bỏ qua mốc giờ nhưng vẫn 
 - [x] `api/ownerBookingsApi.ts`: `getOwnerBookings` dạng **cuộn vô hạn**: `pageSize = 100`, `serializeQueryArgs` bỏ `page`, `merge` nối `items`, `forceRefetch` khi `page` đổi (mẫu "infinite scroll" chuẩn của RTK Query); `confirmBooking`, `rejectBooking`, `completeBooking`, `confirmSeries` (invalidate `Booking`, `Availability`, `Stats`).
 - [x] `pages/OwnerBookingsPage.tsx` (`/owner/bookings`): bộ lọc (cụm sân, sân, trạng thái, khoảng ngày, ô tìm mã/tên/SĐT debounce) đồng bộ URL; tab nhanh "Chờ xác nhận (n)".
 - [x] `components/OwnerBookingsList.tsx`: **@tanstack/react-virtual** `useVirtualizer` (hàng cao cố định ~88px, `overscan: 8`), chỉ render các hàng đang thấy; gần cuối danh sách → tải trang tiếp. Seed có ≥ 300 đơn → minh chứng "danh sách ≥ 200 dòng dùng virtualization". Mỗi hàng: mã, khách, SĐT, sân, ngày giờ, tiền, badge, nút Xác nhận / Từ chối (modal lý do) / Hoàn thành theo `allowedActions`. Hàng bọc `React.memo`.
-- [x] `components/BookingDetailDrawer.tsx` (**export** – Hiếu dùng ở `/owner/schedule`): props `{ bookingId: string | null; onClose(): void }`, hiển thị chi tiết + nút hành động.
+- [x] `components/BookingDetailDrawer.tsx` (**export** – Hiếu dùng ở `/owner/schedule`): props `{ bookingId: string | null; onClose(): void }`, gom chi tiết theo lịch đặt, khách và ghi chú; hiển thị các nút hành động theo quyền của đơn.
 - [x] Highlight đơn khi URL có `?highlight=<id>` (cuộn tới hàng đó bằng `virtualizer.scrollToIndex`).
 - [x] Thêm mục "Đơn đặt" (kèm số chờ xác nhận) vào menu OwnerLayout.
 
@@ -138,6 +138,7 @@ Quy tắc đúng mục 6.8 tổng quan (ADMIN bỏ qua mốc giờ nhưng vẫn 
 - [x] `components/RatingStars.tsx` – hiển thị & **nhập** (radio group, dùng được bằng bàn phím, `aria-label`).
 - [x] `components/ReviewForm.tsx` – RHF + `zodResolver(createReviewSchema)`.
 - [x] `components/VenueReviews.tsx` (**export** – Lâm nhúng vào trang chi tiết): tóm tắt (điểm TB, biểu đồ thanh phân bố 1–5 sao), danh sách đánh giá + phản hồi chủ sân, phân trang "Xem thêm".
+- [x] 04/12/2026: căn giữa điểm trung bình và hàng sao, căn thẳng cột nhãn/thanh/số lượt, xếp dọc phần tổng hợp trên điện thoại và kiểm thử số liệu phân bố 1–5 sao.
 - [x] `pages/OwnerReviewsPage.tsx` (`/owner/reviews`): danh sách đánh giá các cụm sân của tôi, lọc theo cụm/số sao, trả lời inline. Thêm mục menu.
 
 ### D6 – Khiếu nại

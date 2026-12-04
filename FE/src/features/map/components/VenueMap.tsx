@@ -4,8 +4,8 @@ import { Typography, theme } from 'antd';
 import {
   DEFAULT_VN_CENTER,
   MAP_ATTRIBUTION,
+  MAP_MARKER_ICON,
   MAP_TILE_URL,
-  setupLeafletIcons,
 } from '../leaflet-setup';
 
 export interface VenueMapProps {
@@ -23,7 +23,6 @@ export const VenueMap: React.FC<VenueMapProps> = ({
   address,
   height = 300,
 }) => {
-  setupLeafletIcons();
   const { token } = theme.useToken();
 
   const hasCoords = typeof latitude === 'number' && typeof longitude === 'number';
@@ -67,7 +66,7 @@ export const VenueMap: React.FC<VenueMapProps> = ({
         style={{ height: '100%', width: '100%' }}
       >
         <TileLayer attribution={MAP_ATTRIBUTION} url={MAP_TILE_URL} />
-        <Marker position={position}>
+        <Marker icon={MAP_MARKER_ICON} position={position}>
           <Popup>
             <Typography.Text strong>{name}</Typography.Text>
             {address && <div>{address}</div>}

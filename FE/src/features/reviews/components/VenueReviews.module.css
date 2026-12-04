@@ -1,0 +1,101 @@
+.reviews {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.summary {
+  display: grid;
+  gap: 16px;
+  padding-block-end: 16px;
+  border-block-end: 1px solid var(--sg-line);
+}
+
+.score {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.average {
+  color: var(--sg-ink);
+  font: 600 36px/42px 'Barlow Condensed', 'Be Vietnam Pro', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.score :global(.rating-star-button) {
+  font-size: 18px;
+}
+
+.distribution {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--sg-stone);
+  font-size: 13px;
+}
+
+.distributionRow {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.distributionRow :global(.ant-progress) {
+  min-width: 0;
+  margin: 0;
+}
+
+.distributionCount {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.reviewList :global(.ant-list-item) {
+  padding: 16px 4px;
+}
+
+.reviewList :global(.ant-list-item:last-child) {
+  padding-bottom: 4px;
+}
+
+.moreButton {
+  align-self: flex-start;
+}
+
+:global(.rating-star-button) {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 2px;
+  color: var(--sg-warning);
+  line-height: 1;
+}
+
+:global(.rating-star-button:disabled) {
+  cursor: default;
+}
+
+@media (min-width: 576px) {
+  .summary {
+    grid-template-columns: clamp(148px, 28%, 180px) minmax(0, 1fr);
+    gap: 24px;
+    padding-block-end: 24px;
+  }
+
+  .score {
+    padding-inline-end: 24px;
+    border-inline-end: 1px solid var(--sg-line);
+  }
+
+  .average {
+    font-size: 46px;
+    line-height: 52px;
+  }
+}
