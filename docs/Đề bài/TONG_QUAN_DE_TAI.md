@@ -323,7 +323,7 @@ export type BookingActor = 'CUSTOMER' | 'OWNER' | 'ADMIN' | 'SYSTEM';
 
 ### 6.8. Chính sách hủy (Dương) – hàm thuần `evaluateCancellation`
 
-- Mỗi cụm sân có `cancelBeforeHours` (mặc định 2, khoảng 0–72) – do chủ sân cấu hình (form của Lâm).
+- Mỗi cụm sân có `cancelBeforeHours` (mặc định 2 giờ, từ 0 đến 72 giờ theo bước 30 phút) – do chủ sân cấu hình (form của Lâm).
 - Quy tắc:
   - Trạng thái không phải PENDING/CONFIRMED → `{ allowed: false, reason: 'INVALID_STATUS' }`.
   - `now >= startAt` → `{ allowed: false, reason: 'ALREADY_STARTED' }`.
@@ -479,7 +479,7 @@ model Venue {
   longitude         Float?
   phone             String?
   imageUrls         String[]
-  cancelBeforeHours Int         @default(2)
+  cancelBeforeHours Float       @default(2)
   status            VenueStatus @default(ACTIVE)
   avgRating         Float       @default(0)   // cập nhật bởi Reviews (Dương)
   reviewCount       Int         @default(0)   // cập nhật bởi Reviews (Dương)
@@ -788,6 +788,7 @@ Ném lỗi trong service bằng `throw new AppException(HttpStatus.CONFLICT, 'SL
 | GET | `/api/owner/venues/:id` | OWNER (sở hữu) | chi tiết + courts + openingHours |
 | PATCH | `/api/owner/venues/:id` | OWNER (sở hữu) | cập nhật (`UpdateVenueInput = Partial<CreateVenueInput>`) |
 | DELETE | `/api/owner/venues/:id` | OWNER (sở hữu) | ẩn (`status = HIDDEN`) → 204 |
+| PATCH | `/api/owner/venues/:id/reopen` | OWNER (sở hữu) | mở lại (`status = ACTIVE`) → 204 |
 | PUT | `/api/owner/venues/:id/opening-hours` | OWNER (sở hữu) | thay cả 7 ngày |
 | POST | `/api/owner/venues/:id/courts` | OWNER (sở hữu) | tạo sân con |
 | PATCH | `/api/owner/courts/:courtId` | OWNER (sở hữu) | sửa sân con / bật-tắt `isActive` |
@@ -800,7 +801,10 @@ Ném lỗi trong service bằng `throw new AppException(HttpStatus.CONFLICT, 'SL
 | POST | `/api/owner/courts/:courtId/maintenance` | OWNER (sở hữu) | tạo; trùng đơn → 409 `MAINTENANCE_CONFLICT` |
 | DELETE | `/api/owner/maintenance/:id` | OWNER (sở hữu) | 204 |
 | GET | `/api/venues/:slug` | Public | `VenueDetailDto` (info, courts active, openingHours, bảng giá tóm tắt, avgRating) – chỉ venue ACTIVE |
+| GET | `/api/venue-images/:id` | Public | Nội dung ảnh JPG, PNG hoặc WebP đã lưu trong PostgreSQL |
 | GET | `/api/meta/locations` | Public | `{ city: string; districts: string[] }[]` lấy distinct từ venue ACTIVE |
+
+POST và PATCH cụm sân nhận JSON như cũ. Khi tải file, gửi `multipart/form-data` với trường `venue` chứa JSON và các phần `images` chứa file. Khi tạo cụm sân hoặc lưu danh sách ảnh, tổng số URL và file phải từ 1 đến 5 ảnh, tối đa 2 MB mỗi file. File lưu trong `VenueImage.content`, danh sách địa chỉ hiển thị tiếp tục nằm trong `Venue.imageUrls`.
 
 **Hiếu – Search / Availability / Holds / Bookings (tạo đơn)**
 

@@ -20,6 +20,14 @@ import { CourtsManager } from '../components/CourtsManager';
 import { OpeningHoursForm } from '../components/OpeningHoursForm';
 import styles from './VenueEditorPage.module.css';
 
+function venueRequestBody<T extends UpdateVenueInput>(values: T, images: File[]): T | FormData {
+  if (!images.length) return values;
+  const formData = new FormData();
+  formData.append('venue', JSON.stringify(values));
+  images.forEach((image) => formData.append('images', image));
+  return formData;
+}
+
 export const VenueEditorPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const isNew = !id || id === 'new';
@@ -59,22 +67,24 @@ export const VenueEditorPage: React.FC = () => {
     );
   }
 
-  const handleInfoSubmit = async (values: CreateVenueInput) => {
+  const handleInfoSubmit = async (values: CreateVenueInput, images: File[]) => {
     try {
       if (isNew) {
-        const created = await createVenue(values).unwrap();
+        const created = await createVenue(venueRequestBody(values, images)).unwrap();
         message.success(
           'Đã tạo cụm sân thành công! Bạn có thể tiếp tục thêm sân con và chỉnh giờ mở cửa.',
         );
         navigate(`/owner/venues/${created.id}`, { replace: true });
+        return created.imageUrls;
       } else {
         if (!venue) return;
         const body: UpdateVenueInput = { ...values };
         // Coordinates are saved independently from the map tab.
         delete body.latitude;
         delete body.longitude;
-        await updateVenue({ id: venue.id, body }).unwrap();
+        const updated = await updateVenue({ id: venue.id, body: venueRequestBody(body, images) }).unwrap();
         message.success('Đã lưu thông tin cụm sân thành công');
+        return updated.imageUrls;
       }
     } catch (error: unknown) {
       message.error(getErrorMessage(error));

@@ -73,23 +73,23 @@ export const router = createBrowserRouter([
       ...searchRoutes,
       ...venueDetailRoutes,
       ...bookingRoutes,
-      {
-        path: 'me',
-        element: <CustomerLayout />,
-        errorElement: (
-          <CustomerLayout>
-            <ErrorPage />
-          </CustomerLayout>
-        ),
-        children: [
-          ...profileRoutes,
-          ...myBookingsRoutes,
-          ...complaintRoutes,
-          ...recurringRoutes,
-          notFoundRoute(),
-        ],
-      },
       notFoundRoute(true),
+    ],
+  },
+  {
+    path: 'me',
+    element: <CustomerLayout />,
+    errorElement: (
+      <CustomerLayout>
+        <ErrorPage />
+      </CustomerLayout>
+    ),
+    children: [
+      ...profileRoutes,
+      ...myBookingsRoutes,
+      ...complaintRoutes,
+      ...recurringRoutes,
+      notFoundRoute(),
     ],
   },
   { element: <AuthLayout />, errorElement: publicError, children: [...authRoutes] },

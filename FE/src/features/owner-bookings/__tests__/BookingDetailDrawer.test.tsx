@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/test-utils';
@@ -14,6 +14,33 @@ const booking = {
 };
 
 describe('BookingDetailDrawer', () => {
+  it('groups a canceled booking and shows its shared date once', async () => {
+    server.use(http.get('/api/bookings/booking-1', () => HttpResponse.json({
+      data: { ...booking, status: 'CANCELLED', allowedActions: [], cancelReason: 'Hủy chuỗi lịch cố định' },
+    })));
+    renderWithProviders(<BookingDetailDrawer bookingId="booking-1" onClose={vi.fn()} />);
+
+    const schedule = within(await screen.findByRole('region', { name: 'Lịch đặt sân' }));
+    expect(schedule.getAllByText('01/12/2026')).toHaveLength(1);
+    expect(schedule.getByText('18:00')).toBeInTheDocument();
+    expect(schedule.getByText('19:00')).toBeInTheDocument();
+    expect(schedule.getByText('150.000 ₫')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '0901234567' })).toHaveAttribute('href', 'tel:0901234567');
+    expect(screen.getByText('Hủy chuỗi lịch cố định')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Xác nhận' })).not.toBeInTheDocument();
+  });
+
+  it('shows both local dates when a booking crosses midnight', async () => {
+    server.use(http.get('/api/bookings/booking-1', () => HttpResponse.json({
+      data: { ...booking, startAt: '2026-12-01T16:00:00Z', endAt: '2026-12-01T18:00:00Z' },
+    })));
+    renderWithProviders(<BookingDetailDrawer bookingId="booking-1" onClose={vi.fn()} />);
+
+    const schedule = within(await screen.findByRole('region', { name: 'Lịch đặt sân' }));
+    expect(schedule.getByText('01/12/2026 23:00')).toBeInTheDocument();
+    expect(schedule.getByText('02/12/2026 01:00')).toBeInTheDocument();
+  });
+
   it('confirms a booking directly from the owner schedule drawer and refreshes actions', async () => {
     const user = userEvent.setup();
     let confirmed = false;

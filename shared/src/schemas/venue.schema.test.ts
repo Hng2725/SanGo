@@ -1,8 +1,28 @@
 import { describe, it, expect } from 'vitest';
-import { createVenueSchema, openingHoursSchema } from './venue.schema';
+import { createVenueSchema, openingHoursSchema, updateVenueSchema, venueImageCountSchema } from './venue.schema';
 
 describe('venue.schema', () => {
+  it('giới hạn tổng số ảnh của một cụm sân từ 1 đến 5', () => {
+    expect(venueImageCountSchema.safeParse(0).success).toBe(false);
+    expect(venueImageCountSchema.safeParse(1).success).toBe(true);
+    expect(venueImageCountSchema.safeParse(5).success).toBe(true);
+    expect(venueImageCountSchema.safeParse(6).success).toBe(false);
+  });
+
   describe('createVenueSchema', () => {
+    it('dùng mốc hủy cách nhau 30 phút khi tạo và cập nhật cụm sân', () => {
+      const venue = {
+        name: 'Sân bóng Thăng Long',
+        address: '123 Cầu Giấy',
+        district: 'Cầu Giấy',
+        city: 'Hà Nội',
+      };
+
+      expect(createVenueSchema.parse({ ...venue, cancelBeforeHours: 1.5 }).cancelBeforeHours).toBe(1.5);
+      expect(updateVenueSchema.parse({ cancelBeforeHours: 2.5 }).cancelBeforeHours).toBe(2.5);
+      expect(updateVenueSchema.safeParse({ cancelBeforeHours: 1.25 }).success).toBe(false);
+    });
+
     it('chấp nhận khi cả latitude và longitude đều null hoặc undefined', () => {
       const valid = createVenueSchema.safeParse({
         name: 'Sân bóng Thăng Long',

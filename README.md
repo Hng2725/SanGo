@@ -65,7 +65,7 @@ npm run build
 ## Triển khai
 
 1. PostgreSQL: tạo Neon, đặt `DATABASE_URL` có `sslmode=require`, chạy `npm run prisma:deploy -w @sango/be` rồi `npm run db:seed` nếu cần dữ liệu demo.
-2. API: trên Render, build từ gốc bằng `npm ci && npm run build:shared && npm run build -w @sango/be && npm run prisma:deploy -w @sango/be`; start `node BE/dist/main.js`. Cấu hình các biến trong `BE/.env.example`, đặc biệt `JWT_SECRET`, `CORS_ORIGIN`, `APP_URL`, `MAIL_PROVIDER=brevo`, `BREVO_API_KEY`.
+2. API: trên Render, build từ gốc bằng `npm ci && npm run build:shared && npm run build -w @sango/be && npm run prisma:deploy -w @sango/be`; start `node BE/dist/main.js`. Cấu hình các biến trong `BE/.env.example`, đặc biệt `JWT_SECRET`, `CORS_ORIGIN`, `APP_URL`, `PUBLIC_API_URL`, `MAIL_PROVIDER=brevo`, `BREVO_API_KEY`. Đặt `PUBLIC_API_URL` thành URL công khai của Render có hậu tố `/api` để website hiển thị được ảnh tải lên.
 3. Giao diện: trên Vercel, chọn root directory `FE`, build command `cd .. && npm ci && npm run build -w @sango/fe`, output `dist` và đặt `VITE_API_URL` thành URL `/api` của Render. `FE/vercel.json` hỗ trợ route SPA.
 
 Link triển khai sẽ được bổ sung sau khi nhóm tạo các dịch vụ đám mây.

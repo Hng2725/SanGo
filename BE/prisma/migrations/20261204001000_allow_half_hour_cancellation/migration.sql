@@ -1,0 +1,3 @@
+ALTER TABLE "Venue"
+ALTER COLUMN "cancelBeforeHours" TYPE DOUBLE PRECISION
+USING "cancelBeforeHours"::DOUBLE PRECISION;

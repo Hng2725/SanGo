@@ -10,7 +10,7 @@
 |---|---|---|---|
 | A | Khung công khai (header, footer, menu mobile) | mọi trang công khai | `layouts/MainLayout.tsx` |
 | B | Khung tài khoản (khu "của tôi") | `/me/*` | `layouts/CustomerLayout.tsx` (+ `AccountNav`) |
-| C | Khung quản trị dùng chung | `/owner/*`, `/admin/*` | `components/layout/DashboardShell.tsx`, `layouts/OwnerLayout.tsx`, `layouts/AdminLayout.tsx` |
+| C | Khung điều hướng dùng chung | `/me/*`, `/owner/*`, `/admin/*` | `components/layout/DashboardShell.tsx` và các layout theo vai trò |
 | D | Khung đăng nhập / đăng ký | `/login`, `/register` | `layouts/AuthLayout.tsx` + `components/branding/CourtLines.tsx` |
 | E | Đăng nhập | `/login` | `features/auth/pages/LoginPage.tsx` |
 | F | Đăng ký | `/register` | `features/auth/pages/RegisterPage.tsx` |
@@ -263,27 +263,15 @@ Mobile (< md):
 
 ## B. Khung tài khoản (`/me/*` – CustomerLayout)
 
-Dùng chung header/footer của MainLayout, thêm điều hướng tài khoản:
+Dùng `DashboardShell` ở mục C. Desktop dùng thanh bên có thể thu gọn. Mobile dùng nút mở menu và `Drawer` bên trái.
 
-```
-Desktop (≥ lg)                                   Mobile
-┌──────────────┬──────────────────────────┐     ┌────────────────────────────┐
-│ ▍Lịch đặt    │  PageHeader               │     │ [Lịch đặt][Lịch cố định][…]│ ← Tabs cuộn ngang
-│  Lịch cố định│  nội dung trang           │     ├────────────────────────────┤
-│  Khiếu nại   │                           │     │ nội dung                   │
-│  Hồ sơ       │                           │     └────────────────────────────┘
-└──────────────┴──────────────────────────┘
-   220px
-```
-
-- Desktop: `Menu mode="inline"` rộng 220, nền trong suốt, không viền phải. Mục đang chọn có **vạch chỉ mục 3px màu Cỏ ở cạnh trái** (xem mục C) + nền Cỏ 8%.
-- Mobile: `Tabs` (chỉ dùng thanh tab, không dùng panel) cuộn ngang, đồng bộ với route.
-- Mục theo vai trò: CUSTOMER: Lịch đặt của tôi (`ScheduleOutlined`), Lịch cố định (`RedoOutlined`), Khiếu nại (`MessageOutlined`), Hồ sơ (`UserOutlined`). OWNER/ADMIN vào `/me/profile`: chỉ có "Hồ sơ" và link "Về trang quản lý".
-- Cấu hình menu là một mảng (`accountNavItems`) để Dương thêm mục bằng một dòng.
+- Khách hàng có các mục Lịch đặt sân (`ScheduleOutlined`), Lịch cố định (`RedoOutlined`), Khiếu nại (`MessageOutlined`), Hồ sơ (`UserOutlined`) và Tìm sân (`SearchOutlined`).
+- Chủ sân và quản trị viên vào `/me/profile` có các mục Hồ sơ, Về trang quản lý và Tìm sân.
+- Khi xem chi tiết đơn, menu và breadcrumb chọn mục Lịch đặt sân. Các trang con khác chọn mục cha tương ứng.
 
 ---
 
-## C. Khung quản trị dùng chung (DashboardShell – Owner & Admin)
+## C. Khung điều hướng dùng chung (DashboardShell)
 
 Sider **nền Cỏ đêm** (tối, cảm giác phòng điều hành sân), nội dung nền sáng.
 

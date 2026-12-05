@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { renderWithProviders } from '@/test/test-utils';
@@ -8,6 +8,31 @@ import { baseApi } from '@/common/api/baseApi';
 import { VenueReviews } from '../components/VenueReviews';
 
 describe('VenueReviews', () => {
+  it('presents the average and the distribution for all five ratings', async () => {
+    server.use(http.get('/api/venues/venue-1/reviews', () => HttpResponse.json({ data: {
+      page: 1, pageSize: 10, total: 25, totalPages: 3,
+      items: [{ id: 'review-1', rating: 5, comment: 'Sân đẹp', ownerReply: null, user: { fullName: 'Khách' } }],
+      summary: { avgRating: 4.8, count: 25, distribution: { 1: 0, 2: 0, 3: 1, 4: 3, 5: 21 } },
+    } })));
+
+    renderWithProviders(<VenueReviews venueId="venue-1" />);
+
+    const score = await screen.findByRole('group', { name: 'Điểm đánh giá trung bình' });
+    expect(within(score).getByText('4.8')).toBeVisible();
+
+    const distribution = screen.getByRole('list', { name: 'Phân bố đánh giá' });
+    const rows = within(distribution).getAllByRole('listitem');
+    const expectedRows = [[5, 21, 84], [4, 3, 12], [3, 1, 4], [2, 0, 0], [1, 0, 0]];
+    expect(rows).toHaveLength(expectedRows.length);
+    expectedRows.forEach(([rating, count, percent], index) => {
+      const row = within(rows[index]);
+      expect(row.getByText(`${rating} sao`)).toBeVisible();
+      expect(row.getByText(String(count))).toBeVisible();
+      expect(row.getByRole('progressbar', { name: `Tỷ lệ đánh giá ${rating} sao` }))
+        .toHaveAttribute('aria-valuenow', String(percent));
+    });
+  });
+
   it('refreshes reviews on all loaded pages after an owner reply', async () => {
     const user = userEvent.setup();
     let replied = false;

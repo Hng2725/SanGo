@@ -73,6 +73,30 @@ const TestGridHarness: React.FC = () => {
 };
 
 describe('AvailabilityGrid', () => {
+  it('kéo ngang lưới từ ô trống mà không chọn khung giờ', () => {
+    render(<TestGridHarness />);
+
+    const viewport = screen.getByRole('region', { name: 'Lịch đặt sân theo tuần' });
+    const slot = screen.getByTestId('slot-cell-2026-11-23T01:00:00.000Z');
+    Object.defineProperties(viewport, {
+      clientWidth: { value: 480 },
+      scrollWidth: { value: 880 },
+    });
+
+    fireEvent.pointerDown(slot, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 200 });
+    fireEvent.pointerMove(slot, { pointerId: 1, pointerType: 'mouse', clientX: 130 });
+    fireEvent.pointerUp(slot, { pointerId: 1, pointerType: 'mouse', clientX: 130 });
+    fireEvent.click(slot, { detail: 1 });
+
+    expect(viewport.scrollLeft).toBe(70);
+    expect(slot).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.pointerDown(slot, { pointerId: 2, pointerType: 'mouse', button: 0, clientX: 130 });
+    fireEvent.pointerUp(slot, { pointerId: 2, pointerType: 'mouse', clientX: 130 });
+    fireEvent.click(slot, { detail: 1 });
+    expect(slot).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('click 2 ô liền kề -> chọn cả 2 ô và tính tổng tiền đúng', () => {
     render(<TestGridHarness />);
 

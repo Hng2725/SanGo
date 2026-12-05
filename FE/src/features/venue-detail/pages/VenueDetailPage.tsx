@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import type React from 'react';
 import { Link, useParams } from 'react-router';
 import {
   Alert,
@@ -6,7 +6,6 @@ import {
   Card,
   Col,
   Divider,
-  Image,
   Row,
   Space,
   Table,
@@ -23,12 +22,7 @@ import {
   StarFilled,
   UserOutlined,
 } from '@ant-design/icons';
-import {
-  formatMinute,
-  SPORT_LABELS,
-  type Sport,
-} from '@sango/shared';
-import { formatCurrency } from '@/common/utils/format';
+import { formatMinute, SPORT_LABELS } from '@sango/shared';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { FullPageSpinner } from '@/components/feedback/FullPageSpinner';
 import { EmptyState } from '@/components/feedback/EmptyState';
@@ -37,6 +31,8 @@ import { VenueMap } from '@/features/map';
 import { CourtWeekSchedule } from '@/features/availability/components/CourtWeekSchedule';
 import { VenueReviews } from '@/features/reviews';
 import { useGetVenueDetailBySlugQuery } from '../api/venueDetailApi';
+import { CourtPriceSummary } from '../components/CourtPriceSummary';
+import { VenueGallery } from '../components/VenueGallery';
 
 const DAY_NAMES = [
   'Chủ nhật',
@@ -53,8 +49,6 @@ export const VenueDetailPage: React.FC = () => {
   const { token } = theme.useToken();
   const { slug = '' } = useParams<{ slug: string }>();
   const { data: venue, isLoading, isError } = useGetVenueDetailBySlugQuery(slug);
-
-  const [activeImageIndex, setActiveImageIndex] = useState(0);
 
   useDocumentTitle(venue ? `${venue.name} – Đặt sân` : 'Chi tiết cụm sân – SanGo');
 
@@ -79,10 +73,6 @@ export const VenueDetailPage: React.FC = () => {
     );
   }
 
-  const images = venue.imageUrls.length > 0
-    ? venue.imageUrls
-    : ['https://placehold.co/800x500?text=SanGo'];
-
   const allSports = Array.from(
     new Set(venue.courts.map((c) => c.sport)),
   );
@@ -92,44 +82,11 @@ export const VenueDetailPage: React.FC = () => {
       <Row gutter={[32, 32]}>
         {/* Cột trái: Gallery, Thông tin, Danh sách sân & giá, Lưới lịch, Đánh giá */}
         <Col xs={24} lg={15}>
-          {/* Gallery ảnh */}
-          <div style={{ marginBottom: 24 }}>
-            <div style={{ height: 380, borderRadius: 12, overflow: 'hidden', background: token.colorFillAlter, marginBottom: 12 }}>
-              <Image
-                src={images[activeImageIndex] || images[0]}
-                alt={venue.name}
-                height={380}
-                width="100%"
-                style={{ objectFit: 'cover' }}
-              />
-            </div>
-
-            {images.length > 1 && (
-              <Space size={8} wrap>
-                {images.map((img, idx) => (
-                  <div
-                    key={idx}
-                    onClick={() => setActiveImageIndex(idx)}
-                    style={{
-                      width: 72,
-                      height: 52,
-                      borderRadius: 6,
-                      overflow: 'hidden',
-                      cursor: 'pointer',
-                      border: idx === activeImageIndex ? `2px solid ${token.colorPrimary}` : '2px solid transparent',
-                    }}
-                  >
-                    <img
-                      src={img}
-                      alt={`Thumbnail ${idx + 1}`}
-                      loading="lazy"
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    />
-                  </div>
-                ))}
-              </Space>
-            )}
-          </div>
+          <VenueGallery
+            key={`${venue.id}-${JSON.stringify(venue.imageUrls)}`}
+            venueName={venue.name}
+            imageUrls={venue.imageUrls}
+          />
 
           {/* Tiêu đề & Thông tin sân */}
           <div>
@@ -166,68 +123,7 @@ export const VenueDetailPage: React.FC = () => {
 
           <Divider />
 
-          {/* Danh sách sân con & Bảng giá tóm tắt */}
-          <div style={{ marginBottom: 32 }}>
-            <Typography.Title level={4} style={{ marginBottom: 16 }}>
-              Bảng giá sân con
-            </Typography.Title>
-
-            <Table
-              dataSource={venue.courts}
-              rowKey="id"
-              pagination={false}
-              size="middle"
-              columns={[
-                {
-                  title: 'Sân con',
-                  dataIndex: 'name',
-                  render: (name: string, record) => (
-                    <Space orientation="vertical" size={2}>
-                      <Typography.Text strong>{name}</Typography.Text>
-                      <Tag color="cyan" style={{ fontSize: 11 }}>
-                        {SPORT_LABELS[record.sport as Sport]}
-                      </Tag>
-                    </Space>
-                  ),
-                },
-                {
-                  title: 'Giá mặc định / giờ',
-                  dataIndex: 'basePricePerHour',
-                  render: (price: number) => (
-                    <Typography.Text strong style={{ color: token.colorPrimary }}>
-                      {formatCurrency(price)}
-                    </Typography.Text>
-                  ),
-                },
-                {
-                  title: 'Khung giá đặc biệt',
-                  key: 'priceRules',
-                  render: (_: unknown, record) => (
-                    <div>
-                      {record.priceRules.length === 0 ? (
-                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                          Áp dụng giá mặc định cả ngày
-                        </Typography.Text>
-                      ) : (
-                        <Space orientation="vertical" size={2}>
-                          {record.priceRules.map((rule) => (
-                            <div key={rule.id} style={{ fontSize: 12 }}>
-                              <Tag color={rule.dayType === 'WEEKEND' ? 'green' : 'orange'}>
-                                {rule.dayType === 'WEEKEND' ? 'Cuối tuần' : 'Ngày thường'}
-                              </Tag>
-                              <span>
-                                {formatMinute(rule.startMinute)}–{formatMinute(rule.endMinute)}: {formatCurrency(rule.pricePerHour)}/h
-                              </span>
-                            </div>
-                          ))}
-                        </Space>
-                      )}
-                    </div>
-                  ),
-                },
-              ]}
-            />
-          </div>
+          <CourtPriceSummary courts={venue.courts} />
 
           <Divider />
 

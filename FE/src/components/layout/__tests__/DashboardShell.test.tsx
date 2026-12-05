@@ -1,5 +1,5 @@
 import { beforeAll, afterAll, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/test-utils';
 import { DashboardShell } from '../DashboardShell';
@@ -66,4 +66,20 @@ it('expands on hover and keyboard focus, then collapses when leaving the navigat
     'aria-expanded',
     'false',
   );
+});
+
+it('shows the most specific parent menu item in the breadcrumb for a nested route', () => {
+  renderWithProviders(
+    <DashboardShell
+      title="Quản trị hệ thống"
+      rootLabel="Quản trị"
+      items={[
+        { key: 'overview', label: 'Tổng quan', href: '/admin', icon: <span /> },
+        { key: 'complaints', label: 'Khiếu nại', href: '/admin/complaints', icon: <span /> },
+      ]}
+    />,
+    { path: '/admin/complaints/:id', route: '/admin/complaints/c1' },
+  );
+
+  expect(within(screen.getByRole('navigation')).getByText('Khiếu nại')).toBeVisible();
 });

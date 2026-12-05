@@ -18,26 +18,26 @@ describe('cancellation-policy', () => {
     });
   });
 
-  it('cho phép khách hủy đơn CONFIRMED đúng bằng mốc hạn hủy', () => {
-    const deadline = getCancelDeadline(startAt, 2);
+  it('cho phép khách hủy đơn CONFIRMED đúng mốc 1,5 giờ', () => {
+    const deadline = new Date('2026-11-20T09:30:00.000Z');
     const result = evaluateCancellation({
       status: 'CONFIRMED',
       startAt,
       now: deadline,
-      cancelBeforeHours: 2,
+      cancelBeforeHours: 1.5,
       actor: 'CUSTOMER',
     });
     expect(result).toEqual({ allowed: true, deadline });
   });
 
-  it('từ chối TOO_LATE khi hủy đơn CONFIRMED quá mốc 1 phút', () => {
-    const deadline = getCancelDeadline(startAt, 2);
+  it('từ chối TOO_LATE khi hủy đơn CONFIRMED quá mốc 2,5 giờ một phút', () => {
+    const deadline = new Date('2026-11-20T08:30:00.000Z');
     const now = new Date(deadline.getTime() + 60_000);
     const result = evaluateCancellation({
       status: 'CONFIRMED',
       startAt,
       now,
-      cancelBeforeHours: 2,
+      cancelBeforeHours: 2.5,
       actor: 'CUSTOMER',
     });
     expect(result).toEqual({ allowed: false, reason: 'TOO_LATE', deadline });

@@ -1,4 +1,5 @@
 import { HttpStatus } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import { VenuesService } from './venues.service';
 
 describe('VenuesService', () => {
@@ -18,7 +19,10 @@ describe('VenuesService', () => {
     $transaction: jest.fn(),
   };
 
-  const service = new VenuesService(prisma as never);
+  const config = {
+    get: jest.fn().mockReturnValue('https://api.sango.test/api'),
+  } as unknown as ConfigService;
+  const service = new VenuesService(prisma as never, config);
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -53,7 +57,91 @@ describe('VenuesService', () => {
     });
   });
 
+  describe('reopen', () => {
+    it('đưa cụm sân của chủ sở hữu về trạng thái hoạt động', async () => {
+      prisma.venue.findUnique.mockResolvedValue({
+        id: 'v1',
+        ownerId: 'owner1',
+        status: 'HIDDEN',
+      });
+
+      await service.reopen('v1', 'owner1');
+
+      expect(prisma.venue.update).toHaveBeenCalledWith({
+        where: { id: 'v1', ownerId: 'owner1' },
+        data: { status: 'ACTIVE' },
+      });
+    });
+
+    it('từ chối mở lại cụm sân của chủ khác', async () => {
+      prisma.venue.findUnique.mockResolvedValue({ id: 'v1', ownerId: 'owner2' });
+
+      await expect(service.reopen('v1', 'owner1')).rejects.toMatchObject({
+        status: HttpStatus.FORBIDDEN,
+      });
+      expect(prisma.venue.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('create', () => {
+    it('từ chối tạo cụm sân khi thiếu ảnh', async () => {
+      await expect(
+        service.create('owner1', {
+          name: 'Sân bóng Hoa Lư',
+          address: '123 Đinh Tiên Hoàng',
+          district: 'Quận 1',
+          city: 'TP. Hồ Chí Minh',
+          imageUrls: [],
+          cancelBeforeHours: 2,
+        }),
+      ).rejects.toMatchObject({ status: HttpStatus.BAD_REQUEST });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('ghi file và giữ URL ảnh ngoài trong cùng lần tạo cụm sân', async () => {
+      const buffer = Buffer.from('photo bytes');
+      const imageUrl = 'https://example.com/court.jpg';
+      prisma.venue.findUnique.mockResolvedValue(null);
+      prisma.$transaction.mockImplementation(async (cb: (tx: typeof prisma) => Promise<unknown>) =>
+        cb(prisma),
+      );
+      prisma.venue.create.mockReturnValue({ id: 'v_new' });
+      prisma.venue.findUniqueOrThrow.mockResolvedValue({
+        id: 'v_new',
+        createdAt: new Date(),
+        courts: [],
+        openingHours: [],
+      });
+
+      await service.create(
+        'owner1',
+        {
+          name: 'Sân bóng Hoa Lư',
+          address: '123 Đinh Tiên Hoàng',
+          district: 'Quận 1',
+          city: 'TP. Hồ Chí Minh',
+          imageUrls: [imageUrl],
+          cancelBeforeHours: 2,
+        },
+        [{ buffer, mimetype: 'image/png' }],
+      );
+
+      const [[{ data }]] = prisma.venue.create.mock.calls as [
+        {
+          data: {
+            imageUrls: string[];
+            images: { create: { id: string; content: Uint8Array; mimeType: string }[] };
+          };
+        },
+      ][];
+      const [image] = data.images.create;
+      expect(image).toMatchObject({ content: new Uint8Array(buffer), mimeType: 'image/png' });
+      expect(data.imageUrls).toEqual([
+        imageUrl,
+        `https://api.sango.test/api/venue-images/${image.id}`,
+      ]);
+    });
+
     it('sinh hậu tố cho slug khi slug gốc đã tồn tại', async () => {
       // Slug 'san-bong-hoa-lu' đã có trong DB
       prisma.venue.findUnique.mockResolvedValue({ id: 'v_existing', slug: 'san-bong-hoa-lu' });
@@ -80,7 +168,7 @@ describe('VenuesService', () => {
         latitude: null,
         longitude: null,
         phone: null,
-        imageUrls: [],
+        imageUrls: ['https://example.com/court.jpg'],
         cancelBeforeHours: 2,
         status: 'ACTIVE',
         avgRating: 0,
@@ -95,12 +183,25 @@ describe('VenuesService', () => {
         address: '123 Đinh Tiên Hoàng',
         district: 'Quận 1',
         city: 'TP. Hồ Chí Minh',
-        imageUrls: [],
+        imageUrls: ['https://example.com/court.jpg'],
         cancelBeforeHours: 2,
       });
 
       expect(res.name).toBe('Sân bóng Hoa Lư');
     });
+  });
+
+  it('từ chối xóa ảnh cuối cùng của cụm sân', async () => {
+    prisma.venue.findUnique.mockResolvedValue({
+      id: 'v1',
+      ownerId: 'owner1',
+      imageUrls: ['https://example.com/court.jpg'],
+    });
+
+    await expect(service.update('v1', 'owner1', { imageUrls: [] })).rejects.toMatchObject({
+      status: HttpStatus.BAD_REQUEST,
+    });
+    expect(prisma.venue.update).not.toHaveBeenCalled();
   });
 
   describe('getPublicBySlug', () => {
