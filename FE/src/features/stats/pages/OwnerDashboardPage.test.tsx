@@ -17,7 +17,18 @@ beforeEach(() => {
     http.get('/api/owner/stats/summary', () => {
       calls.summary += 1;
       return HttpResponse.json({
-        data: { todayBookings: 2, pendingCount: 0, monthRevenue: 500000, avgRating: 4.5 },
+        data: {
+          todayBookings: 2,
+          pendingCount: 0,
+          monthRevenue: 500000,
+          avgRating: 4.5,
+          newBookings: 3,
+          newBookingsDelta: 1,
+          occupancyRate: 0.5,
+          todayRevenue: 12300000,
+          revenueDeltaPct: 25,
+          startingSoon: 0,
+        },
       });
     }),
     http.get('/api/owner/stats/revenue', ({ request }) => {
@@ -44,7 +55,7 @@ beforeEach(() => {
       calls.venues += 1;
       return HttpResponse.json({ data: [] });
     }),
-    http.get('/api/owner/bookings', () => {
+    http.get('/api/owner/bookings/grouped', () => {
       calls.pending += 1;
       return HttpResponse.json({
         data: { items: [], total: 0, totalPages: 0, page: 1, pageSize: 3 },
@@ -61,6 +72,17 @@ it('refreshes every displayed data source when clicking Làm mới', async () =>
   await screen.findByText('Tổng 7 lượt');
   await user.click(screen.getByRole('button', { name: /Làm mới/ }));
   await waitFor(() => expect(calls).toEqual({ summary: 2, revenue: 2, venues: 2, pending: 2 }));
+});
+
+it('hiển thị tỉ lệ lấp sân và số liệu của chủ sân', async () => {
+  renderWithProviders(<OwnerDashboardPage />);
+  expect(await screen.findByRole('progressbar', { name: 'Tỉ lệ lấp sân hôm nay' })).toHaveAttribute(
+    'aria-valuenow',
+    '50',
+  );
+  expect(screen.getByText('50%')).toBeInTheDocument();
+  expect(screen.getByText('1 so với hôm qua')).toBeInTheDocument();
+  expect(screen.getByText('25% so với hôm qua')).toBeInTheDocument();
 });
 
 it('keeps the range selector available and loads all fourteen days', async () => {

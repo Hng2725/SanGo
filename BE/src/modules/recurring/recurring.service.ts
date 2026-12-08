@@ -159,9 +159,13 @@ export class RecurringService {
     items: RecurringPreviewItemDto[],
     skipConflicts: boolean,
     expectedDates?: string[],
+    allowSelection = false,
   ) {
-    const available = items.filter((item) => item.available);
-    const skippedDates = items.filter((item) => !item.available).map((item) => item.date);
+    const available = items.filter(
+      (item) =>
+        item.available && (!allowSelection || !expectedDates || expectedDates.includes(item.date)),
+    );
+    const skippedDates = items.filter((item) => !available.includes(item)).map((item) => item.date);
 
     if (
       expectedDates &&
@@ -219,12 +223,14 @@ export class RecurringService {
   }
 
   async holdPayment(customerId: string, input: RecurringHoldInput): Promise<RecurringHoldDto> {
-    const { court, items, totalAvailablePrice } = await this.buildPreview(input);
+    const { court, items } = await this.buildPreview(input);
     const { available, skippedDates } = this.selectDates(
       items,
       input.skipConflicts,
       input.expectedDates,
+      true,
     );
+    const totalAvailablePrice = available.reduce((sum, item) => sum + (item.price ?? 0), 0);
     this.assertReviewedTotal(input.expectedTotalPrice, totalAvailablePrice);
     const transfer = await this.paymentSettings.get(court.venue.ownerId);
 

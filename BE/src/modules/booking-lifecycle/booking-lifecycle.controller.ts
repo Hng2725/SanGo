@@ -51,6 +51,14 @@ export class BookingActionsController {
 export class OwnerBookingsController {
   constructor(private readonly bookingLifecycleService: BookingLifecycleService) {}
 
+  @Get('grouped')
+  listGrouped(
+    @CurrentUser() user: AuthUser,
+    @ZodQuery(ownerBookingsQuerySchema) query: OwnerBookingsQuery,
+  ) {
+    return this.bookingLifecycleService.listGroupedForOwner(user.id, query);
+  }
+
   @Get()
   listForOwner(
     @CurrentUser() user: AuthUser,

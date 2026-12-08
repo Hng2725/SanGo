@@ -1,4 +1,4 @@
-import { Alert, App, Button, Form, Space, Table, Typography } from 'antd';
+import { Alert, App, Button, Checkbox, Form, Space, Table, Typography } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -68,9 +68,14 @@ export default function NewRecurringPage() {
   const activeHolds = useRef<string[] | null>(null);
   const inPaymentRef = useRef(false);
   const [now, setNow] = useState(0);
+  const [heldPayment, setHeldPayment] = useState<RecurringHoldDto>();
+  const [holdError, setHoldError] = useState<string>();
+  const [holding, setHolding] = useState(false);
+  const generationRef = useRef(0);
+  const holdQueue = useRef<Promise<void>>(Promise.resolve());
   const paymentRequested = params.get('step') === 'payment';
   useDocumentTitle(
-    paymentRequested && review ? 'Thanh toán chuyển khoản' : 'Đặt cố định hàng tuần',
+    paymentRequested && review ? 'Thanh toán chuyển khoản' : 'Đặt sân theo tháng',
   );
   const form = useForm<z.input<typeof contactSchema>>({
     resolver: zodResolver(contactSchema),
@@ -96,10 +101,59 @@ export default function NewRecurringPage() {
   }, [courtId, firstDate, startMinute, slotCount]);
   const previewData = previewState.data;
   const available = previewData?.items.filter((item) => item.available) ?? [];
+  const [excludedDates, setExcludedDates] = useState<string[]>([]);
+  const selected = available.filter((item) => !excludedDates.includes(item.date));
+  const selectedTotal = selected.reduce((sum, item) => sum + (item.price ?? 0), 0);
+  const selectedKey = selected.map((item) => item.date).join(',');
+  const toggleDate = (date: string, checked: boolean) =>
+    setExcludedDates((previous) => checked ? previous.filter((value) => value !== date) : [...previous, date]);
   const [scheduleChanged, setScheduleChanged] = useState(false);
   useEffect(() => {
     if (selection) void preview(selection);
   }, [selection, preview]);
+  useEffect(() => {
+    if (!selection || !previewData || previewState.isLoading || paymentRequested || review) return;
+    const generation = ++generationRef.current;
+    let cancelled = false;
+    const dates = selectedKey ? selectedKey.split(',') : [];
+    const timer = window.setTimeout(() => {
+      holdQueue.current = holdQueue.current.catch(() => undefined).then(async () => {
+        if (cancelled || generation !== generationRef.current) return;
+        setHolding(true);
+        setHoldError(undefined);
+        setHeldPayment(undefined);
+        const previous = activeHolds.current;
+        activeHolds.current = null;
+        try {
+          if (previous) await releaseHolds(previous).unwrap();
+          if (cancelled || generation !== generationRef.current) return;
+          if (!dates.length) return;
+          const payment = await getPayment({
+            ...selection, skipConflicts: true, expectedDates: dates, expectedTotalPrice: selectedTotal,
+          }).unwrap();
+          if (cancelled || !mountedRef.current || generation !== generationRef.current) {
+            await releaseHolds(payment.holdIds);
+            return;
+          }
+          activeHolds.current = payment.holdIds;
+          setNow(Date.now());
+          setHeldPayment(payment);
+        } catch (error) {
+          if (!cancelled && generation === generationRef.current) {
+            setHoldError(getErrorMessage(error));
+          }
+        } finally {
+          if (!cancelled && generation === generationRef.current) setHolding(false);
+        }
+      });
+    }, 300);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [selection, previewData, previewState.isLoading, selectedKey, selectedTotal, paymentRequested, review, getPayment, releaseHolds]);
+  useEffect(() => {
+    if (!heldPayment) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [heldPayment]);
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -131,6 +185,7 @@ export default function NewRecurringPage() {
         if (mountedRef.current) setReview((current) => current === review ? undefined : current);
         void releaseHolds(review.payment.holdIds).then(() => {
           if (!mountedRef.current || inPaymentRef.current || activeHolds.current) return;
+          setHeldPayment(undefined);
           if (selection) void preview(selection);
         });
       });
@@ -148,27 +203,19 @@ export default function NewRecurringPage() {
     if (
       !selection ||
       !previewData ||
-      !available.length ||
+      !selected.length || !heldPayment || heldPayment.availableDates.join(',') !== selectedKey ||
       previewState.isLoading ||
       releaseState.isLoading ||
-      requestingRef.current ||
-      activeHolds.current
+      requestingRef.current || holding ||
+      activeHolds.current !== heldPayment.holdIds ||
+      Date.parse(heldPayment.expiresAt) <= Date.now()
     )
       return;
     requestingRef.current = true;
     setScheduleChanged(false);
     try {
       const schedule = { ...selection, skipConflicts: true };
-      const payment = await getPayment({
-        ...schedule,
-        expectedDates: available.map((item) => item.date),
-        expectedTotalPrice: previewData.totalAvailablePrice,
-      }).unwrap();
-      if (!mountedRef.current) {
-        void releaseHolds(payment.holdIds);
-        return;
-      }
-      activeHolds.current = payment.holdIds;
+      const payment = heldPayment;
       setNow(Date.now());
       setReview({ input: { ...schedule, ...input }, payment });
       setConfirmationError(undefined);
@@ -283,15 +330,17 @@ export default function NewRecurringPage() {
     );
   }
 
+  const remainingSeconds = heldPayment ? Math.max(0, Math.ceil((Date.parse(heldPayment.expiresAt) - now) / 1000)) : 0;
+  const countdown = [Math.floor(remainingSeconds / 60), remainingSeconds % 60].map((part) => String(part).padStart(2, '0')).join(':');
   const availabilityLabel = (item: RecurringPreviewItemDto) =>
-    item.available ? 'Còn trống · Đã chọn' : `Bỏ qua · ${conflictLabels[item.reason ?? 'CLOSED']}`;
+    item.available ? (excludedDates.includes(item.date) ? 'Còn trống · Bỏ chọn' : 'Còn trống · Đã chọn') : `Bỏ qua · ${conflictLabels[item.reason ?? 'CLOSED']}`;
   const priceLabel = (price: number | null) => (price === null ? '—' : formatCurrency(price));
   const chooseAgain = previewData?.venueSlug ? `/venues/${previewData.venueSlug}` : '/search';
   return (
     <div className={styles.page}>
       <PageHeader
-        title="Đặt cố định hàng tuần"
-        description="Kiểm tra các buổi còn trống đến hết tháng, giá và thông tin liên hệ."
+        title="Đặt sân theo tháng"
+        description="Chọn các buổi cùng thứ và giờ trong tháng. Lịch không tự gia hạn."
       />
       {!selection ? (
         <Alert
@@ -318,6 +367,10 @@ export default function NewRecurringPage() {
               </div>
             )}
             <dl className={styles.facts}>
+              <div>
+                <dt>Tháng đặt sân</dt>
+                <dd>{`${firstDate.slice(5, 7)}/${firstDate.slice(0, 4)}`}</dd>
+              </div>
               <div>
                 <dt>Ngày bắt đầu</dt>
                 <dd>{formatDate(firstDate)}</dd>
@@ -353,6 +406,7 @@ export default function NewRecurringPage() {
                         <div className={styles.priceSlot}>
                           <Typography.Text strong>{formatDate(item.date)}</Typography.Text>
                           <Typography.Text>{availabilityLabel(item)}</Typography.Text>
+                          <Checkbox aria-label={`Chọn buổi ${formatDate(item.date)}`} disabled={!item.available} checked={item.available && !excludedDates.includes(item.date)} onChange={(event) => toggleDate(item.date, event.target.checked)} />
                         </div>
                         <span>{priceLabel(item.price)}</span>
                       </li>
@@ -365,6 +419,7 @@ export default function NewRecurringPage() {
                     dataSource={previewData.items}
                     className={styles.priceTable}
                     columns={[
+                      { title: 'Chọn', render: (_: unknown, item) => <Checkbox aria-label={`Chọn buổi ${formatDate(item.date)}`} disabled={!item.available} checked={item.available && !excludedDates.includes(item.date)} onChange={(event) => toggleDate(item.date, event.target.checked)} /> },
                       {
                         title: 'Ngày chơi',
                         dataIndex: 'date',
@@ -386,12 +441,14 @@ export default function NewRecurringPage() {
                   <Alert type="warning" title="Khung giờ này không còn buổi trống trong tháng." />
                 )}
                 <div className={styles.total}>
-                  <span>Tổng cộng · {available.length} buổi</span>
-                  <strong>{formatCurrency(previewData.totalAvailablePrice)}</strong>
+                  <span>Tổng cộng · {selected.length} buổi</span>
+                  <strong>{formatCurrency(selectedTotal)}</strong>
                 </div>
               </>
             )}
           </Section>
+          <Alert showIcon type={holdError || (heldPayment && !remainingSeconds) ? 'error' : 'warning'}
+            title={holding || (selected.length > 0 && (!heldPayment || heldPayment.availableDates.join(',') !== selectedKey)) && !holdError ? 'Đang giữ chỗ…' : holdError ?? (heldPayment ? (remainingSeconds ? `Thời gian giữ chỗ còn lại: ${countdown}` : 'Giữ chỗ đã hết hạn. Vui lòng chọn lại khung giờ.') : 'Chọn ít nhất một buổi để giữ chỗ.')} />
           <Section title="Thông tin liên hệ">
             <Form
               layout="vertical"
@@ -421,7 +478,7 @@ export default function NewRecurringPage() {
                     htmlType="submit"
                     loading={paymentState.isLoading}
                     disabled={
-                      !available.length ||
+                      !selected.length || !heldPayment || heldPayment.availableDates.join(',') !== selectedKey || holding || !remainingSeconds ||
                       previewState.isLoading ||
                       releaseState.isLoading ||
                       Boolean(previewState.error)

@@ -99,6 +99,39 @@ describe('OwnerBookingsList', () => {
     expect(screen.queryByRole('button', { name: 'Từ chối' })).not.toBeInTheDocument();
   });
 
+  it('hiển thị chuỗi một dòng và mở chi tiết từng buổi', async () => {
+    const user = userEvent.setup();
+    const confirmSeries = vi.fn();
+    const first = { ...makeBooking(1), recurringSeriesId: 'series-1' };
+    const second = {
+      ...makeBooking(2),
+      recurringSeriesId: 'series-1',
+      status: 'CONFIRMED' as const,
+      allowedActions: [],
+    };
+    render(
+      <OwnerBookingsList
+        items={[{ ...first, seriesBookings: [first, second] }]}
+        hasNextPage={false}
+        onLoadMore={vi.fn()}
+        onSelect={vi.fn()}
+        onConfirm={vi.fn()}
+        onComplete={vi.fn()}
+        onReject={vi.fn()}
+        onConfirmSeries={confirmSeries}
+      />,
+    );
+    expect(screen.getAllByTestId(/^owner-booking-/)).toHaveLength(1);
+    expect(screen.getByText('1 chờ xác nhận / 2 buổi')).toBeVisible();
+    expect(screen.getByText('600.000 ₫')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Xác nhận cả chuỗi' }));
+    expect(confirmSeries).toHaveBeenCalledWith('series-1');
+    await user.click(screen.getByRole('button', { name: 'Chi tiết' }));
+    const dialog = screen.getByRole('dialog', { name: 'Chi tiết lịch cố định' });
+    expect(within(dialog).getByText('SG0001')).toBeInTheDocument();
+    expect(within(dialog).getByText('SG0002')).toBeInTheDocument();
+  });
+
   it('uses a mobile list with an accessible menu containing every allowed action', async () => {
     const media = window.matchMedia('');
     vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({

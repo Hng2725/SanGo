@@ -199,9 +199,20 @@ export default function OwnerBookingsPage() {
                 onConfirm={(id) => void run(() => confirm(id).unwrap(), 'Đã xác nhận đơn')}
                 onComplete={(id) => void run(() => complete(id).unwrap(), 'Đã hoàn thành đơn')}
                 onReject={openReject}
-                onConfirmSeries={(id) =>
-                  void run(() => confirmSeries(id).unwrap(), 'Đã xác nhận cả chuỗi')
-                }
+                onConfirmSeries={(id) => {
+                  void (async () => {
+                    try {
+                      const result = await confirmSeries(id).unwrap();
+                      if (result.confirmedCount > 0) {
+                        void message.success(`Đã xác nhận ${result.confirmedCount} buổi trong chuỗi`);
+                      } else {
+                        void message.info('Không còn buổi nào có thể xác nhận trong chuỗi');
+                      }
+                    } catch (error) {
+                      void message.error(getErrorMessage(error));
+                    }
+                  })();
+                }}
               />
             ) : (
               <EmptyState description="Chưa có đơn đặt sân phù hợp." />
@@ -210,7 +221,7 @@ export default function OwnerBookingsPage() {
               <div className="owner-bookings-pagination">
                 <span>
                   Hiển thị {(data.page - 1) * query.pageSize + 1}–
-                  {Math.min(data.page * query.pageSize, data.total)} trong {data.total} đơn
+                  {Math.min(data.page * query.pageSize, data.total)} trong {data.total} mục
                 </span>
                 <Pagination
                   current={data.page}

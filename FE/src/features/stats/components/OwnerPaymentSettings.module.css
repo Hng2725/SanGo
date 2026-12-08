@@ -24,6 +24,17 @@
   background: white;
 }
 
+.placeholder {
+  display: grid;
+  place-items: center;
+  width: 132px;
+  aspect-ratio: 1;
+  border: 1px solid var(--sg-line);
+  border-radius: 8px;
+  background: var(--sg-surface);
+  color: var(--sg-stone);
+}
+
 .qrControls {
   display: grid;
   flex: 1 1 215px;
@@ -48,8 +59,9 @@
 }
 
 .footer {
-  display: grid;
-  justify-items: start;
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 12px;
   margin-top: 18px;
 }

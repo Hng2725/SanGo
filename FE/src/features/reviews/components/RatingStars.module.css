@@ -1,0 +1,17 @@
+.readOnly {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--sg-warning);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.button {
+  border: 0;
+  padding: 2px;
+  background: transparent;
+  color: var(--sg-warning);
+  cursor: pointer;
+  line-height: 1;
+}

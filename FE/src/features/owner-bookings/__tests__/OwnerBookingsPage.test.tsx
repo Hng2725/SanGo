@@ -12,7 +12,7 @@ beforeEach(() => {
   requests.length = 0;
   server.use(
     http.get('/api/owner/venues', () => HttpResponse.json({ data: [] })),
-    http.get('/api/owner/bookings', ({ request }) => {
+    http.get('/api/owner/bookings/grouped', ({ request }) => {
       requests.push(new URL(request.url).searchParams);
       return HttpResponse.json({
         data: { items: [], page: 1, pageSize: 20, total: 0, totalPages: 0 },
@@ -104,7 +104,7 @@ it('does not offer courts from the previous venue while the newly selected venue
 it('keeps rejection feedback open when the server rejects the action', async () => {
   const user = userEvent.setup();
   server.use(
-    http.get('/api/owner/bookings', () =>
+    http.get('/api/owner/bookings/grouped', () =>
       HttpResponse.json({
         data: {
           items: [

@@ -91,6 +91,60 @@ describe('BookingLifecycleService & Cron', () => {
 
   afterEach(() => jest.useRealTimers());
 
+  it('gom chuỗi trước phân trang và trả đủ buổi của chuỗi thuộc chủ sân', async () => {
+    prisma.booking.findMany
+      .mockResolvedValueOnce([
+        { id: 'b3', recurringSeriesId: 's1' },
+        { id: 'b2', recurringSeriesId: 's1' },
+        { id: 'b1', recurringSeriesId: null },
+      ] as never)
+      .mockResolvedValueOnce([
+        makeRecord({
+          id: 'b2',
+          recurringSeriesId: 's1',
+          startAt: new Date('2026-11-21T11:00:00Z'),
+        }),
+        makeRecord({
+          id: 'b3',
+          recurringSeriesId: 's1',
+          startAt: new Date('2026-11-28T11:00:00Z'),
+        }),
+      ] as never);
+    const result = await service.listGroupedForOwner('owner-1', {
+      page: 1,
+      pageSize: 1,
+      status: 'PENDING',
+    });
+    expect(result.total).toBe(2);
+    expect(result.totalPages).toBe(2);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].seriesBookings?.map((booking) => booking.id)).toEqual(['b2', 'b3']);
+    expect(prisma.booking.findMany.mock.calls[0][0]?.where).toMatchObject({
+      status: 'PENDING',
+      court: { venue: { ownerId: 'owner-1' } },
+    });
+    expect(prisma.booking.findMany.mock.calls[1][0]?.where).toMatchObject({
+      court: { venue: { ownerId: 'owner-1' } },
+    });
+  });
+
+  it('không lặp chuỗi ở trang kế tiếp và tôn trọng bộ lọc mã đơn', async () => {
+    prisma.booking.findMany
+      .mockResolvedValueOnce([
+        { id: 'b3', recurringSeriesId: 's1' },
+        { id: 'b2', recurringSeriesId: 's1' },
+        { id: 'b1', recurringSeriesId: null },
+      ] as never)
+      .mockResolvedValueOnce([makeRecord({ id: 'b1', recurringSeriesId: null })] as never);
+    const result = await service.listGroupedForOwner('owner-1', { page: 2, pageSize: 1, q: 'SG' });
+    expect(result.total).toBe(2);
+    expect(result.items.map((item) => item.id)).toEqual(['b1']);
+    expect(result.items[0].seriesBookings).toBeUndefined();
+    const where = prisma.booking.findMany.mock.calls[0][0]?.where;
+    expect(where).toMatchObject({ court: { venue: { ownerId: 'owner-1' } } });
+    expect(where?.OR).toContainEqual({ code: { contains: 'SG', mode: 'insensitive' } });
+  });
+
   it('đơn chờ xác nhận không hiển thị hạn hủy dành cho đơn đã xác nhận', async () => {
     prisma.booking.findUnique.mockResolvedValue(makeRecord({ status: 'PENDING' }));
     const detail = await service.getDetail('bk-1', customerUser);

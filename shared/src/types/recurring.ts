@@ -47,6 +47,7 @@ export interface RecurringSeriesDto {
   weeks: number;
   status: RecurringStatus;
   createdAt: string;
+  bookings: { id: string; code: string; startAt: string; endAt: string; totalPrice: number; status: import('../constants/booking-status').BookingStatus }[];
   bookingStats: {
     total: number;
     pending: number;

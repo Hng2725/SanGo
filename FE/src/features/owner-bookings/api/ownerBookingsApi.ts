@@ -3,6 +3,7 @@ import type {
   BookingListItemDto,
   ConfirmRecurringResultDto,
   OwnerBookingsQuery,
+  OwnerBookingGroupDto,
   Paginated,
   RejectBookingInput,
 } from '@sango/shared';
@@ -37,8 +38,8 @@ export const ownerBookingsApi = baseApi.injectEndpoints({
       forceRefetch: ({ currentArg, previousArg }) => currentArg?.page !== previousArg?.page,
       providesTags: [{ type: 'Booking', id: 'OWNER_LIST' }],
     }),
-    getOwnerBookingsPage: build.query<Paginated<BookingListItemDto>, OwnerBookingsQuery>({
-      query: (query) => `/owner/bookings?${toQuery(query)}`,
+    getOwnerBookingsPage: build.query<Paginated<OwnerBookingGroupDto>, OwnerBookingsQuery>({
+      query: (query) => `/owner/bookings/grouped?${toQuery(query)}`,
       providesTags: [{ type: 'Booking', id: 'OWNER_LIST' }],
     }),
     getOwnerBooking: build.query<BookingDetailDto, string>({

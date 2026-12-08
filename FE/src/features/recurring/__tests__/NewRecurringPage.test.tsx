@@ -8,7 +8,7 @@ import NewRecurringPage from '../pages/NewRecurringPage';
 const preview = vi.fn();
 const create = vi.fn();
 const getPayment = vi.fn();
-const releaseHolds = vi.fn().mockResolvedValue({});
+const releaseHolds = vi.fn(() => Object.assign(Promise.resolve({}), { unwrap: async () => undefined }));
 const viewport = vi.hoisted(() => ({ mobile: false }));
 
 const previewData = {
@@ -37,6 +37,11 @@ describe('NewRecurringPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     viewport.mobile = false;
+    getPayment.mockReturnValue({ unwrap: async () => ({
+      venueName: 'Cụm sân ABC', courtName: 'Sân 1', totalPrice: 600_000,
+      availableDates: ['2026-12-14', '2026-12-21'], skippedDates: ['2026-12-28'],
+      holdIds: ['hold-1', 'hold-2'], expiresAt: new Date(Date.now() + 300_000).toISOString(), transfer: null,
+    }) });
   });
   it('hiển thị ngày bị trùng trong bảng xem trước', () => {
     render(
@@ -52,10 +57,37 @@ describe('NewRecurringPage', () => {
     );
     expect(screen.getByText(/Bỏ qua.*Đã có người đặt hoặc giữ chỗ/)).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Đặt cố định hàng tuần' }),
+      screen.getByRole('heading', { level: 1, name: 'Đặt sân theo tháng' }),
     ).toBeInTheDocument();
     expect(screen.getByText('28/12/2026')).toBeInTheDocument();
     expect(screen.getByText('600.000 ₫')).toBeInTheDocument();
+  });
+
+  it('cho phép bỏ chọn buổi còn trống và tính lại tổng tiền', async () => {
+    const user = userEvent.setup();
+    getPayment.mockReturnValue({ unwrap: async () => ({
+      venueName: 'Cụm sân ABC', courtName: 'Sân 1', totalPrice: 300_000,
+      availableDates: ['2026-12-14'], skippedDates: ['2026-12-21', '2026-12-28'],
+      holdIds: ['selected-hold'], expiresAt: new Date(Date.now() + 300_000).toISOString(), transfer: null,
+    }) });
+    render(<MemoryRouter initialEntries={['/me/recurring/new?courtId=court-1&date=2026-12-14&startMinute=600&slotCount=1']}><App><NewRecurringPage /></App></MemoryRouter>);
+    await user.click(screen.getByRole('checkbox', { name: 'Chọn buổi 21/12/2026' }));
+    expect(screen.getByText('300.000 ₫', { selector: 'strong' })).toBeVisible();
+    expect(screen.getByText('Tổng cộng · 1 buổi')).toBeVisible();
+    expect(screen.getByRole('checkbox', { name: 'Chọn buổi 28/12/2026' })).toBeDisabled();
+    await user.type(screen.getByRole('textbox', { name: /Số điện thoại/ }), '0912345678');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đặt sân' }));
+    await waitFor(() => expect(getPayment).toHaveBeenCalledWith(expect.objectContaining({
+      expectedDates: ['2026-12-14'], expectedTotalPrice: 300_000,
+    })));
+  });
+
+  it('hiển thị tháng của ngày được chọn và thông báo thời điểm giữ chỗ', async () => {
+    render(<MemoryRouter initialEntries={['/me/recurring/new?courtId=court-1&date=2026-12-14&startMinute=600&slotCount=1']}><App><NewRecurringPage /></App></MemoryRouter>);
+    expect(screen.getByText('12/2026')).toBeVisible();
+    expect(screen.queryByLabelText('Tháng đặt sân')).not.toBeInTheDocument();
+    expect(await screen.findByText(/Thời gian giữ chỗ còn lại/)).toBeVisible();
+    await waitFor(() => expect(preview).toHaveBeenCalledWith(expect.objectContaining({ firstDate: '2026-12-14', weeks: 3 })));
   });
 
   it('đánh dấu số điện thoại bắt buộc và nhắc nhập khi bỏ trống', async () => {
@@ -72,6 +104,7 @@ describe('NewRecurringPage', () => {
       </MemoryRouter>,
     );
     const phone = screen.getByRole('textbox', { name: /Số điện thoại/ });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Xác nhận đặt sân' })).toBeEnabled());
     await user.click(screen.getByRole('button', { name: 'Xác nhận đặt sân' }));
 
     await waitFor(() =>
@@ -79,7 +112,7 @@ describe('NewRecurringPage', () => {
     );
     expect(phone).toBeRequired();
     expect(create).not.toHaveBeenCalled();
-    expect(getPayment).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
 
     await user.type(phone, '123');
     await user.click(screen.getByRole('button', { name: 'Xác nhận đặt sân' }));
@@ -160,7 +193,6 @@ describe('NewRecurringPage', () => {
   });
 
   it('chặn gửi đơn và ẩn thông tin chuyển khoản khi giữ chỗ hết hạn', async () => {
-    const user = userEvent.setup();
     getPayment.mockReturnValue({
       unwrap: async () => ({
         ...previewData,
@@ -183,10 +215,8 @@ describe('NewRecurringPage', () => {
         </App>
       </MemoryRouter>,
     );
-    await user.type(screen.getByRole('textbox', { name: /Số điện thoại/ }), '0912345678');
-    await user.click(screen.getByRole('button', { name: 'Xác nhận đặt sân' }));
-    expect(await screen.findByText(/Đã hết thời gian giữ chỗ/)).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Xác nhận thanh toán' })).toBeDisabled();
+    expect(await screen.findByText(/Giữ chỗ đã hết hạn/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Xác nhận đặt sân' })).toBeDisabled();
     expect(screen.queryByText('0012345678')).not.toBeInTheDocument();
     expect(create).not.toHaveBeenCalled();
   });

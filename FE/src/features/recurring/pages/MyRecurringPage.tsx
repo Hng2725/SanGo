@@ -1,6 +1,8 @@
 import { Alert, App, Button, Card, Empty, Modal, Skeleton, Space, Tag } from 'antd';
 import { useState } from 'react';
-import { formatMinute } from '@sango/shared';
+import { BOOKING_STATUS_LABELS, formatMinute } from '@sango/shared';
+import { Link } from 'react-router';
+import { formatCurrency, formatDateTime } from '@/common/utils/format';
 import { getErrorMessage } from '@/common/api/errors';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { useCancelRecurringMutation, useGetMyRecurringQuery } from '../api/recurringApi';
@@ -22,7 +24,7 @@ export default function MyRecurringPage() {
   const weekdays = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
   return (
     <>
-      <h1>Lịch cố định hàng tuần</h1>
+      <h1>Lịch đặt theo tháng</h1>
       {result.isLoading && <Skeleton active />}
       {result.isError && <Alert type="error" title={getErrorMessage(result.error)} />}
       {result.data?.length === 0 && <Empty description="Chưa có lịch cố định." />}
@@ -31,6 +33,12 @@ export default function MyRecurringPage() {
           <p>{series.court.name} · {series.weeks} tuần · {series.bookingStats.total} đơn</p>
           <p>{weekdays[series.dayOfWeek]} · {formatMinute(series.startMinute)} – {formatMinute(series.startMinute + series.slotCount * 60)}</p>
           <p>Chờ xác nhận: {series.bookingStats.pending} · Đã xác nhận: {series.bookingStats.confirmed} · Hoàn thành: {series.bookingStats.completed} · Đã hủy: {series.bookingStats.cancelled} · Từ chối: {series.bookingStats.rejected}</p>
+          <details><summary>Xem từng buổi</summary>
+            <ul>{(series.bookings ?? []).map((booking) => <li key={booking.id}>
+              <Link to={`/me/bookings/${booking.id}`}>{booking.code}</Link>{' · '}
+              {formatDateTime(booking.startAt)} · {formatCurrency(booking.totalPrice)} · {BOOKING_STATUS_LABELS[booking.status]}
+            </li>)}</ul>
+          </details>
           {series.status === 'ACTIVE' && <Button danger onClick={() => { state.reset(); setSelected(series.id); }}>Hủy chuỗi</Button>}
         </Card>)}
       </Space>}

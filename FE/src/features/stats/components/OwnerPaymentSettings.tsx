@@ -27,9 +27,11 @@ import styles from './OwnerPaymentSettings.module.css';
 interface PaymentSettingsFormProps {
   ownerId: string;
   settings: OwnerPaymentSettingsDto | null;
+  onCancel?: () => void;
+  onSaved?: () => void;
 }
 
-function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
+function PaymentSettingsForm({ ownerId, settings, onCancel, onSaved }: PaymentSettingsFormProps) {
   const { message } = App.useApp();
   const {
     control,
@@ -95,6 +97,7 @@ function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
       setRemoveImage(false);
       setImageError('');
       void message.success('Đã lưu thông tin chuyển khoản');
+      onSaved?.();
     } catch (error) {
       setSaveError(getErrorMessage(error));
     }
@@ -152,7 +155,11 @@ function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
         />
       </div>
       <div className={styles.qrPanel}>
-        {qrPreview && <img className={styles.preview} src={qrPreview} alt="Mã QR chuyển khoản" />}
+        {qrPreview ? (
+          <img className={styles.preview} src={qrPreview} alt="Mã QR chuyển khoản" />
+        ) : (
+          <div className={styles.placeholder}>Mã QR</div>
+        )}
         <div className={styles.qrControls}>
           <strong>Ảnh mã QR chuyển khoản</strong>
           <p>JPG, PNG hoặc WebP, tối đa 1 MB.</p>
@@ -180,6 +187,7 @@ function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
         </div>
       </div>
       <div className={styles.footer}>
+        {onCancel && <Button onClick={onCancel}>Hủy</Button>}
         <Button type="primary" htmlType="submit" loading={isSubmitting}>
           Lưu thông tin chuyển khoản
         </Button>
@@ -189,7 +197,7 @@ function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
   );
 }
 
-export default function OwnerPaymentSettings() {
+export default function OwnerPaymentSettings({ onCancel, onSaved }: { onCancel?: () => void; onSaved?: () => void }) {
   const ownerId = useAppSelector(selectCurrentUser)?.id;
   const settings = useGetOwnerPaymentSettingsQuery(ownerId ?? skipToken);
   if (!ownerId) return null;
@@ -206,7 +214,13 @@ export default function OwnerPaymentSettings() {
       ) : settings.currentData === undefined ? (
         <Skeleton active paragraph={{ rows: 3 }} />
       ) : (
-        <PaymentSettingsForm key={ownerId} ownerId={ownerId} settings={settings.currentData} />
+        <PaymentSettingsForm
+          key={ownerId}
+          ownerId={ownerId}
+          settings={settings.currentData}
+          onCancel={onCancel}
+          onSaved={onSaved}
+        />
       )}
     </Section>
   );

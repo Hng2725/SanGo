@@ -4,6 +4,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { RatingStars } from '../components/RatingStars';
 
 describe('RatingStars', () => {
+  it('hiển thị số sao đánh giá không có nút tương tác', () => {
+    render(<RatingStars value={3} readOnly />);
+    expect(screen.getByRole('img', { name: '3 trên 5 sao' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+  });
   it('cho phép chọn sao bằng click và bàn phím', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

@@ -176,3 +176,20 @@
     text-align: center;
   }
 }
+.owner-series-booking {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--sg-line);
+}
+
+.owner-series-booking > div:first-child {
+  flex: 1 1 200px;
+}
+
+.owner-series-booking > div:first-child > div {
+  color: var(--sg-stone);
+  font-size: 13px;
+}

@@ -1,6 +1,8 @@
 import { Alert, Avatar, Button, Empty, Skeleton, Typography } from 'antd';
 import {
   CalendarOutlined,
+  CaretDownOutlined,
+  CaretUpOutlined,
   CommentOutlined,
   ExclamationCircleOutlined,
   ReloadOutlined,
@@ -103,29 +105,50 @@ export default function OwnerDashboardPage() {
             </div>
             <div className="scoreboard-grid">
               <div>
-                <small>Lượt đặt hôm nay</small>
-                <strong>{data.todayBookings}</strong>
-                <span>Theo ngày chơi</span>
+                <small>Lượt đặt mới</small>
+                <strong>{data.newBookings}</strong>
+                <span className={data.newBookingsDelta < 0 ? 'scoreboard-down' : 'scoreboard-up'}>
+                  {data.newBookingsDelta < 0 ? <CaretDownOutlined /> : <CaretUpOutlined />}
+                  {Math.abs(data.newBookingsDelta)} so với hôm qua
+                </span>
               </div>
               <div>
                 <small>Tỉ lệ lấp sân</small>
-                <strong>–</strong>
-                <span>Chưa có số liệu</span>
+                <strong>
+                  {data.occupancyRate == null ? '–' : `${Math.round(data.occupancyRate * 100)}%`}
+                </strong>
+                {data.occupancyRate == null ? (
+                  <span>Chưa có khung giờ hoạt động</span>
+                ) : (
+                  <div
+                    className="scoreboard-meter"
+                    role="progressbar"
+                    aria-label="Tỉ lệ lấp sân hôm nay"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(data.occupancyRate * 100)}
+                  >
+                    <span style={{ width: `${Math.round(data.occupancyRate * 100)}%` }} />
+                  </div>
+                )}
               </div>
               <div>
                 <small>Doanh thu hôm nay</small>
-                <strong>
-                  {revenue.isError || !revenue.currentData
-                    ? '–'
-                    : formatCompactCurrency(points.at(-1)?.revenue ?? 0)}
-                </strong>
-                <span>Từ các đơn đã hoàn thành</span>
+                <strong>{formatCompactCurrency(data.todayRevenue)}</strong>
+                {data.revenueDeltaPct == null ? (
+                  <span>Hôm qua chưa có doanh thu</span>
+                ) : (
+                  <span className={data.revenueDeltaPct < 0 ? 'scoreboard-down' : 'scoreboard-up'}>
+                    {data.revenueDeltaPct < 0 ? <CaretDownOutlined /> : <CaretUpOutlined />}
+                    {Math.abs(data.revenueDeltaPct)}% so với hôm qua
+                  </span>
+                )}
               </div>
               <div>
                 <small>Đơn chờ chủ sân xác nhận</small>
                 <strong>{data.pendingCount}</strong>
                 <span className="scoreboard-down">
-                  <ExclamationCircleOutlined /> Cần xử lý sớm
+                  <ExclamationCircleOutlined /> {data.startingSoon} đơn sắp tới giờ chơi
                 </span>
               </div>
             </div>
