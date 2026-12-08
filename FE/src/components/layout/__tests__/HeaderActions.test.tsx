@@ -1,5 +1,5 @@
 import { App } from 'antd';
-import { screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { UserDto } from '@sango/shared';
@@ -40,6 +40,23 @@ function renderHeader() {
     },
   );
 }
+
+it.each(['Tài khoản Quản trị SanGo', 'Đổi ngôn ngữ'])(
+  'keeps the %s menu closed when hovering over its button',
+  (name) => {
+    vi.useFakeTimers();
+    try {
+      renderHeader();
+      fireEvent.mouseEnter(screen.getByRole('button', { name }));
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
 
 it('opens the account menu by click without requiring hover', async () => {
   const user = userEvent.setup({ skipHover: true });

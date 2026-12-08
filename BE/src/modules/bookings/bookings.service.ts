@@ -196,6 +196,13 @@ export class BookingsService {
 
     // 4. Tính giá
     const quote = await this.pricingService.quote(input.courtId, startAt, endAt, tx);
+    if (input.expectedTotalPrice !== undefined && input.expectedTotalPrice !== quote.total) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'CONFLICT',
+        'Giá đặt sân đã thay đổi. Vui lòng xem lại giá và liên hệ chủ sân nếu đã chuyển khoản.',
+      );
+    }
 
     // 5. Tạo booking
     const code = generateBookingCode(now);

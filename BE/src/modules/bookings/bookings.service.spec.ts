@@ -142,6 +142,25 @@ describe('BookingsService', () => {
     expect(eventEmitter.emit).toHaveBeenCalledWith('booking.created', { bookingId: 'booking-1' });
   });
 
+  it('creates a pending booking when the checkout quote still matches', async () => {
+    const result = await service.createBooking(
+      'cust-1',
+      makeInput({ expectedTotalPrice: 150_000 }),
+    );
+    expect(result).toMatchObject({ status: 'PENDING', totalPrice: 150_000 });
+  });
+
+  it('does not create a booking when the checkout quote has changed', async () => {
+    await expect(
+      service.createBooking('cust-1', makeInput({ expectedTotalPrice: 120_000 })),
+    ).rejects.toMatchObject({
+      status: HttpStatus.CONFLICT,
+      response: { code: 'CONFLICT' },
+    });
+    expect((txMock.booking as { create: jest.Mock }).create).not.toHaveBeenCalled();
+    expect(eventEmitter.emit).not.toHaveBeenCalled();
+  });
+
   it('should throw 409 SLOT_UNAVAILABLE when slot is in the past', async () => {
     (txMock.court as { findUnique: jest.Mock }).findUnique.mockResolvedValue(mockCourtActive);
     // startAt in the past

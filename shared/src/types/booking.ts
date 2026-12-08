@@ -1,5 +1,6 @@
 import type { BookingStatus } from '../constants/booking-status';
 import type { Sport } from '../constants/sports';
+import type { OwnerPaymentSettingsDto } from './owner-payment-settings';
 import type { PriceBreakdownItem } from './pricing';
 
 export interface BookingDto {
@@ -27,4 +28,9 @@ export interface HoldDto {
   startAt: string;
   endAt: string;
   expiresAt: string;
+}
+
+export interface CheckoutPaymentDto {
+  transfer: OwnerPaymentSettingsDto | null;
+  totalPrice: number;
 }

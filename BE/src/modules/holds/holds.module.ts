@@ -1,10 +1,12 @@
 import { Module } from '@nestjs/common';
 import { BookingsModule } from '../bookings/bookings.module';
+import { PricingModule } from '../pricing/pricing.module';
+import { StatsModule } from '../stats/stats.module';
 import { HoldsController } from './holds.controller';
 import { HoldsService } from './holds.service';
 
 @Module({
-  imports: [BookingsModule],
+  imports: [BookingsModule, PricingModule, StatsModule],
   controllers: [HoldsController],
   providers: [HoldsService],
   exports: [HoldsService],

@@ -4,6 +4,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import {
   enumerateSlotStarts,
   HOLD_TTL_MINUTES,
+  type CheckoutPaymentDto,
   type CreateHoldInput,
   type HoldDto,
 } from '@sango/shared';
@@ -12,6 +13,16 @@ import { isPrismaUniqueError } from '../../common/utils/prisma-errors';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BookingsService } from '../bookings/bookings.service';
 import { SlotLockService } from '../bookings/slot-lock.service';
+import { PricingService } from '../pricing/pricing.service';
+import { OwnerPaymentSettingsService } from '../stats/owner-payment-settings.service';
+
+function invalidPaymentHold() {
+  return new AppException(
+    HttpStatus.CONFLICT,
+    'HOLD_EXPIRED',
+    'Giữ chỗ không còn hợp lệ. Vui lòng chọn lại khung giờ.',
+  );
+}
 
 @Injectable()
 export class HoldsService {
@@ -21,7 +32,68 @@ export class HoldsService {
     private readonly prisma: PrismaService,
     private readonly bookingsService: BookingsService,
     private readonly slotLockService: SlotLockService,
+    private readonly pricingService: PricingService,
+    private readonly paymentSettings: OwnerPaymentSettingsService,
   ) {}
+
+  async getPayment(holdId: string, userId: string): Promise<CheckoutPaymentDto> {
+    return this.prisma.$transaction(async (tx) => {
+      // Use the same customer → court lock order as hold replacement and booking.
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+      const now = new Date();
+      const hold = await tx.bookingHold.findFirst({
+        where: { id: holdId, userId, expiresAt: { gt: now } },
+        select: {
+          courtId: true,
+          startAt: true,
+          endAt: true,
+          expiresAt: true,
+          court: {
+            select: {
+              id: true,
+              venueId: true,
+              venue: { select: { ownerId: true } },
+            },
+          },
+        },
+      });
+      if (!hold) throw invalidPaymentHold();
+
+      await this.bookingsService.assertSlotsBookable(
+        tx,
+        { id: hold.court.id, venueId: hold.court.venueId },
+        hold.startAt,
+        hold.endAt,
+        now,
+      );
+
+      const checkedAt = new Date();
+      if (hold.expiresAt <= checkedAt) throw invalidPaymentHold();
+      if (hold.startAt <= checkedAt) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'SLOT_UNAVAILABLE',
+          'Không thể đặt khung giờ đã qua',
+        );
+      }
+      const slotStarts = enumerateSlotStarts(hold.startAt, hold.endAt);
+      const lockCount = await tx.slotLock.count({
+        where: {
+          holdId,
+          courtId: hold.courtId,
+          startAt: { in: slotStarts },
+          expiresAt: { gt: checkedAt },
+        },
+      });
+      if (lockCount !== slotStarts.length) throw invalidPaymentHold();
+
+      const quote = await this.pricingService.quote(hold.courtId, hold.startAt, hold.endAt, tx);
+      const transfer = await this.paymentSettings.get(hold.court.venue.ownerId, tx);
+      if (hold.expiresAt <= new Date()) throw invalidPaymentHold();
+
+      return { totalPrice: quote.total, transfer };
+    });
+  }
 
   async createHold(userId: string, input: CreateHoldInput): Promise<HoldDto> {
     const startAt = new Date(input.startAt);

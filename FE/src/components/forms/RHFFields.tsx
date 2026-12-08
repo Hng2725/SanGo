@@ -16,7 +16,8 @@ export function RHFInput<T extends FieldValues>({
   placeholder,
   autoComplete,
   prefix,
-}: FieldProps<T>) {
+  required,
+}: FieldProps<T> & { required?: boolean }) {
   return (
     <Controller
       name={name}
@@ -25,12 +26,14 @@ export function RHFInput<T extends FieldValues>({
         <Form.Item
           label={label}
           htmlFor={name}
+          required={required}
           validateStatus={fieldState.error ? 'error' : ''}
           help={fieldState.error?.message}
         >
           <Input
             {...field}
             id={name}
+            aria-required={required}
             value={field.value ?? ''}
             size="large"
             placeholder={placeholder}

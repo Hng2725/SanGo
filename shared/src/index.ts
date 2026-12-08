@@ -35,5 +35,7 @@ export * from './types/complaint';
 export * from './schemas/complaint.schema';
 export * from './types/stats';
 export * from './schemas/stats.schema';
+export * from './types/owner-payment-settings';
+export * from './schemas/owner-payment-settings.schema';
 export * from './types/recurring';
 export * from './schemas/recurring.schema';

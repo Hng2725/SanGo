@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
+import { skipToken } from '@reduxjs/toolkit/query';
 import {
   Alert,
   App,
@@ -32,6 +33,7 @@ import { SportIcon } from '@/components/icons/SportIcon';
 import styles from './CheckoutPage.module.css';
 import {
   draftCleared,
+  holdAttached,
   selectDraft,
   selectDraftHoldExpiresAt,
   selectDraftHoldId,
@@ -39,7 +41,12 @@ import {
   selectDraftTotal,
 } from '../model/bookingDraftSlice';
 import { useCreateBookingMutation } from '../api/bookingApi';
-import { useDeleteHoldMutation } from '../api/holdApi';
+import {
+  useCreateHoldMutation,
+  useDeleteHoldMutation,
+  useGetHoldPaymentQuery,
+} from '../api/holdApi';
+import { CheckoutPaymentStep } from '../components/CheckoutPaymentStep';
 import { useQuotePriceMutation } from '@/features/pricing/api/pricingApi';
 import { availabilityApi } from '@/features/availability/api/availabilityApi';
 import { selectCurrentUser } from '@/features/auth/model/authSlice';
@@ -75,10 +82,10 @@ function PriceSlot({ item }: { item: PriceBreakdownItem }) {
 }
 
 export default function CheckoutPage() {
-  useDocumentTitle('Xác nhận đặt sân');
   const { message } = App.useApp();
   const mobile = useMediaQuery('(max-width: 991px)');
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const dispatch = useAppDispatch();
   const draft = useAppSelector(selectDraft);
   const holdId = useAppSelector(selectDraftHoldId);
@@ -88,14 +95,33 @@ export default function CheckoutPage() {
   const currentUser = useAppSelector(selectCurrentUser);
 
   const [createBooking, { isLoading: isBooking }] = useCreateBookingMutation();
+  const [createHold, { isLoading: isCreatingHold }] = useCreateHoldMutation();
   const [deleteHold] = useDeleteHoldMutation();
   const [quotePrice, { data: quote, isLoading: isQuoting }] = useQuotePriceMutation();
 
   const [countdown, setCountdown] = useState<number>(0);
   const [holdExpired, setHoldExpired] = useState(false);
+  const [paymentContact, setPaymentContact] = useState<CheckoutFormValues | null>(null);
+  const [paymentConflict, setPaymentConflict] = useState<string>();
+  const paymentRequested = searchParams.get('step') === 'payment';
+  const showingPayment = paymentRequested && paymentContact !== null;
+  const holdDeadline =
+    holdExpiresAt && draftRange
+      ? Math.min(Date.parse(holdExpiresAt), Date.parse(draftRange.startAt))
+      : null;
+  const paymentQuery = useGetHoldPaymentQuery(
+    showingPayment && holdId && !holdExpired ? holdId : skipToken,
+    { refetchOnMountOrArgChange: true },
+  );
+  const payment =
+    paymentQuery.isError || paymentQuery.isFetching ? undefined : paymentQuery.currentData;
+  const paymentHoldExpired = getErrorCode(paymentQuery.error) === 'HOLD_EXPIRED';
+  useDocumentTitle(showingPayment ? 'Thanh toán chuyển khoản' : 'Xác nhận đặt sân');
+
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const holdIdRef = useRef<string | null>(holdId);
   const bookingSucceededRef = useRef(false);
+  const finalizingRef = useRef(false);
   const mountedRef = useRef(false);
 
   useEffect(() => {
@@ -114,10 +140,17 @@ export default function CheckoutPage() {
     },
   });
 
-  // Redirect nếu không có draft
+  useEffect(() => {
+    if (paymentRequested && !paymentContact) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('step');
+      setSearchParams(next, { replace: true });
+    }
+  }, [paymentRequested, paymentContact, searchParams, setSearchParams]);
+
   useEffect(() => {
     if (!bookingSucceededRef.current && (!draft.court || draft.slots.length === 0)) {
-      navigate(-1);
+      navigate('/venues', { replace: true });
     }
   }, [draft, navigate]);
 
@@ -134,10 +167,10 @@ export default function CheckoutPage() {
 
   // Countdown hold
   useEffect(() => {
-    if (!holdExpiresAt) return;
+    if (holdDeadline === null) return;
 
     const tick = () => {
-      const remaining = new Date(holdExpiresAt).getTime() - Date.now();
+      const remaining = holdDeadline - Date.now();
       if (remaining <= 0) {
         setCountdown(0);
         setHoldExpired(true);
@@ -152,7 +185,7 @@ export default function CheckoutPage() {
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
-  }, [holdExpiresAt]);
+  }, [holdDeadline]);
 
   // StrictMode replays setup/cleanup synchronously. Release only after a real exit.
   useEffect(() => {
@@ -168,23 +201,63 @@ export default function CheckoutPage() {
     };
   }, [deleteHold]);
 
-  const onSubmit = async (values: CheckoutFormValues) => {
-    if (!draft.court || !draftRange) return;
+  const beginPayment = async (values: CheckoutFormValues) => {
+    if (!draft.court || !draftRange || holdExpired) return;
+    if (!holdId) {
+      try {
+        const hold = await createHold({ courtId: draft.court.id, ...draftRange }).unwrap();
+        if (!mountedRef.current) {
+          void deleteHold(hold.id);
+          return;
+        }
+        holdIdRef.current = hold.id;
+        dispatch(holdAttached({ holdId: hold.id, holdExpiresAt: hold.expiresAt }));
+      } catch (error) {
+        void message.error(getErrorMessage(error));
+        dispatch(availabilityApi.util.invalidateTags(['Availability']));
+        return;
+      }
+    }
+    setPaymentContact(values);
+    setPaymentConflict(undefined);
+    const next = new URLSearchParams(searchParams);
+    next.set('step', 'payment');
+    setSearchParams(next);
+  };
 
+  const confirmPayment = async () => {
+    if (
+      !draft.court ||
+      !draftRange ||
+      !payment ||
+      !paymentContact ||
+      !holdId ||
+      holdExpired ||
+      paymentConflict ||
+      finalizingRef.current
+    )
+      return;
+    if (holdDeadline !== null && Date.now() >= holdDeadline) {
+      setHoldExpired(true);
+      return;
+    }
+
+    finalizingRef.current = true;
     try {
       const booking = await createBooking({
         courtId: draft.court.id,
         startAt: draftRange.startAt,
         endAt: draftRange.endAt,
-        contactPhone: values.contactPhone,
-        note: values.note || undefined,
-        holdId: holdId ?? undefined,
+        contactPhone: paymentContact.contactPhone,
+        note: paymentContact.note || undefined,
+        holdId,
+        expectedTotalPrice: payment.totalPrice,
       }).unwrap();
 
       bookingSucceededRef.current = true;
       dispatch(draftCleared());
       void message.success('Đã đặt sân');
-      navigate(`/me/bookings/${booking.id}`);
+      navigate(`/me/bookings/${booking.id}`, { replace: true });
     } catch (err: unknown) {
       const code = getErrorCode(err);
       if (code === 'HOLD_EXPIRED') {
@@ -194,6 +267,8 @@ export default function CheckoutPage() {
         );
       } else if (code === 'SLOT_ALREADY_BOOKED') {
         void message.error('Khung giờ vừa bị đặt bởi người khác. Vui lòng chọn lại.');
+      } else if (code === 'CONFLICT') {
+        setPaymentConflict(getErrorMessage(err));
       } else {
         void message.error(getErrorMessage(err));
       }
@@ -204,6 +279,8 @@ export default function CheckoutPage() {
       ) {
         dispatch(availabilityApi.util.invalidateTags(['Availability']));
       }
+    } finally {
+      finalizingRef.current = false;
     }
   };
 
@@ -217,6 +294,42 @@ export default function CheckoutPage() {
   }
 
   const { venue, court, slots } = draft;
+  const checkoutExpired = holdExpired || paymentHoldExpired;
+  const expiryNotice = holdExpiresAt && (
+    <Alert
+      type={checkoutExpired ? 'error' : 'warning'}
+      showIcon
+      title={
+        checkoutExpired
+          ? 'Thời gian giữ chỗ đã hết. Vui lòng chọn lại khung giờ.'
+          : `Thời gian giữ chỗ còn lại: ${formatCountdown(countdown)}`
+      }
+      data-testid="hold-countdown"
+    />
+  );
+
+  if (showingPayment) {
+    const paymentError =
+      paymentQuery.isError && !paymentHoldExpired ? getErrorMessage(paymentQuery.error) : undefined;
+    return (
+      <CheckoutPaymentStep
+        venueName={venue?.name ?? 'Cụm sân'}
+        courtName={court.name}
+        expiryNotice={expiryNotice}
+        payment={payment}
+        error={paymentConflict ?? paymentError}
+        onRetry={paymentError && !checkoutExpired ? () => void paymentQuery.refetch() : undefined}
+        blocked={Boolean(paymentConflict)}
+        expired={checkoutExpired}
+        loading={isBooking}
+        onBack={() => {
+          if (paymentHoldExpired) setHoldExpired(true);
+          navigate(-1);
+        }}
+        onConfirm={() => void confirmPayment()}
+      />
+    );
+  }
 
   const startVnParts = draftRange ? toVnParts(new Date(draftRange.startAt)) : null;
   const dateLabel = startVnParts ? formatDate(startVnParts.dateStr) : '';
@@ -307,21 +420,10 @@ export default function CheckoutPage() {
           </div>
         </Section>
 
-        {holdExpiresAt && (
-          <Alert
-            type={holdExpired ? 'error' : 'warning'}
-            showIcon
-            title={
-              holdExpired
-                ? 'Thời gian giữ chỗ đã hết. Vui lòng chọn lại khung giờ.'
-                : `Thời gian giữ chỗ còn lại: ${formatCountdown(countdown)}`
-            }
-            data-testid="hold-countdown"
-          />
-        )}
+        {expiryNotice}
 
         <Section title="Thông tin liên hệ">
-          <Form layout="vertical" onFinish={() => void handleSubmit(onSubmit)()}>
+          <Form layout="vertical" onFinish={() => void handleSubmit(beginPayment)()}>
             <Form.Item
               label="Số điện thoại liên hệ"
               htmlFor="checkout-contact-phone"
@@ -360,13 +462,17 @@ export default function CheckoutPage() {
               <Button
                 type="primary"
                 htmlType="submit"
-                loading={isBooking}
-                disabled={holdExpired}
+                loading={isCreatingHold}
+                disabled={holdExpired || isBooking}
                 data-testid="submit-booking"
               >
                 Xác nhận đặt sân
               </Button>
-              <Button onClick={handleChooseAgain} data-testid="choose-again">
+              <Button
+                onClick={handleChooseAgain}
+                disabled={isCreatingHold || isBooking}
+                data-testid="choose-again"
+              >
                 Chọn lại khung
               </Button>
             </div>

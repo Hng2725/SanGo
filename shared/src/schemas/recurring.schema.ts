@@ -13,9 +13,22 @@ export const recurringBaseSchema = z.object({
 export const recurringPreviewSchema = recurringBaseSchema;
 export type RecurringPreviewInput = z.infer<typeof recurringPreviewSchema>;
 
-export const createRecurringSchema = recurringBaseSchema.extend({
-  contactPhone: phoneVnSchema,
-  note: z.string().trim().max(500).optional(),
+export const recurringPaymentSchema = recurringPreviewSchema.extend({
   skipConflicts: z.boolean().default(false),
+});
+export type RecurringPaymentInput = z.infer<typeof recurringPaymentSchema>;
+
+const requiredPhoneMessage = 'Vui lòng nhập số điện thoại trước khi đặt sân';
+
+export const createRecurringSchema = recurringPaymentSchema.extend({
+  contactPhone: z
+    .string({ required_error: requiredPhoneMessage })
+    .trim()
+    .refine((phone) => phoneVnSchema.safeParse(phone).success, (phone) => ({
+      message: phone ? 'Số điện thoại không hợp lệ' : requiredPhoneMessage,
+    })),
+  note: z.string().trim().max(500).optional(),
+  expectedTotalPrice: z.number().int().nonnegative().optional(),
+  expectedDates: z.array(dateStrSchema).min(1).max(12).optional(),
 });
 export type CreateRecurringInput = z.infer<typeof createRecurringSchema>;

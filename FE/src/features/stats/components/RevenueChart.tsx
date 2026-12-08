@@ -1,10 +1,49 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { RevenuePoint } from '@sango/shared';
-import { formatCurrency } from '@/common/utils/format';
+import { formatCompactCurrency, formatCurrency, formatDate } from '@/common/utils/format';
 
 interface RevenueChartProps { points: RevenuePoint[] }
 
 export default function RevenueChart({ points }: RevenueChartProps) {
-  const formatAxis = (value: number) => value >= 1_000_000 ? `${(value / 1_000_000).toFixed(1)}tr` : value >= 1_000 ? `${Math.round(value / 1_000)}k` : String(value);
-  return <ResponsiveContainer width="100%" height={320}><BarChart data={points} margin={{ top: 8, right: 8, left: 8, bottom: 8 }}><CartesianGrid strokeDasharray="3 3" stroke="#d6dfd9" /><XAxis dataKey="period" tick={{ fontSize: 11 }} /><YAxis width={58} tickFormatter={formatAxis} tick={{ fontSize: 11 }} /><Tooltip formatter={(value) => [formatCurrency(Number(value)), 'Doanh thu']} /><Bar dataKey="revenue" fill="#1e7a4f" name="Doanh thu" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer>;
+  return (
+    <ResponsiveContainer width="100%" height={250}>
+      <BarChart data={points} margin={{ top: 8, right: 4, left: 0, bottom: 8 }}>
+        <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--sg-line)" />
+        <XAxis
+          dataKey="period"
+          interval="preserveStartEnd"
+          tickFormatter={(period: string) => formatDate(period).slice(0, 5)}
+          tick={{ fontSize: 12, fill: 'var(--sg-stone)' }}
+          tickLine={false}
+          axisLine={{ stroke: 'var(--sg-line)' }}
+        />
+        <YAxis
+          width={69}
+          allowDecimals={false}
+          tickFormatter={(value: number) => formatCompactCurrency(value).replace(/ ₫$/, '')}
+          tick={{ fontSize: 11, fill: 'var(--sg-stone)' }}
+          axisLine={false}
+          tickLine={false}
+        />
+        <Tooltip
+          formatter={(value) => [formatCurrency(Number(value ?? 0)), 'Doanh thu']}
+          labelFormatter={(period) => typeof period === 'string' ? formatDate(period) : period}
+          cursor={{ fill: 'var(--sg-selected)' }}
+          contentStyle={{
+            background: 'var(--sg-surface)',
+            border: '1px solid var(--sg-line)',
+            borderRadius: 8,
+          }}
+          labelStyle={{ color: 'var(--sg-ink)' }}
+        />
+        <Bar
+          dataKey="revenue"
+          fill="var(--sg-primary)"
+          name="Doanh thu"
+          radius={[4, 4, 0, 0]}
+          maxBarSize={56}
+        />
+      </BarChart>
+    </ResponsiveContainer>
+  );
 }
