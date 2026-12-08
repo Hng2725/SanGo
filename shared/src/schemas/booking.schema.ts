@@ -15,6 +15,7 @@ export const createBookingSchema = z
     contactPhone: phoneVnSchema,
     note: z.string().max(500).optional(),
     holdId: idSchema.optional(),
+    expectedTotalPrice: z.number().int().nonnegative().optional(),
   })
   .superRefine((v, ctx) => {
     const start = new Date(v.startAt);

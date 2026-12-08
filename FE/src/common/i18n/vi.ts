@@ -14,6 +14,7 @@ export const vi = {
   adminTitle: 'Quản trị hệ thống',
   venues: 'Cụm sân',
   bookings: 'Đơn đặt sân',
+  revenue: 'Doanh thu',
   bookingHistory: 'Lịch đặt sân',
   recurring: 'Lịch cố định',
   schedule: 'Lịch sân',

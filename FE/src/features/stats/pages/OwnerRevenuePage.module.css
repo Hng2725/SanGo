@@ -1,0 +1,121 @@
+.pageGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.report {
+  min-width: 0;
+}
+
+.report :global(.sg-section-heading),
+.rangeButtons {
+  flex-wrap: wrap;
+}
+
+.rangeButtons {
+  display: flex;
+  gap: 8px;
+}
+
+.period,
+.caption {
+  margin: 0 0 16px;
+  color: var(--sg-stone);
+  font-size: 13px;
+}
+
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 36px;
+  margin: 0 0 16px;
+}
+
+.totals dt {
+  color: var(--sg-stone);
+  font-size: 13px;
+}
+
+.totals dd {
+  margin: 2px 0 0;
+  font-size: clamp(20px, 3vw, 32px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.monthComparison {
+  margin-block-end: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--sg-line);
+  border-radius: 8px;
+  background: var(--sg-base);
+}
+
+.comparison,
+.comparisonPeriod {
+  margin: 0;
+}
+
+.comparison {
+  font-weight: 600;
+}
+
+.comparison[data-change='up'] {
+  color: var(--sg-primary);
+}
+
+.comparison[data-change='down'] {
+  color: var(--sg-logout);
+}
+
+.comparisonPeriod {
+  margin-block-start: 4px;
+  color: var(--sg-stone);
+  font-size: 13px;
+}
+
+.dailyDetails summary {
+  padding-block: 8px;
+  color: var(--sg-primary);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.dailyRevenue {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.dailyRevenue th,
+.dailyRevenue td {
+  border-block-end: 1px solid var(--sg-line);
+  padding: 8px 10px;
+  text-align: start;
+}
+
+.dailyRevenue thead th {
+  background: var(--sg-base);
+  color: var(--sg-stone);
+  font-weight: 600;
+}
+
+.dailyRevenue tbody th {
+  font-weight: 400;
+}
+
+.dailyRevenue :is(th, td):last-child {
+  text-align: end;
+}
+
+.dailyRevenue tbody tr:last-child > * {
+  border-block-end: 0;
+}
+
+@media (min-width: 1080px) {
+  .pageGrid {
+    grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
+  }
+}

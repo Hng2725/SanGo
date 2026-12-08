@@ -167,6 +167,8 @@ Quy tắc đúng mục 6.8 tổng quan (ADMIN bỏ qua mốc giờ nhưng vẫn 
 **FE `features/stats`:**
 - [x] Cài `recharts`. `pages/OwnerDashboardPage.tsx` (`/owner`, thay placeholder): 4 thẻ KPI (summary), bộ chọn khoảng nhanh (7 ngày, 30 ngày, tháng này, 12 tháng) + chọn cụm sân + groupBy, **biểu đồ cột doanh thu** (`ResponsiveContainer` – co giãn mobile), bảng số liệu bên dưới, tổng + doanh thu dự kiến.
 - [x] Component biểu đồ load bằng `React.lazy` (recharts nặng) → code-splitting.
+- [x] `/owner/revenue`: doanh thu của các đơn hoàn thành trong 7 ngày hoặc từ đầu tháng đến hôm nay theo giờ Việt Nam; chế độ tháng hiển thị phần trăm thay đổi so với cùng kỳ tháng trước. Cấu hình nhận chuyển khoản có danh sách ngân hàng tìm kiếm được, tải ảnh QR và thông báo lưu theo mẫu chung của SanGo.
+- [x] `GET/PUT /owner/stats/payment-settings`: chủ sân quản lý thông tin nhận chuyển khoản và ảnh QR lưu trong PostgreSQL. Khách có giữ chỗ hợp lệ xem thông tin tại bước chuyển khoản.
 
 ### D8 – Đặt lịch cố định hàng tuần (NÂNG CAO)
 
@@ -196,10 +198,13 @@ export const createRecurringSchema = recurringBaseSchema.extend({
   - `listMine`, `cancelSeries(seriesId, customerId)`: với từng đơn tương lai của chuỗi, đơn nào `evaluateCancellation` cho phép thì `transition(... CANCELLED)`; trả về số đơn đã hủy / không hủy được; set series `CANCELLED`.
   - `confirmSeries(seriesId, ownerId)`: xác nhận mọi đơn PENDING tương lai của chuỗi (sân phải của owner → 403).
 - [x] Controllers: `POST /recurring/preview`, `POST /recurring`, `GET /me/recurring`, `PATCH /me/recurring/:id/cancel` (`@Roles('CUSTOMER')`); `PATCH /owner/recurring/:id/confirm` (`@Roles('OWNER')`).
+- [x] `POST /recurring/payment`: xác định các tuần khả dụng, tổng tiền và thông tin chuyển khoản của chủ sân. Khi xác nhận, server kiểm tra lại ngày đặt và tổng tiền trước khi ghi cả chuỗi.
 - [x] Test: all-or-nothing trả 409 khi có tuần trùng; `skipConflicts` tạo đúng số đơn; hủy chuỗi bỏ qua đơn quá hạn hủy.
 
 **FE `features/recurring`:**
 - [x] `pages/NewRecurringPage.tsx` (`/me/recurring/new?courtId=&date=&startMinute=&slotCount=` – Hiếu thêm nút "Đặt cố định hàng tuần" trong `CourtWeekSchedule` dẫn tới đây): form RHF (số tuần, SĐT, ghi chú, checkbox "Bỏ qua tuần bị trùng"); khi đổi số tuần → gọi preview (debounce) → **bảng xem trước** từng ngày (✓ trống / ✗ lý do, giá); tổng tiền; submit → kết quả (đã tạo n đơn, bỏ qua các ngày…) → `/me/recurring`.
+- [x] Đánh dấu số điện thoại bắt buộc khi đặt cố định, hiển thị lời nhắc tiếng Việt nếu để trống hoặc nhập sai định dạng.
+- [x] Bấm "Đặt cố định" mở bước chuyển khoản với tổng tiền và các buổi đặt. Nút "Quay lại" giữ dữ liệu đã nhập. Nút "Xác nhận thanh toán" gửi chuỗi đơn chờ chủ sân xác nhận rồi mở danh sách lịch cố định.
 - [x] `pages/MyRecurringPage.tsx` (`/me/recurring`): danh sách chuỗi (sân, thứ, giờ, số tuần, số đơn theo trạng thái), nút hủy chuỗi (ConfirmDialog).
 - [x] Owner: trong `OwnerBookingsList`, đơn thuộc chuỗi có badge "Cố định" + hành động "Xác nhận cả chuỗi".
 

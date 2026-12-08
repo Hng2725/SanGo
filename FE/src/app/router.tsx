@@ -22,6 +22,7 @@ import { ownerBookingsRoutes } from '@/features/owner-bookings/routes';
 import { complaintRoutes, adminComplaintRoutes } from '@/features/complaints/routes';
 import { recurringRoutes } from '@/features/recurring/routes';
 import { ownerReviewsRoutes } from '@/features/reviews/routes';
+import { statsRoutes } from '@/features/stats/routes';
 
 function notFoundRoute(publicNavigation = false): RouteObject {
   return {
@@ -114,6 +115,7 @@ export const router = createBrowserRouter([
       ...pricingRoutes,
       ...maintenanceRoutes,
       ...ownerBookingsRoutes,
+      ...statsRoutes,
       ...ownerReviewsRoutes,
       notFoundRoute(),
     ],

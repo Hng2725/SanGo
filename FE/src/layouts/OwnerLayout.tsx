@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import {
+  BarChartOutlined,
   CalendarOutlined,
   EnvironmentOutlined,
   LineChartOutlined,
@@ -20,6 +21,7 @@ function OwnerLayoutBase({ children }: { children?: ReactNode }) {
     { key: 'venues', label: t('venues'), href: '/owner/venues', icon: <EnvironmentOutlined /> },
     { key: 'schedule', label: t('schedule'), href: '/owner/schedule', icon: <CalendarOutlined /> },
     { key: 'bookings', label: t('bookings'), href: '/owner/bookings', icon: <ScheduleOutlined />, badge: { count: pending.data?.total ?? 0, tone: 'warning' } },
+    { key: 'revenue', label: t('revenue'), href: '/owner/revenue', icon: <BarChartOutlined /> },
     { key: 'reviews', label: t('reviews'), href: '/owner/reviews', icon: <StarOutlined /> },
   ];
   return (

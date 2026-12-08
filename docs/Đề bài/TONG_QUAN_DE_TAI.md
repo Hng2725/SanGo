@@ -460,8 +460,18 @@ model User {
   complaints        Complaint[]        @relation("ComplaintAuthor")
   handledComplaints Complaint[]        @relation("ComplaintHandler")
   maintenanceBlocks MaintenanceBlock[]
+  paymentSettings   OwnerPaymentSettings?
 
   @@index([role, status])
+}
+
+model OwnerPaymentSettings {
+  ownerId       String @id
+  owner         User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  accountNumber String
+  bankName      String
+  qrImage       Bytes?
+  qrMimeType    String?
 }
 
 // ================= [OWNER: Lâm] =================
@@ -814,8 +824,9 @@ POST và PATCH cụm sân nhận JSON như cũ. Khi tải file, gửi `multipart
 | GET | `/api/venues/:venueId/availability?date=` | Public | lưới **sân con × khung giờ** của 1 ngày |
 | GET | `/api/courts/:courtId/availability?weekStart=` | Public (owner sở hữu thấy thêm thông tin đơn) | lưới **ngày × khung giờ** 7 ngày |
 | POST | `/api/holds` | CUSTOMER | `{ courtId, startAt, endAt }` → 201 `HoldDto` ; trùng → 409 |
+| GET | `/api/holds/:id/payment` | CUSTOMER (chủ giữ chỗ còn hiệu lực) | `CheckoutPaymentDto { totalPrice, transfer }`; `transfer` là số tài khoản, ngân hàng và ảnh QR nếu có, hoặc `null` khi chủ sân chưa cấu hình |
 | DELETE | `/api/holds/:id` | CUSTOMER (chủ hold) | 204 |
-| POST | `/api/bookings` | CUSTOMER | `createBookingSchema` (`courtId, startAt, endAt, contactPhone, note?, holdId?`) → 201 `BookingDto` ; trùng → 409 |
+| POST | `/api/bookings` | CUSTOMER | `createBookingSchema` (`courtId, startAt, endAt, contactPhone, note?, holdId?, expectedTotalPrice?`) → 201 `BookingDto`; khung trùng hoặc giá khác `expectedTotalPrice` → 409 |
 
 > Lưu ý route: `GET /api/venues` (Hiếu – SearchController) và `GET /api/venues/:slug` (Lâm – VenuesPublicController) cùng prefix nhưng khác controller – hợp lệ. Path `:venueId/availability` có 2 segment nên không đụng `:slug`.
 
@@ -831,7 +842,8 @@ POST và PATCH cụm sân nhận JSON như cũ. Khi tải file, gửi `multipart
 | PATCH | `/api/owner/bookings/:id/reject` | OWNER (sở hữu) | `{ reason }` bắt buộc |
 | PATCH | `/api/owner/bookings/:id/complete` | OWNER (sở hữu) | chỉ khi `endAt <= now` |
 | POST | `/api/recurring/preview` | CUSTOMER | `recurringPreviewSchema` → `RecurringPreviewDto` (từng tuần trống/không, giá) |
-| POST | `/api/recurring` | CUSTOMER | `createRecurringSchema` → 201 `{ series, created: BookingDto[], skippedDates: string[] }` |
+| POST | `/api/recurring/payment` | CUSTOMER | `recurringPaymentSchema` → tổng tiền, tuần khả dụng, tuần bỏ qua và thông tin chuyển khoản của chủ sân |
+| POST | `/api/recurring` | CUSTOMER | `createRecurringSchema` → 201 `{ series, created: BookingDto[], skippedDates: string[] }`; kiểm tra lại `expectedDates` và `expectedTotalPrice` nếu được gửi |
 | GET | `/api/me/recurring` | CUSTOMER | danh sách chuỗi |
 | PATCH | `/api/me/recurring/:id/cancel` | CUSTOMER (chủ chuỗi) | hủy các đơn tương lai hợp lệ |
 | PATCH | `/api/owner/recurring/:id/confirm` | OWNER (sở hữu) | xác nhận mọi đơn PENDING của chuỗi |
@@ -846,6 +858,8 @@ POST và PATCH cụm sân nhận JSON như cũ. Khi tải file, gửi `multipart
 | PATCH | `/api/admin/complaints/:id` | ADMIN | `{ status, adminResponse }` |
 | GET | `/api/owner/stats/revenue` | OWNER | `venueId?, from, to, groupBy=day|month` → `RevenuePoint[]` + tổng |
 | GET | `/api/owner/stats/summary` | OWNER | KPI: đơn hôm nay, chờ xác nhận, doanh thu tháng, rating TB |
+| GET | `/api/owner/stats/payment-settings` | OWNER (của mình) | số tài khoản, tên ngân hàng và ảnh QR; `null` nếu chưa cấu hình |
+| PUT | `/api/owner/stats/payment-settings` | OWNER (của mình) | multipart `accountNumber`, `bankName`, `qrImage?` (JPG, PNG, WebP, tối đa 1 MB), `qrAction=remove` nếu muốn xóa ảnh |
 
 ### 8.4. Kiểu dữ liệu chính trong shared (tóm tắt – chi tiết do người sở hữu viết)
 
@@ -922,10 +936,10 @@ export interface BookingDto {
 | `/login`, `/register` | AuthLayout | Đăng nhập / Đăng ký (chọn vai trò) | Hưng |
 | `/venues` | MainLayout | Tìm sân (bộ lọc đồng bộ URL, debounce, phân trang, tab Bản đồ) | Hiếu |
 | `/venues/:slug` | MainLayout | Chi tiết cụm sân (ảnh, thông tin, bảng giá, bản đồ, lưới lịch, đánh giá) | Lâm (nhúng component của Hiếu, Dương) |
-| `/booking/checkout` | CustomerLayout (CUSTOMER) | Xác nhận đặt sân + đếm ngược giữ chỗ | Hiếu |
+| `/booking/checkout`, `/booking/checkout?step=payment` | MainLayout (CUSTOMER) | Xác nhận thông tin, xem hướng dẫn chuyển khoản và xác nhận để gửi đơn chờ chủ sân | Hiếu |
 | `/me/profile` | Đăng nhập (mọi vai trò) | Hồ sơ, đổi mật khẩu | Hưng |
 | `/me/bookings`, `/me/bookings/:id` | CustomerLayout | Lịch sử đặt, chi tiết, hủy, đánh giá, khiếu nại | Dương |
-| `/me/recurring`, `/me/recurring/new` | CustomerLayout | Lịch cố định hàng tuần | Dương |
+| `/me/recurring`, `/me/recurring/new`, `/me/recurring/new?step=payment` | CustomerLayout | Xem lịch cố định, kiểm tra lịch và xác nhận chuyển khoản trước khi gửi chuỗi đơn | Dương |
 | `/me/complaints` | CustomerLayout | Khiếu nại của tôi | Dương |
 | `/owner/pending` | Đăng nhập OWNER (allowUnapproved) | Thông báo chờ duyệt | Hưng |
 | `/owner` | OwnerLayout | Dashboard doanh thu + KPI | Dương |
@@ -934,6 +948,7 @@ export interface BookingDto {
 | `/owner/courts/:courtId/maintenance` | OwnerLayout | Lịch bảo trì | Lâm |
 | `/owner/schedule` | OwnerLayout | Lịch sân dạng lưới (AvailabilityGrid chế độ chủ sân) | Hiếu |
 | `/owner/bookings` | OwnerLayout | Danh sách đơn (virtualized) + xác nhận/từ chối | Dương |
+| `/owner/revenue` | OwnerLayout | Doanh thu 7 ngày hoặc tháng hiện tại so với cùng kỳ tháng trước; cấu hình nhận chuyển khoản | Dương |
 | `/owner/reviews` | OwnerLayout | Đánh giá & trả lời | Dương |
 | `/admin` | AdminLayout | Tổng quan thống kê | Hưng |
 | `/admin/users` | AdminLayout | Quản lý người dùng + duyệt chủ sân | Hưng |

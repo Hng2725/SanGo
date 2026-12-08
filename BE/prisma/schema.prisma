@@ -87,8 +87,18 @@ model User {
   complaints        Complaint[]        @relation("ComplaintAuthor")
   handledComplaints Complaint[]        @relation("ComplaintHandler")
   maintenanceBlocks MaintenanceBlock[]
+  paymentSettings   OwnerPaymentSettings?
 
   @@index([role, status])
+}
+
+model OwnerPaymentSettings {
+  ownerId       String @id
+  owner         User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  accountNumber String
+  bankName      String
+  qrImage       Bytes?
+  qrMimeType    String?
 }
 
 // ================= [OWNER: Lâm] =================

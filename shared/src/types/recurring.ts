@@ -1,6 +1,6 @@
 import type { RecurringStatus } from '../constants/booking-status';
 import type { Sport } from '../constants/sports';
-import type { BookingDto } from './booking';
+import type { BookingDto, CheckoutPaymentDto } from './booking';
 
 export type RecurringConflictReason = 'BOOKED' | 'MAINTENANCE' | 'CLOSED' | 'PAST';
 
@@ -16,6 +16,13 @@ export interface RecurringPreviewItemDto {
 export interface RecurringPreviewDto {
   items: RecurringPreviewItemDto[];
   totalAvailablePrice: number;
+}
+
+export interface RecurringPaymentDto extends CheckoutPaymentDto {
+  venueName: string;
+  courtName: string;
+  availableDates: string[];
+  skippedDates: string[];
 }
 
 export interface RecurringSeriesDto {

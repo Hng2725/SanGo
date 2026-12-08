@@ -20,6 +20,11 @@ const mockCourt = {
 };
 const NOW_ISO = '2026-12-01T00:30:00.000Z';
 const HOLD_EXPIRES = '2026-12-01T00:35:00.000Z';
+const transferInfo = {
+  bankName: 'Vietcombank',
+  accountNumber: '0012345678',
+  qrImageDataUrl: 'data:image/png;base64,AA==',
+};
 const mockSlots = [
   {
     startAt: '2026-12-01T01:00:00.000Z',
@@ -48,7 +53,16 @@ function renderCheckout(store: ReturnType<typeof makeStore>, strict = false) {
 
 function storeWithHold() {
   const store = makeStore();
-  store.dispatch(draftStarted({ venue: mockVenue, court: mockCourt, slots: mockSlots }));
+  const hour = 3_600_000;
+  const start = Math.ceil((Date.now() + hour) / hour) * hour;
+  const slots = [
+    {
+      ...mockSlots[0],
+      startAt: new Date(start).toISOString(),
+      endAt: new Date(start + hour).toISOString(),
+    },
+  ];
+  store.dispatch(draftStarted({ venue: mockVenue, court: mockCourt, slots }));
   store.dispatch(
     holdAttached({ holdId: 'hold-1', holdExpiresAt: new Date(Date.now() + 300_000).toISOString() }),
   );
@@ -73,6 +87,9 @@ describe('CheckoutPage', () => {
             ],
           },
         }),
+      ),
+      http.get('/api/holds/:id/payment', () =>
+        HttpResponse.json({ data: { transfer: transferInfo, totalPrice: 125000 } }),
       ),
       http.delete('/api/holds/:id', () => new HttpResponse(null, { status: 204 })),
     );
@@ -122,10 +139,7 @@ describe('CheckoutPage', () => {
       ),
     );
 
-    const store = makeStore();
-    store.dispatch(draftStarted({ venue: mockVenue, court: mockCourt, slots: mockSlots }));
-
-    renderCheckout(store);
+    renderCheckout(storeWithHold());
 
     await waitFor(() => {
       expect(screen.getByTestId('submit-booking')).toBeInTheDocument();
@@ -135,6 +149,7 @@ describe('CheckoutPage', () => {
     fireEvent.change(phoneInput, { target: { value: '0912345678' } });
 
     fireEvent.click(screen.getByTestId('submit-booking'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Xác nhận thanh toán' }));
 
     await waitFor(
       () => {
@@ -149,13 +164,20 @@ describe('CheckoutPage', () => {
   it('keeps the hold through StrictMode replay and does not release it after successful booking', async () => {
     const user = userEvent.setup();
     let releases = 0;
+    let orders = 0;
     server.use(
       http.delete('/api/holds/:id', () => {
         releases += 1;
         return new HttpResponse(null, { status: 204 });
       }),
       http.post('/api/bookings', async ({ request }) => {
-        expect(await request.json()).toMatchObject({ holdId: 'hold-1' });
+        orders += 1;
+        expect(await request.json()).toMatchObject({
+          holdId: 'hold-1',
+          expectedTotalPrice: 125000,
+          contactPhone: '0912345678',
+          note: 'Đơn qua bước chuyển khoản',
+        });
         return HttpResponse.json({ data: { id: 'booking-1' } }, { status: 201 });
       }),
     );
@@ -163,9 +185,48 @@ describe('CheckoutPage', () => {
     await screen.findByRole('cell', { name: '08:00 – 09:00' });
     expect(releases).toBe(0);
     await user.type(screen.getByPlaceholderText('0912345678'), '0912345678');
+    await user.type(screen.getByRole('textbox', { name: 'Ghi chú' }), 'Đơn qua bước chuyển khoản');
     await user.click(screen.getByTestId('submit-booking'));
-    expect(await screen.findByText('Booking Detail')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Thanh toán chuyển khoản' }),
+    ).toBeVisible();
+    expect(await screen.findByText('Vietcombank')).toBeVisible();
+    expect(screen.getByText('0012345678')).toBeVisible();
+    expect(screen.getByText('125.000 ₫')).toBeVisible();
+    expect(screen.getByRole('img', { name: 'Mã QR chuyển khoản' })).toBeVisible();
+    expect(orders).toBe(0);
     expect(releases).toBe(0);
+
+    await user.click(screen.getByRole('button', { name: 'Quay lại' }));
+    expect(screen.getByPlaceholderText('0912345678')).toHaveValue('0912345678');
+    expect(screen.getByRole('textbox', { name: 'Ghi chú' })).toHaveValue(
+      'Đơn qua bước chuyển khoản',
+    );
+
+    await user.click(screen.getByTestId('submit-booking'));
+    await user.click(await screen.findByRole('button', { name: 'Xác nhận thanh toán' }));
+    expect(await screen.findByText('Booking Detail')).toBeInTheDocument();
+    expect(orders).toBe(1);
+    expect(releases).toBe(0);
+  });
+
+  it('lets customers send a booking when an owner has no transfer settings', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get('/api/holds/:id/payment', () =>
+        HttpResponse.json({ data: { transfer: null, totalPrice: 100000 } }),
+      ),
+      http.post('/api/bookings', () =>
+        HttpResponse.json({ data: { id: 'booking-1' } }, { status: 201 }),
+      ),
+    );
+    renderCheckout(storeWithHold());
+    await user.type(screen.getByPlaceholderText('0912345678'), '0912345678');
+    await user.click(screen.getByTestId('submit-booking'));
+    expect(await screen.findByText(/chủ sân chưa cung cấp thông tin chuyển khoản/i)).toBeVisible();
+    expect(screen.queryByRole('img', { name: 'Mã QR chuyển khoản' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Gửi đơn đặt sân' }));
+    expect(await screen.findByText('Booking Detail')).toBeInTheDocument();
   });
 
   it('releases the hold exactly once when actually leaving checkout', async () => {
@@ -205,7 +266,9 @@ describe('CheckoutPage', () => {
     renderCheckout(storeWithHold());
     await user.type(screen.getByPlaceholderText('0912345678'), '0912345678');
     await user.click(screen.getByTestId('submit-booking'));
+    await user.click(await screen.findByRole('button', { name: 'Xác nhận thanh toán' }));
     await waitFor(() => expect(screen.getByTestId('hold-countdown')).toHaveTextContent(/đã hết/i));
+    await user.click(screen.getByRole('button', { name: 'Quay lại' }));
     expect(screen.getByTestId('submit-booking')).toBeDisabled();
     expect(screen.queryByText(/vừa bị đặt bởi người khác/i)).not.toBeInTheDocument();
     expect(screen.getByTestId('choose-again')).toBeEnabled();
@@ -231,6 +294,7 @@ describe('CheckoutPage', () => {
     renderCheckout(storeWithHold());
     await user.type(screen.getByPlaceholderText('0912345678'), '0912345678');
     await user.click(screen.getByTestId('submit-booking'));
+    await user.click(await screen.findByRole('button', { name: 'Xác nhận thanh toán' }));
     expect(await screen.findByText('Khung giờ trùng với lịch bảo trì')).toBeInTheDocument();
     expect(screen.queryByText(/vừa bị đặt bởi người khác/i)).not.toBeInTheDocument();
   });

@@ -10,6 +10,8 @@ import {
   type CreateRecurringInput,
   type CreateRecurringResultDto,
   type RecurringConflictReason,
+  type RecurringPaymentDto,
+  type RecurringPaymentInput,
   type RecurringPreviewDto,
   type RecurringPreviewInput,
   type RecurringPreviewItemDto,
@@ -29,6 +31,7 @@ import { bookingDtoInclude, toBookingDto } from '../bookings/bookings.mapper';
 import { BookingsService } from '../bookings/bookings.service';
 import { SlotLockService } from '../bookings/slot-lock.service';
 import { PricingService } from '../pricing/pricing.service';
+import { OwnerPaymentSettingsService } from '../stats/owner-payment-settings.service';
 import { buildWeeklyOccurrences } from './recurring-dates';
 import { recurringSeriesInclude, toRecurringSeriesDto } from './recurring.mapper';
 
@@ -41,6 +44,7 @@ export class RecurringService {
     private readonly pricingService: PricingService,
     private readonly bookingLifecycleService: BookingLifecycleService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly paymentSettings: OwnerPaymentSettingsService,
   ) {}
 
   private mapUnavailableReason(message: string): RecurringConflictReason {
@@ -49,10 +53,16 @@ export class RecurringService {
     return 'CLOSED';
   }
 
-  async preview(_customerId: string, input: RecurringPreviewInput): Promise<RecurringPreviewDto> {
+  private async buildPreview(input: RecurringPreviewInput) {
     const court = await this.prisma.court.findUnique({
       where: { id: input.courtId },
-      include: { venue: { select: { id: true, status: true } } },
+      select: {
+        id: true,
+        name: true,
+        isActive: true,
+        venueId: true,
+        venue: { select: { name: true, status: true, ownerId: true } },
+      },
     });
 
     if (!court || !court.isActive || court.venue.status !== 'ACTIVE') {
@@ -125,20 +135,40 @@ export class RecurringService {
       });
     }
 
+    return { court, items, totalAvailablePrice };
+  }
+
+  async preview(_customerId: string, input: RecurringPreviewInput): Promise<RecurringPreviewDto> {
+    const { items, totalAvailablePrice } = await this.buildPreview(input);
     return { items, totalAvailablePrice };
   }
 
-  async create(customerId: string, input: CreateRecurringInput): Promise<CreateRecurringResultDto> {
-    const previewResult = await this.preview(customerId, input);
-    const conflicted = previewResult.items.filter((item) => !item.available);
-    const available = previewResult.items.filter((item) => item.available);
+  private selectDates(
+    items: RecurringPreviewItemDto[],
+    skipConflicts: boolean,
+    expectedDates?: string[],
+  ) {
+    const available = items.filter((item) => item.available);
+    const skippedDates = items.filter((item) => !item.available).map((item) => item.date);
 
-    if (conflicted.length > 0 && !input.skipConflicts) {
+    if (
+      expectedDates &&
+      (expectedDates.length !== available.length ||
+        available.some((item, index) => item.date !== expectedDates[index]))
+    ) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'CONFLICT',
+        'Các ngày đặt lịch cố định đã thay đổi. Vui lòng xem lại lịch và liên hệ chủ sân nếu đã chuyển khoản.',
+      );
+    }
+
+    if (skippedDates.length > 0 && !skipConflicts) {
       throw new AppException(
         HttpStatus.CONFLICT,
         'SLOT_ALREADY_BOOKED',
         'Một số tuần bị trùng lịch hoặc không khả dụng',
-        { conflictedDates: conflicted.map((item) => item.date) },
+        { conflictedDates: skippedDates },
       );
     }
 
@@ -150,7 +180,41 @@ export class RecurringService {
       );
     }
 
-    const now = new Date();
+    return { available, skippedDates };
+  }
+
+  private assertReviewedTotal(expectedTotalPrice: number | undefined, totalPrice: number) {
+    if (expectedTotalPrice !== undefined && expectedTotalPrice !== totalPrice) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'CONFLICT',
+        'Giá lịch cố định đã thay đổi. Vui lòng xem lại giá và liên hệ chủ sân nếu đã chuyển khoản.',
+      );
+    }
+  }
+
+  async payment(input: RecurringPaymentInput): Promise<RecurringPaymentDto> {
+    const { court, items, totalAvailablePrice } = await this.buildPreview(input);
+    const { available, skippedDates } = this.selectDates(items, input.skipConflicts);
+    return {
+      courtName: court.name,
+      venueName: court.venue.name,
+      availableDates: available.map((item) => item.date),
+      skippedDates,
+      totalPrice: totalAvailablePrice,
+      transfer: await this.paymentSettings.get(court.venue.ownerId),
+    };
+  }
+
+  async create(customerId: string, input: CreateRecurringInput): Promise<CreateRecurringResultDto> {
+    const previewResult = await this.preview(customerId, input);
+    const { available, skippedDates } = this.selectDates(
+      previewResult.items,
+      input.skipConflicts,
+      input.expectedDates,
+    );
+    this.assertReviewedTotal(input.expectedTotalPrice, previewResult.totalAvailablePrice);
+
     const { dayOfWeek } = toVnParts(vnDateMinuteToUtc(input.firstDate, 0));
 
     let result: CreateRecurringResultDto;
@@ -159,6 +223,7 @@ export class RecurringService {
         // Lock before the series INSERT acquires FK locks, matching single booking/hold order.
         await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${customerId} FOR UPDATE`;
         await tx.$queryRaw`SELECT id FROM "Court" WHERE id = ${input.courtId} FOR UPDATE`;
+        const now = new Date();
         const series = await tx.recurringSeries.create({
           data: {
             customerId,
@@ -201,10 +266,17 @@ export class RecurringService {
           }),
         ]);
 
+        if (input.expectedTotalPrice !== undefined) {
+          this.assertReviewedTotal(
+            input.expectedTotalPrice,
+            bookingRecords.reduce((total, booking) => total + booking.totalPrice, 0),
+          );
+        }
+
         return {
           series: toRecurringSeriesDto(seriesRecord),
           created: bookingRecords.map(toBookingDto),
-          skippedDates: conflicted.map((item) => item.date),
+          skippedDates,
         };
       });
     } catch (error) {

@@ -16,6 +16,7 @@ export const en: Record<TranslationKey, string> = {
   adminTitle: 'System administration',
   venues: 'Venues',
   bookings: 'Bookings',
+  revenue: 'Revenue',
   bookingHistory: 'Booking history',
   recurring: 'Recurring bookings',
   schedule: 'Court schedule',

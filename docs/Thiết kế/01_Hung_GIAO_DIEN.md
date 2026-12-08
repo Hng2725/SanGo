@@ -253,8 +253,8 @@ Mobile (< md):
 | Header | `Layout.Header` class `app-header` | `position: sticky; top: 0; z-index: 10`, viền dưới Vạch, không bóng |
 | Điều hướng chính | `NavLink` (React Router, `viewTransition`) | Mục đang mở: chữ Cỏ + gạch chân 2px Cỏ cách chữ 6px (vạch sân thu nhỏ). Hiện chỉ có "Tìm sân" – Hiếu có thể thêm |
 | Đổi giao diện | `Button type="text" shape="circle"` + `Tooltip` | Icon `MoonOutlined` / `SunOutlined`; tooltip "Chuyển sang giao diện tối" / "Chuyển sang giao diện sáng". Đổi theme cross-fade bằng `document.startViewTransition` nếu có |
-| Ngôn ngữ | `Dropdown` từ `Button type="text" shape="circle" icon={<GlobalOutlined/>}` | "Tiếng Việt", "English" (mục đang chọn có dấu check) |
-| Menu người dùng | `Dropdown` `menu.items` | Dòng đầu (không bấm được): tên 500 + email chữ phụ. Sau đó theo vai trò: CUSTOMER "Lịch đặt của tôi"; OWNER "Quản lý sân"; ADMIN "Trang quản trị". Rồi "Hồ sơ", đường phân cách, "Đăng xuất" |
+| Ngôn ngữ | `Dropdown trigger={['click']}` từ `Button type="text" shape="circle" icon={<GlobalOutlined/>}` | "Tiếng Việt", "English" (mục đang chọn có dấu check) |
+| Menu người dùng | `Dropdown trigger={['click']}` với `menu.items` | Dòng đầu (không bấm được): tên 500 + email chữ phụ. Sau đó theo vai trò: CUSTOMER "Lịch đặt của tôi"; OWNER "Quản lý sân"; ADMIN "Trang quản trị". Rồi "Hồ sơ", đường phân cách, "Đăng xuất" |
 | Footer | `Layout.Footer` | Viền trên Vạch, chữ 13 màu Đá. Trái: "© 2026 SanGo". Phải: link "Tìm sân", "Đăng ký chủ sân" (`/register?role=OWNER`) |
 
 Đăng xuất: không hỏi lại; `message.success('Đã đăng xuất')`, về `/`.

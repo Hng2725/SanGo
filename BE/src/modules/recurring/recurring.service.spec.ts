@@ -6,6 +6,7 @@ import { BookingLifecycleService } from '../booking-lifecycle/booking-lifecycle.
 import { BookingsService } from '../bookings/bookings.service';
 import { SlotLockService } from '../bookings/slot-lock.service';
 import { PricingService } from '../pricing/pricing.service';
+import { OwnerPaymentSettingsService } from '../stats/owner-payment-settings.service';
 import { RecurringService } from './recurring.service';
 import { AppEvents } from '../../common/events/app-events';
 
@@ -16,6 +17,7 @@ describe('RecurringService', () => {
   let pricingService: jest.Mocked<PricingService>;
   let bookingLifecycleService: jest.Mocked<BookingLifecycleService>;
   let eventEmitter: jest.Mocked<EventEmitter2>;
+  const getTransfer = jest.fn();
   let service: RecurringService;
 
   const customer: AuthUser = {
@@ -46,6 +48,7 @@ describe('RecurringService', () => {
     eventEmitter = {
       emit: jest.fn(),
     } as unknown as jest.Mocked<EventEmitter2>;
+    getTransfer.mockReset().mockResolvedValue(null);
 
     service = new RecurringService(
       prisma,
@@ -54,10 +57,131 @@ describe('RecurringService', () => {
       pricingService,
       bookingLifecycleService,
       eventEmitter,
+      { get: getTransfer } as unknown as OwnerPaymentSettingsService,
     );
   });
 
   afterEach(() => jest.useRealTimers());
+
+  describe('recurring payment', () => {
+    const input = {
+      courtId: 'court-1',
+      firstDate: '2026-12-01',
+      startMinute: 1080,
+      slotCount: 1,
+      weeks: 2,
+      skipConflicts: false,
+    };
+    const conflict = {
+      startAt: new Date('2026-12-08T11:00:00.000Z'),
+      bookingId: 'bk-existing',
+      holdId: null,
+      expiresAt: null,
+    };
+
+    beforeEach(() => {
+      prisma.court.findUnique.mockResolvedValue({
+        id: 'court-1',
+        name: 'Sân 1',
+        venueId: 'venue-1',
+        isActive: true,
+        venue: { id: 'venue-1', name: 'Cụm sân A', status: 'ACTIVE', ownerId: 'owner-1' },
+      } as never);
+    });
+
+    it('returns the venue transfer settings and prices only the available dates', async () => {
+      const transfer = { accountNumber: '001234', bankName: 'ACB', qrImageDataUrl: null };
+      getTransfer.mockResolvedValue(transfer);
+      slotLockService.findLocked.mockResolvedValueOnce([]).mockResolvedValueOnce([conflict]);
+
+      await expect(service.payment({ ...input, skipConflicts: true })).resolves.toEqual({
+        transfer,
+        totalPrice: 150_000,
+        courtName: 'Sân 1',
+        venueName: 'Cụm sân A',
+        availableDates: ['2026-12-01'],
+        skippedDates: ['2026-12-08'],
+      });
+      expect(getTransfer).toHaveBeenCalledWith('owner-1');
+      expect(prisma.recurringSeries.create.mock.calls).toHaveLength(0);
+    });
+
+    it('returns no transfer account when none is configured', async () => {
+      await expect(service.payment(input)).resolves.toMatchObject({
+        transfer: null,
+        totalPrice: 300_000,
+      });
+    });
+
+    it('blocks transfer details for a conflict without skipping or no available date', async () => {
+      slotLockService.findLocked.mockResolvedValueOnce([]).mockResolvedValueOnce([conflict]);
+      await expect(service.payment(input)).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'SLOT_ALREADY_BOOKED' },
+      });
+
+      slotLockService.findLocked.mockResolvedValue([conflict]);
+      await expect(service.payment({ ...input, skipConflicts: true })).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'SLOT_UNAVAILABLE' },
+      });
+      expect(getTransfer).not.toHaveBeenCalled();
+    });
+
+    it('blocks transfer details for an inactive court', async () => {
+      prisma.court.findUnique.mockResolvedValue({ isActive: false } as never);
+      await expect(service.payment(input)).rejects.toMatchObject({
+        status: 404,
+        response: { code: 'NOT_FOUND' },
+      });
+      expect(getTransfer).not.toHaveBeenCalled();
+    });
+
+    it('rejects a change to the selected dates before creating a series, even when skipping', async () => {
+      slotLockService.findLocked.mockResolvedValueOnce([]).mockResolvedValueOnce([conflict]);
+      await expect(
+        service.create('cust-1', {
+          ...input,
+          contactPhone: '0901234567',
+          skipConflicts: true,
+          expectedDates: ['2026-12-01', '2026-12-08'],
+          expectedTotalPrice: 150_000,
+        }),
+      ).rejects.toMatchObject({ status: 409, response: { code: 'CONFLICT' } });
+      expect(prisma.recurringSeries.create.mock.calls).toHaveLength(0);
+    });
+
+    it('rejects a changed quote before creating a series', async () => {
+      prisma.recurringSeries.create.mockResolvedValue({ id: 'series-1' } as never);
+      prisma.booking.findMany.mockResolvedValue([] as never);
+      await expect(
+        service.create('cust-1', {
+          ...input,
+          contactPhone: '0901234567',
+          expectedTotalPrice: 200_000,
+        }),
+      ).rejects.toMatchObject({ status: 409, response: { code: 'CONFLICT' } });
+      expect(prisma.recurringSeries.create.mock.calls).toHaveLength(0);
+    });
+
+    it('rejects the series if the transaction recalculates a different total', async () => {
+      prisma.recurringSeries.create.mockResolvedValue({ id: 'series-1' } as never);
+      prisma.booking.findMany.mockResolvedValue([
+        { totalPrice: 150_000 },
+        { totalPrice: 200_000 },
+      ] as never);
+      await expect(
+        service.create('cust-1', {
+          ...input,
+          contactPhone: '0901234567',
+          expectedDates: ['2026-12-01', '2026-12-08'],
+          expectedTotalPrice: 300_000,
+        }),
+      ).rejects.toMatchObject({ status: 409, response: { code: 'CONFLICT' } });
+      expect(prisma.recurringSeries.create.mock.calls).toHaveLength(1);
+      expect(eventEmitter.emit.mock.calls).toHaveLength(0);
+    });
+  });
 
   it('trả 409 SLOT_ALREADY_BOOKED khi có tuần trùng và skipConflicts = false', async () => {
     prisma.court.findUnique.mockResolvedValue({

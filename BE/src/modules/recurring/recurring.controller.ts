@@ -1,10 +1,12 @@
-import { Controller, Get, HttpCode, HttpStatus, Patch, Post } from '@nestjs/common';
+import { Controller, Get, Header, HttpCode, HttpStatus, Patch, Post } from '@nestjs/common';
 import {
   createRecurringSchema,
   idSchema,
+  recurringPaymentSchema,
   recurringPreviewSchema,
   type AuthUser,
   type CreateRecurringInput,
+  type RecurringPaymentInput,
   type RecurringPreviewInput,
 } from '@sango/shared';
 import { CurrentUser, Roles } from '../../common/decorators/auth.decorators';
@@ -23,6 +25,14 @@ export class RecurringController {
     @ZodBody(recurringPreviewSchema) body: RecurringPreviewInput,
   ) {
     return this.recurringService.preview(user.id, body);
+  }
+
+  @Post('recurring/payment')
+  @Roles('CUSTOMER')
+  @Header('Cache-Control', 'no-store')
+  @HttpCode(HttpStatus.OK)
+  payment(@ZodBody(recurringPaymentSchema) body: RecurringPaymentInput) {
+    return this.recurringService.payment(body);
   }
 
   @Post('recurring')
