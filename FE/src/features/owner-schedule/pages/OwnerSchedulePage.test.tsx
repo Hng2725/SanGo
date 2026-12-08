@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { startOfWeekDateStr, toVnParts } from '@sango/shared';
@@ -44,6 +44,28 @@ it('allows dragging the owner grid without opening the booking and opens it on a
                     customerName: 'Khách An',
                   },
                 },
+                {
+                  startAt: `${weekStart}T02:00:00.000Z`,
+                  endAt: `${weekStart}T03:00:00.000Z`,
+                  minuteOfDay: 540,
+                  status: 'BOOKED',
+                  price: 150000,
+                  label: null,
+                  booking: {
+                    id: 'booking-1',
+                    code: 'SGTEST',
+                    status: 'PENDING',
+                    customerName: 'Khách An',
+                  },
+                },
+                {
+                  startAt: `${weekStart}T03:00:00.000Z`,
+                  endAt: `${weekStart}T04:00:00.000Z`,
+                  minuteOfDay: 600,
+                  status: 'AVAILABLE',
+                  price: 150000,
+                  label: null,
+                },
               ],
             },
           ],
@@ -70,7 +92,16 @@ it('allows dragging the owner grid without opening the booking and opens it on a
     }),
   );
   renderWithProviders(<OwnerSchedulePage />);
-  const slot = await screen.findByRole('button', { name: /Khung 08:00 - Khách An/ });
+  const slot = await screen.findByRole(
+    'button',
+    { name: /Khung 08:00 - Khách An - 08:00 – 10:00/ },
+    { timeout: 5000 },
+  );
+  expect(screen.getAllByRole('button', { name: /Khách An/ })).toHaveLength(1);
+  const [, month, day] = weekStart.split('-');
+  const dayHeading = screen.getByRole('heading', { name: /1 giờ trống/ });
+  expect(within(dayHeading).getByText(`${Number(day)}/${month}`)).toHaveAttribute('datetime', weekStart);
+  expect(screen.getAllByText('Chờ xác nhận').length).toBeGreaterThanOrEqual(1);
   const viewport = screen.getByRole('region', { name: 'Lịch sân theo tuần' });
   Object.defineProperties(viewport, {
     clientWidth: { value: 480 },

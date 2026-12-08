@@ -1,7 +1,9 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { Prisma } from '@prisma/client';
 import {
   enumerateSlotStarts,
+  HOLD_TTL_MINUTES,
   toVnParts,
   vnDateMinuteToUtc,
   type AuthUser,
@@ -10,6 +12,8 @@ import {
   type CreateRecurringInput,
   type CreateRecurringResultDto,
   type RecurringConflictReason,
+  type RecurringHoldDto,
+  type RecurringHoldInput,
   type RecurringPaymentDto,
   type RecurringPaymentInput,
   type RecurringPreviewDto,
@@ -59,9 +63,10 @@ export class RecurringService {
       select: {
         id: true,
         name: true,
+        sport: true,
         isActive: true,
         venueId: true,
-        venue: { select: { name: true, status: true, ownerId: true } },
+        venue: { select: { name: true, slug: true, status: true, ownerId: true } },
       },
     });
 
@@ -139,8 +144,15 @@ export class RecurringService {
   }
 
   async preview(_customerId: string, input: RecurringPreviewInput): Promise<RecurringPreviewDto> {
-    const { items, totalAvailablePrice } = await this.buildPreview(input);
-    return { items, totalAvailablePrice };
+    const { court, items, totalAvailablePrice } = await this.buildPreview(input);
+    return {
+      courtName: court.name,
+      sport: court.sport,
+      venueName: court.venue.name,
+      venueSlug: court.venue.slug,
+      items,
+      totalAvailablePrice,
+    };
   }
 
   private selectDates(
@@ -206,14 +218,146 @@ export class RecurringService {
     };
   }
 
-  async create(customerId: string, input: CreateRecurringInput): Promise<CreateRecurringResultDto> {
-    const previewResult = await this.preview(customerId, input);
+  async holdPayment(customerId: string, input: RecurringHoldInput): Promise<RecurringHoldDto> {
+    const { court, items, totalAvailablePrice } = await this.buildPreview(input);
     const { available, skippedDates } = this.selectDates(
-      previewResult.items,
+      items,
       input.skipConflicts,
       input.expectedDates,
     );
-    this.assertReviewedTotal(input.expectedTotalPrice, previewResult.totalAvailablePrice);
+    this.assertReviewedTotal(input.expectedTotalPrice, totalAvailablePrice);
+    const transfer = await this.paymentSettings.get(court.venue.ownerId);
+
+    try {
+      const { holdIds, expiresAt } = await this.prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${customerId} FOR UPDATE`;
+          await tx.$queryRaw`SELECT id FROM "Court" WHERE id = ${court.id} FOR UPDATE`;
+          const activeCourt = await tx.court.findUnique({
+            where: { id: court.id },
+            select: { isActive: true, venue: { select: { status: true } } },
+          });
+          if (!activeCourt?.isActive || activeCourt.venue.status !== 'ACTIVE') {
+            throw new AppException(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Sân đã ngừng hoạt động');
+          }
+
+          const now = new Date();
+          const expiresAt = new Date(now.getTime() + HOLD_TTL_MINUTES * 60_000);
+          const holdIds: string[] = [];
+          let total = 0;
+          for (const item of available) {
+            const startAt = new Date(item.startAt);
+            const endAt = new Date(item.endAt);
+            await this.bookingsService.assertSlotsBookable(tx, court, startAt, endAt, now);
+            const slotStarts = enumerateSlotStarts(startAt, endAt);
+            await this.slotLockService.purgeExpiredHoldLocks(tx, court.id, slotStarts, now);
+            const quote = await this.pricingService.quote(court.id, startAt, endAt, tx);
+            total += quote.total;
+            const hold = await tx.bookingHold.create({
+              data: { userId: customerId, courtId: court.id, startAt, endAt, expiresAt },
+            });
+            await tx.slotLock.createMany({
+              data: slotStarts.map((slotStart) => ({
+                courtId: court.id,
+                startAt: slotStart,
+                holdId: hold.id,
+                expiresAt,
+              })),
+            });
+            holdIds.push(hold.id);
+          }
+          this.assertReviewedTotal(input.expectedTotalPrice, total);
+          return { holdIds, expiresAt };
+        },
+        { timeout: 10_000 },
+      );
+
+      return {
+        holdIds,
+        expiresAt: expiresAt.toISOString(),
+        courtName: court.name,
+        venueName: court.venue.name,
+        availableDates: available.map((item) => item.date),
+        skippedDates,
+        totalPrice: totalAvailablePrice,
+        transfer,
+      };
+    } catch (error) {
+      if (isPrismaUniqueError(error)) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'SLOT_ALREADY_BOOKED',
+          'Lịch vừa thay đổi. Vui lòng kiểm tra lại các buổi còn trống.',
+        );
+      }
+      throw error;
+    }
+  }
+
+  async releaseHolds(customerId: string, holdIds: string[]) {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${customerId} FOR UPDATE`;
+      const where = { id: { in: holdIds }, userId: customerId };
+      const holds = await tx.bookingHold.findMany({ where, select: { courtId: true } });
+      const courts = [...new Set(holds.map((hold) => hold.courtId))].sort();
+      if (courts.length === 0) return;
+      await tx.$queryRaw`SELECT id FROM "Court" WHERE id IN (${Prisma.join(courts)}) ORDER BY id FOR UPDATE`;
+      await tx.bookingHold.deleteMany({ where });
+    });
+  }
+
+  private heldOccurrences(input: CreateRecurringInput) {
+    const { holdIds, expectedDates, expectedTotalPrice } = input;
+    const occurrences = buildWeeklyOccurrences(
+      input.firstDate,
+      input.startMinute,
+      input.slotCount,
+      input.weeks,
+    );
+    const selected = occurrences.filter((item) => expectedDates?.includes(item.date));
+    if (
+      !holdIds?.length ||
+      !expectedDates ||
+      expectedTotalPrice === undefined ||
+      holdIds.length !== expectedDates.length ||
+      new Set(holdIds).size !== holdIds.length ||
+      selected.length !== expectedDates.length ||
+      selected.some((item, index) => item.date !== expectedDates[index]) ||
+      (!input.skipConflicts && selected.length !== occurrences.length)
+    ) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'HOLD_EXPIRED',
+        'Giữ chỗ không khớp với lịch đã chọn.',
+      );
+    }
+    return {
+      available: selected.map((item, index) => ({
+        startAt: item.startAt.toISOString(),
+        endAt: item.endAt.toISOString(),
+        holdId: holdIds[index],
+      })),
+      skippedDates: occurrences
+        .filter((item) => !expectedDates.includes(item.date))
+        .map((item) => item.date),
+    };
+  }
+
+  private async getUnheldOccurrences(customerId: string, input: CreateRecurringInput) {
+    const preview = await this.preview(customerId, input);
+    const { available, skippedDates } = this.selectDates(
+      preview.items,
+      input.skipConflicts,
+      input.expectedDates,
+    );
+    this.assertReviewedTotal(input.expectedTotalPrice, preview.totalAvailablePrice);
+    return { available: available.map((item) => ({ ...item, holdId: undefined })), skippedDates };
+  }
+
+  async create(customerId: string, input: CreateRecurringInput): Promise<CreateRecurringResultDto> {
+    const { available, skippedDates } = input.holdIds
+      ? this.heldOccurrences(input)
+      : await this.getUnheldOccurrences(customerId, input);
 
     const { dayOfWeek } = toVnParts(vnDateMinuteToUtc(input.firstDate, 0));
 
@@ -246,6 +390,7 @@ export class RecurringService {
               courtId: input.courtId,
               startAt: item.startAt,
               endAt: item.endAt,
+              ...(item.holdId ? { holdId: item.holdId } : {}),
               contactPhone: input.contactPhone,
               note: input.note,
             },

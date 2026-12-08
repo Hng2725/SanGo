@@ -1,18 +1,19 @@
 import { useMemo, useState } from 'react';
 import { Alert, Button, Select, Space, Tabs } from 'antd';
-import { SPORT_LABELS, type AvailabilitySlot } from '@sango/shared';
+import { SPORT_LABELS } from '@sango/shared';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { getErrorMessage } from '@/common/api/errors';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { FullPageSpinner } from '@/components/feedback/FullPageSpinner';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { Section } from '@/components/layout/Section';
-import { AvailabilityGrid, OwnerSlotCell, useCourtWeekAvailability } from '@/features/availability';
+import { AvailabilityGrid, useCourtWeekAvailability } from '@/features/availability';
 import { BookingDetailDrawer } from '@/features/owner-bookings';
 import {
   useGetOwnerVenueQuery,
   useListOwnerVenuesQuery,
 } from '@/features/owner-venues/api/ownerVenueApi';
+import { OwnerCalendar } from '../components/OwnerCalendar';
+import styles from '../components/OwnerCalendar.module.css';
 
 export function OwnerSchedulePage() {
   useDocumentTitle('Lịch sân');
@@ -33,9 +34,6 @@ export function OwnerSchedulePage() {
     : (activeCourts[0]?.id ?? '');
   const week = useCourtWeekAvailability({ courtId });
   const [bookingId, setBookingId] = useState<string | null>(null);
-  const handleSlotClick = (slot: AvailabilitySlot) => {
-    if (slot.status === 'BOOKED' && slot.booking) setBookingId(slot.booking.id);
-  };
 
   if (venuesQuery.isLoading) return <FullPageSpinner />;
   return (
@@ -44,7 +42,7 @@ export function OwnerSchedulePage() {
         title="Lịch sân"
         description="Theo dõi lịch đặt và bảo trì; bấm vào đơn để xem và xử lý."
       />
-      <Space orientation="vertical" size={24} style={{ width: '100%', minWidth: 0 }}>
+      <Space orientation="vertical" size={12} style={{ width: '100%', minWidth: 0 }}>
         {venuesQuery.isError ? (
           <Alert
             type="error"
@@ -67,7 +65,7 @@ export function OwnerSchedulePage() {
                 setBookingId(null);
               }}
             />
-            <Section title="Lịch đặt sân theo tuần">
+            <section className={styles.panel} aria-label="Lịch đặt sân">
               {venueQuery.isError ? (
                 <Alert
                   type="error"
@@ -80,14 +78,16 @@ export function OwnerSchedulePage() {
                 <EmptyState description="Cụm sân này chưa có sân con nào đang hoạt động." />
               ) : (
                 <>
-                  <Tabs
-                    activeKey={courtId}
-                    onChange={setChosenCourtId}
-                    items={activeCourts.map((court) => ({
-                      key: court.id,
-                      label: `${court.name} · ${SPORT_LABELS[court.sport]}`,
-                    }))}
-                  />
+                  <div className={styles.controls}>
+                    <Tabs
+                      activeKey={courtId}
+                      onChange={setChosenCourtId}
+                      items={activeCourts.map((court) => ({
+                        key: court.id,
+                        label: `${court.name} · ${SPORT_LABELS[court.sport]}`,
+                      }))}
+                    />
+                  </div>
                   {week.isError && (
                     <Alert
                       type="error"
@@ -96,21 +96,21 @@ export function OwnerSchedulePage() {
                       action={<Button onClick={() => void week.refetch()}>Thử lại</Button>}
                     />
                   )}
-                  <AvailabilityGrid data={week.data} mode="owner" isFetching={week.isFetching}>
-                    <AvailabilityGrid.Toolbar>
-                      <AvailabilityGrid.WeekNav
-                        weekStart={week.weekStart}
-                        onChange={week.setWeekStart}
-                      />
-                      <AvailabilityGrid.Legend />
-                    </AvailabilityGrid.Toolbar>
-                    <AvailabilityGrid.Table
-                      renderCell={(slot) => <OwnerSlotCell slot={slot} onClick={handleSlotClick} />}
-                    />
-                  </AvailabilityGrid>
+                  {!week.isError && (
+                    <AvailabilityGrid data={week.data} mode="owner" isFetching={week.isFetching}>
+                      <div className={styles.controls}>
+                        <AvailabilityGrid.WeekNav
+                          weekStart={week.weekStart}
+                          onChange={week.setWeekStart}
+                        />
+                        <AvailabilityGrid.Legend />
+                      </div>
+                      <OwnerCalendar onBookingClick={setBookingId} />
+                    </AvailabilityGrid>
+                  )}
                 </>
               )}
-            </Section>
+            </section>
           </>
         )}
       </Space>

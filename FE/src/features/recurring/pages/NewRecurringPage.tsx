@@ -1,17 +1,21 @@
-import { Alert, App, Button, Checkbox, Form, InputNumber, Space, Table, Typography } from 'antd';
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { Alert, App, Button, Form, Space, Table, Typography } from 'antd';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   createRecurringSchema,
+  addDaysToDateStr,
+  dateStrSchema,
   formatMinute,
   recurringPreviewSchema,
+  SLOT_MINUTES,
+  SPORT_LABELS,
   type CreateRecurringInput,
   type RecurringConflictReason,
-  type RecurringPaymentDto,
+  type RecurringHoldDto,
   type RecurringPreviewItemDto,
 } from '@sango/shared';
-import { useForm, useWatch, type Resolver } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { getErrorCode, getErrorMessage } from '@/common/api/errors';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
@@ -20,37 +24,118 @@ import { RHFInput, RHFTextArea } from '@/components/forms/RHFFields';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Section } from '@/components/layout/Section';
 import { CheckoutPaymentStep } from '@/features/booking';
+import styles from '@/features/booking/pages/CheckoutPage.module.css';
 import {
   useCreateRecurringMutation,
   useGetRecurringPaymentMutation,
   usePreviewRecurringMutation,
+  useReleaseRecurringHoldsMutation,
 } from '../api/recurringApi';
 import { formatCurrency, formatDate } from '@/common/utils/format';
 
-const conflictLabels: Record<RecurringConflictReason, string> = { BOOKED: 'Đã có người đặt hoặc giữ chỗ', MAINTENANCE: 'Sân đang bảo trì', CLOSED: 'Ngoài giờ mở cửa', PAST: 'Đã qua giờ chơi' };
+const conflictLabels: Record<RecurringConflictReason, string> = {
+  BOOKED: 'Đã có người đặt hoặc giữ chỗ',
+  MAINTENANCE: 'Sân đang bảo trì',
+  CLOSED: 'Ngoài giờ mở cửa',
+  PAST: 'Đã qua giờ chơi',
+};
+const contactSchema = createRecurringSchema.pick({ contactPhone: true, note: true });
+
+function countRemainingWeeks(firstDate: string) {
+  if (!dateStrSchema.safeParse(firstDate).success) return 0;
+  const month = firstDate.slice(0, 7);
+  let weeks = 1;
+  while (addDaysToDateStr(firstDate, weeks * 7).startsWith(month)) weeks += 1;
+  return weeks;
+}
 
 export default function NewRecurringPage() {
   const { message } = App.useApp();
   const mobile = useMediaQuery('(max-width: 991px)');
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [review, setReview] = useState<{ input: CreateRecurringInput; payment: RecurringPaymentDto }>();
-  const [confirmationError, setConfirmationError] = useState<{ message: string; blocked: boolean }>();
+  const [review, setReview] = useState<{
+    input: CreateRecurringInput;
+    payment: RecurringHoldDto;
+  }>();
+  const [confirmationError, setConfirmationError] = useState<{
+    message: string;
+    blocked: boolean;
+  }>();
   const finalizingRef = useRef(false);
+  const requestingRef = useRef(false);
+  const mountedRef = useRef(false);
+  const activeHolds = useRef<string[] | null>(null);
+  const inPaymentRef = useRef(false);
+  const [now, setNow] = useState(0);
   const paymentRequested = params.get('step') === 'payment';
-  useDocumentTitle(paymentRequested && review ? 'Thanh toán chuyển khoản' : 'Đặt cố định hàng tuần');
-  const form = useForm<z.input<typeof createRecurringSchema>>({ resolver: zodResolver(createRecurringSchema) as Resolver<z.input<typeof createRecurringSchema>>, defaultValues: { courtId: params.get('courtId') ?? '', firstDate: params.get('date') ?? '', startMinute: Number(params.get('startMinute') ?? 0), slotCount: Number(params.get('slotCount') ?? 1), weeks: 2, contactPhone: '', note: '', skipConflicts: false } });
+  useDocumentTitle(
+    paymentRequested && review ? 'Thanh toán chuyển khoản' : 'Đặt cố định hàng tuần',
+  );
+  const form = useForm<z.input<typeof contactSchema>>({
+    resolver: zodResolver(contactSchema),
+    defaultValues: { contactPhone: '', note: '' },
+  });
   const [preview, previewState] = usePreviewRecurringMutation();
   const [getPayment, paymentState] = useGetRecurringPaymentMutation();
+  const [releaseHolds, releaseState] = useReleaseRecurringHoldsMutation();
   const [create, createState] = useCreateRecurringMutation();
-  const values = useWatch({ control: form.control });
-  const { courtId, firstDate, startMinute, slotCount, weeks } = values;
+  const courtId = params.get('courtId');
+  const firstDate = params.get('date') ?? '';
+  const startMinute = params.get('startMinute');
+  const slotCount = params.get('slotCount');
+  const selection = useMemo(() => {
+    const input = recurringPreviewSchema.safeParse({
+      courtId,
+      firstDate,
+      startMinute: startMinute === null ? undefined : Number(startMinute),
+      slotCount: slotCount === null ? undefined : Number(slotCount),
+      weeks: countRemainingWeeks(firstDate),
+    });
+    return input.success ? input.data : undefined;
+  }, [courtId, firstDate, startMinute, slotCount]);
+  const previewData = previewState.data;
+  const available = previewData?.items.filter((item) => item.available) ?? [];
+  const [scheduleChanged, setScheduleChanged] = useState(false);
   useEffect(() => {
-    const input = recurringPreviewSchema.safeParse({ courtId, firstDate, startMinute, slotCount, weeks });
-    if (!input.success) return;
-    const timer = window.setTimeout(() => { void preview(input.data); }, 300);
-    return () => window.clearTimeout(timer);
-  }, [courtId, firstDate, startMinute, slotCount, weeks, preview]);
+    if (selection) void preview(selection);
+  }, [selection, preview]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      queueMicrotask(() => {
+        if (mountedRef.current || !activeHolds.current || finalizingRef.current) return;
+        const ids = activeHolds.current;
+        activeHolds.current = null;
+        void releaseHolds(ids);
+      });
+    };
+  }, [releaseHolds]);
+  useEffect(() => {
+    if (!paymentRequested || !review) return;
+    inPaymentRef.current = true;
+    const tick = () => setNow(Date.now());
+    const timer = window.setInterval(tick, 1000);
+    return () => {
+      window.clearInterval(timer);
+      inPaymentRef.current = false;
+      queueMicrotask(() => {
+        if (
+          inPaymentRef.current ||
+          finalizingRef.current ||
+          activeHolds.current !== review.payment.holdIds
+        )
+          return;
+        activeHolds.current = null;
+        if (mountedRef.current) setReview((current) => current === review ? undefined : current);
+        void releaseHolds(review.payment.holdIds).then(() => {
+          if (!mountedRef.current || inPaymentRef.current || activeHolds.current) return;
+          if (selection) void preview(selection);
+        });
+      });
+    };
+  }, [paymentRequested, review, releaseHolds, preview, selection]);
   useEffect(() => {
     if (paymentRequested && !review) {
       const next = new URLSearchParams(params);
@@ -59,129 +144,300 @@ export default function NewRecurringPage() {
     }
   }, [paymentRequested, review, params, setParams]);
 
-  const submit = form.handleSubmit(async (input) => {
-    const skipConflicts = input.skipConflicts ?? false;
+  const submit = async (input: z.output<typeof contactSchema>) => {
+    if (
+      !selection ||
+      !previewData ||
+      !available.length ||
+      previewState.isLoading ||
+      releaseState.isLoading ||
+      requestingRef.current ||
+      activeHolds.current
+    )
+      return;
+    requestingRef.current = true;
+    setScheduleChanged(false);
     try {
+      const schedule = { ...selection, skipConflicts: true };
       const payment = await getPayment({
-        ...recurringPreviewSchema.parse(input),
-        skipConflicts,
+        ...schedule,
+        expectedDates: available.map((item) => item.date),
+        expectedTotalPrice: previewData.totalAvailablePrice,
       }).unwrap();
-      setReview({ input: { ...input, skipConflicts }, payment });
+      if (!mountedRef.current) {
+        void releaseHolds(payment.holdIds);
+        return;
+      }
+      activeHolds.current = payment.holdIds;
+      setNow(Date.now());
+      setReview({ input: { ...schedule, ...input }, payment });
       setConfirmationError(undefined);
       const next = new URLSearchParams(params);
       next.set('step', 'payment');
       setParams(next);
-    } catch {
-      // The payment preview error is shown in the form.
+    } catch (error) {
+      const code = getErrorCode(error);
+      if (code === 'SLOT_ALREADY_BOOKED' || code === 'SLOT_UNAVAILABLE' || code === 'CONFLICT') {
+        setScheduleChanged(true);
+        void preview(selection);
+      }
+    } finally {
+      requestingRef.current = false;
     }
-  });
+  };
 
   const confirmPayment = async () => {
-    if (!review || confirmationError?.blocked || finalizingRef.current) return;
+    if (
+      !review ||
+      activeHolds.current !== review.payment.holdIds ||
+      Date.parse(review.payment.expiresAt) <= Date.now() ||
+      confirmationError?.blocked ||
+      finalizingRef.current
+    )
+      return;
     finalizingRef.current = true;
     setConfirmationError(undefined);
     try {
-      await create({
+      const result = await create({
         ...review.input,
         expectedTotalPrice: review.payment.totalPrice,
         expectedDates: review.payment.availableDates,
+        holdIds: review.payment.holdIds,
       }).unwrap();
+      activeHolds.current = null;
       void message.success('Đã tạo lịch cố định');
-      navigate('/me/recurring', { replace: true });
+      const [booking] = result.created;
+      navigate(
+        result.created.length === 1 && booking ? `/me/bookings/${booking.id}` : '/me/recurring',
+        { replace: true },
+      );
     } catch (error) {
       const code = getErrorCode(error);
       setConfirmationError({
         message: getErrorMessage(error),
         blocked:
-          code === 'SLOT_ALREADY_BOOKED' || code === 'SLOT_UNAVAILABLE' || code === 'CONFLICT',
+          code === 'SLOT_ALREADY_BOOKED' ||
+          code === 'SLOT_UNAVAILABLE' ||
+          code === 'CONFLICT' ||
+          code === 'HOLD_EXPIRED',
       });
     } finally {
       finalizingRef.current = false;
+      if (
+        (!mountedRef.current || !inPaymentRef.current) &&
+        activeHolds.current === review.payment.holdIds
+      ) {
+        activeHolds.current = null;
+        void releaseHolds(review.payment.holdIds);
+      }
     }
   };
 
   if (paymentRequested && review) {
     const { payment } = review;
+    const seconds = Math.max(0, Math.ceil((Date.parse(payment.expiresAt) - now) / 1000));
+    const expired = seconds === 0;
+    const countdown = [Math.floor(seconds / 60), seconds % 60]
+      .map((part) => String(part).padStart(2, '0'))
+      .join(':');
     return (
       <CheckoutPaymentStep
         venueName={payment.venueName}
         courtName={payment.courtName}
-        expiryNotice={null}
+        expiryNotice={
+          <Alert
+            showIcon
+            type={expired ? 'error' : 'warning'}
+            title={
+              expired
+                ? 'Đã hết thời gian giữ chỗ. Quay lại để kiểm tra và giữ lịch mới.'
+                : `Thời gian giữ chỗ còn lại: ${countdown}`
+            }
+          />
+        }
         summary={
           <>
             <Typography.Paragraph>
               <strong>{payment.availableDates.length} buổi đặt cố định</strong>
-              {' · '}{payment.availableDates.map(formatDate).join(', ')}
+              {' · '}
+              {payment.availableDates.map(formatDate).join(', ')}
             </Typography.Paragraph>
             {payment.skippedDates.length > 0 && (
               <Typography.Paragraph type="secondary">
                 Bỏ qua các ngày {payment.skippedDates.map(formatDate).join(', ')}.
               </Typography.Paragraph>
             )}
-            <Typography.Paragraph type="secondary">
-              Các khung giờ sẽ được kiểm tra lại khi bạn gửi lịch đặt.
-            </Typography.Paragraph>
           </>
         }
         sendWithoutTransferLabel="Gửi lịch đặt cố định"
         payment={payment}
         error={confirmationError?.message}
         blocked={Boolean(confirmationError?.blocked)}
-        expired={false}
+        expired={expired}
         loading={createState.isLoading}
-        onBack={() => navigate(-1)}
+        onBack={() => {
+          if (!finalizingRef.current) navigate(-1);
+        }}
         onConfirm={() => void confirmPayment()}
       />
     );
   }
 
-  const selection = recurringPreviewSchema.safeParse({ courtId, firstDate, startMinute, slotCount, weeks });
-  const availabilityLabel = (item: RecurringPreviewItemDto) => item.available ? 'Còn trống' : conflictLabels[item.reason ?? 'CLOSED'];
+  const availabilityLabel = (item: RecurringPreviewItemDto) =>
+    item.available ? 'Còn trống · Đã chọn' : `Bỏ qua · ${conflictLabels[item.reason ?? 'CLOSED']}`;
+  const priceLabel = (price: number | null) => (price === null ? '—' : formatCurrency(price));
+  const chooseAgain = previewData?.venueSlug ? `/venues/${previewData.venueSlug}` : '/search';
   return (
-    <div style={{ width: '100%', maxWidth: 720, margin: '0 auto' }}>
-      <PageHeader title="Đặt cố định hàng tuần" description="Xem trước lịch và giá từng tuần trước khi đặt." />
-      <Section>
-        <Form layout="vertical" component="form" onSubmitCapture={submit}>
-          {selection.success && <Typography.Paragraph>Giờ đã chọn: {formatMinute(selection.data.startMinute)} – {formatMinute(selection.data.startMinute + selection.data.slotCount * 60)} · {selection.data.slotCount} giờ mỗi tuần</Typography.Paragraph>}
-          <RHFInput control={form.control} name="firstDate" label="Ngày bắt đầu (YYYY-MM-DD)" />
-          <Space wrap>
-            <Form.Item label="Số tuần"><InputNumber aria-label="Số tuần" min={2} max={12} value={values.weeks} onChange={(value) => form.setValue('weeks', value ?? 2)} /></Form.Item>
-            <Form.Item label="Số khung liên tiếp"><InputNumber aria-label="Số khung liên tiếp" min={1} max={6} value={values.slotCount} onChange={(value) => form.setValue('slotCount', value ?? 1)} /></Form.Item>
-          </Space>
-          <RHFInput control={form.control} name="contactPhone" label="Số điện thoại" required />
-          <RHFTextArea control={form.control} name="note" label="Ghi chú" />
-          <Form.Item><Checkbox checked={values.skipConflicts} onChange={(event) => form.setValue('skipConflicts', event.target.checked)}>Bỏ qua tuần bị trùng</Checkbox></Form.Item>
-          <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
-            {previewState.error && <Alert type="error" title={getErrorMessage(previewState.error)} />}
-            {previewState.data && <>
-              {mobile ? <ul aria-label="Các tuần đặt cố định" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-                {previewState.data.items.map((item) => <li key={item.date} style={{ padding: '12px 0', borderBottom: '1px solid var(--sg-line)' }}>
-                  <Space orientation="vertical" size={4}>
-                    <Typography.Text strong>{formatDate(item.date)}</Typography.Text>
-                    <Typography.Text>{availabilityLabel(item)}</Typography.Text>
-                    <Typography.Text>{item.price === null ? '—' : formatCurrency(item.price)}</Typography.Text>
-                  </Space>
-                </li>)}
-              </ul> : <Table<RecurringPreviewItemDto> rowKey="date" pagination={false} dataSource={previewState.data.items} columns={[
-                { title: 'Ngày', dataIndex: 'date', render: (date: string) => formatDate(date) },
-                { title: 'Trạng thái', render: (_: unknown, item) => availabilityLabel(item) },
-                { title: 'Giá', align: 'right', render: (_: unknown, item) => item.price === null ? '—' : formatCurrency(item.price) },
-              ]} />}
-              <Typography.Text strong>Tổng tiền: {formatCurrency(previewState.data.totalAvailablePrice)}</Typography.Text>
-            </>}
-            {paymentState.error && <Alert type="error" title={getErrorMessage(paymentState.error)} />}
-            <Button
-              type="primary"
-              htmlType="submit"
-              block={mobile}
-              loading={paymentState.isLoading}
-              disabled={createState.isLoading}
+    <div className={styles.page}>
+      <PageHeader
+        title="Đặt cố định hàng tuần"
+        description="Kiểm tra các buổi còn trống đến hết tháng, giá và thông tin liên hệ."
+      />
+      {!selection ? (
+        <Alert
+          type="warning"
+          title="Hãy chọn sân và khung giờ trước khi đặt."
+          action={<Link to={chooseAgain}>Chọn sân</Link>}
+        />
+      ) : (
+        <div className={styles.sections}>
+          <Section
+            title="Thông tin sân"
+            extra={
+              previewData && (
+                <span className={styles.sportLabel}>{SPORT_LABELS[previewData.sport]}</span>
+              )
+            }
+          >
+            {previewData && (
+              <div className={styles.venue}>
+                <div className={styles.venueName}>
+                  <strong>{previewData.venueName}</strong>
+                  <span>Sân con: {previewData.courtName}</span>
+                </div>
+              </div>
+            )}
+            <dl className={styles.facts}>
+              <div>
+                <dt>Ngày bắt đầu</dt>
+                <dd>{formatDate(firstDate)}</dd>
+              </div>
+              <div>
+                <dt>Khung giờ mỗi tuần</dt>
+                <dd>
+                  {formatMinute(selection.startMinute)} –{' '}
+                  {formatMinute(selection.startMinute + selection.slotCount * SLOT_MINUTES)}
+                </dd>
+              </div>
+              <div>
+                <dt>Thời lượng mỗi buổi</dt>
+                <dd>{(selection.slotCount * SLOT_MINUTES) / 60} giờ</dd>
+              </div>
+            </dl>
+          </Section>
+          <Section title="Lịch và bảng giá">
+            {previewState.error ? (
+              <Alert
+                type="error"
+                title={getErrorMessage(previewState.error)}
+                action={<Button onClick={() => void preview(selection)}>Thử lại</Button>}
+              />
+            ) : !previewData || previewState.isLoading ? (
+              <Typography.Text role="status">Đang kiểm tra các buổi còn trống…</Typography.Text>
+            ) : (
+              <>
+                {mobile ? (
+                  <ul aria-label="Các tuần đặt cố định" className={styles.priceList}>
+                    {previewData.items.map((item) => (
+                      <li key={item.date}>
+                        <div className={styles.priceSlot}>
+                          <Typography.Text strong>{formatDate(item.date)}</Typography.Text>
+                          <Typography.Text>{availabilityLabel(item)}</Typography.Text>
+                        </div>
+                        <span>{priceLabel(item.price)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <Table<RecurringPreviewItemDto>
+                    rowKey="date"
+                    pagination={false}
+                    dataSource={previewData.items}
+                    className={styles.priceTable}
+                    columns={[
+                      {
+                        title: 'Ngày chơi',
+                        dataIndex: 'date',
+                        render: (date: string) => formatDate(date),
+                      },
+                      {
+                        title: 'Trạng thái',
+                        render: (_: unknown, item) => availabilityLabel(item),
+                      },
+                      {
+                        title: 'Giá thuê',
+                        align: 'right',
+                        render: (_: unknown, item) => priceLabel(item.price),
+                      },
+                    ]}
+                  />
+                )}
+                {!available.length && (
+                  <Alert type="warning" title="Khung giờ này không còn buổi trống trong tháng." />
+                )}
+                <div className={styles.total}>
+                  <span>Tổng cộng · {available.length} buổi</span>
+                  <strong>{formatCurrency(previewData.totalAvailablePrice)}</strong>
+                </div>
+              </>
+            )}
+          </Section>
+          <Section title="Thông tin liên hệ">
+            <Form
+              layout="vertical"
+              component="form"
+              onSubmitCapture={(event) => void form.handleSubmit(submit)(event)}
             >
-              Đặt cố định
-            </Button>
-          </Space>
-        </Form>
-      </Section>
+              <RHFInput
+                control={form.control}
+                name="contactPhone"
+                label="Số điện thoại liên hệ"
+                required
+              />
+              <RHFTextArea control={form.control} name="note" label="Ghi chú" />
+              <Space orientation="vertical" style={{ width: '100%' }}>
+                {scheduleChanged && (
+                  <Alert
+                    type="warning"
+                    title="Lịch trống hoặc giá đã thay đổi. Vui lòng xem lại trước khi tiếp tục."
+                  />
+                )}
+                {paymentState.error && (
+                  <Alert type="error" title={getErrorMessage(paymentState.error)} />
+                )}
+                <div className={styles.actions}>
+                  <Button
+                    type="primary"
+                    htmlType="submit"
+                    loading={paymentState.isLoading}
+                    disabled={
+                      !available.length ||
+                      previewState.isLoading ||
+                      releaseState.isLoading ||
+                      Boolean(previewState.error)
+                    }
+                  >
+                    Xác nhận đặt sân
+                  </Button>
+                  <Link to={chooseAgain} className="ant-btn ant-btn-default">
+                    Chọn lại khung
+                  </Link>
+                </div>
+              </Space>
+            </Form>
+          </Section>
+        </div>
+      )}
     </div>
   );
 }

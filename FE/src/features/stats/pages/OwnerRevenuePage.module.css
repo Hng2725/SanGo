@@ -1,4 +1,6 @@
-.pageGrid {
+.pageGrid,
+.weekBreakdown,
+.monthBreakdown {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 20px;
@@ -9,28 +11,51 @@
   min-width: 0;
 }
 
-.report :global(.sg-section-heading),
-.rangeButtons {
-  flex-wrap: wrap;
-}
-
+.toolbar,
+.range,
+.actions,
 .rangeButtons {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
-.period,
-.caption {
-  margin: 0 0 16px;
+.toolbar {
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-block-end: 20px;
+  padding: 12px 16px;
+  border: 1px solid var(--sg-line);
+  border-radius: 12px;
+  background: var(--sg-surface);
+}
+
+.range { gap: 10px 16px; }
+
+.period {
+  margin: 0;
   color: var(--sg-stone);
   font-size: 13px;
 }
 
 .totals {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px 36px;
-  margin: 0 0 16px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.totals > div {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--sg-line);
+  border-radius: 8px;
+  background: var(--sg-base);
+}
+
+.totals > div:first-child {
+  background: var(--sg-selected);
 }
 
 .totals dt {
@@ -40,13 +65,22 @@
 
 .totals dd {
   margin: 2px 0 0;
-  font-size: clamp(20px, 3vw, 32px);
+  font-size: clamp(20px, 2.3vw, 32px);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.totals dd span {
+  display: block;
+  margin-block-start: 4px;
+  color: var(--sg-stone);
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .monthComparison {
-  margin-block-end: 16px;
+  margin-block-start: 12px;
   padding: 10px 12px;
   border: 1px solid var(--sg-line);
   border-radius: 8px;
@@ -106,6 +140,10 @@
   font-weight: 400;
 }
 
+.dailyRevenue :is(th, td):nth-child(2) {
+  text-align: center;
+}
+
 .dailyRevenue :is(th, td):last-child {
   text-align: end;
 }
@@ -114,8 +152,12 @@
   border-block-end: 0;
 }
 
-@media (min-width: 1080px) {
-  .pageGrid {
-    grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
-  }
+.paymentSettings { scroll-margin-block-start: 88px; min-width: 0; }
+
+@media (min-width: 1200px) {
+  .weekBreakdown { grid-template-columns: minmax(0, 1.65fr) minmax(290px, 1fr); }
+}
+
+@media (max-width: 720px) {
+  .totals { grid-template-columns: minmax(0, 1fr); }
 }

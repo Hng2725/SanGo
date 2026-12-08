@@ -14,6 +14,10 @@ export interface RecurringPreviewItemDto {
 }
 
 export interface RecurringPreviewDto {
+  courtName: string;
+  sport: Sport;
+  venueName: string;
+  venueSlug: string;
   items: RecurringPreviewItemDto[];
   totalAvailablePrice: number;
 }
@@ -23,6 +27,11 @@ export interface RecurringPaymentDto extends CheckoutPaymentDto {
   courtName: string;
   availableDates: string[];
   skippedDates: string[];
+}
+
+export interface RecurringHoldDto extends RecurringPaymentDto {
+  holdIds: string[];
+  expiresAt: string;
 }
 
 export interface RecurringSeriesDto {

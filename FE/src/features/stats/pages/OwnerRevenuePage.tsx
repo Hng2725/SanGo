@@ -1,4 +1,5 @@
-import { Alert, Button, Skeleton } from 'antd';
+import { Alert, Button, Empty, Skeleton } from 'antd';
+import { BankOutlined, ReloadOutlined } from '@ant-design/icons';
 import { addDaysToDateStr, toVnParts, type RevenuePoint } from '@sango/shared';
 import { lazy, Suspense, useState } from 'react';
 import { getErrorMessage } from '@/common/api/errors';
@@ -50,6 +51,7 @@ function DailyRevenueTable({ points }: { points: RevenuePoint[] }) {
       <thead>
         <tr>
           <th scope="col">Ngày chơi</th>
+          <th scope="col">Số đơn</th>
           <th scope="col">Doanh thu</th>
         </tr>
       </thead>
@@ -57,6 +59,7 @@ function DailyRevenueTable({ points }: { points: RevenuePoint[] }) {
         {points.map((point) => (
           <tr key={point.period}>
             <th scope="row"><time dateTime={point.period}>{formatDate(point.period)}</time></th>
+            <td>{point.bookingCount.toLocaleString('vi-VN')}</td>
             <td>{formatCurrency(point.revenue)}</td>
           </tr>
         ))}
@@ -71,7 +74,7 @@ export default function OwnerRevenuePage() {
   const to = toVnParts(new Date()).dateStr;
   const month = view === 'month' ? monthToDate(to) : null;
   const from = month?.from ?? addDaysToDateStr(to, -6);
-  const { currentData, isLoading, isError, error, refetch } = useGetRevenueQuery({
+  const { currentData, isFetching, isError, error, refetch } = useGetRevenueQuery({
     from: month?.comparisonFrom ?? from,
     to,
     groupBy: 'day',
@@ -86,36 +89,30 @@ export default function OwnerRevenuePage() {
     : 0;
 
   return (
-    <>
-      <PageHeader title="Doanh thu" />
+    <div className={styles.page}>
+      <PageHeader title="Doanh thu" description="Theo dõi doanh thu và số đơn đã hoàn thành của các sân." />
+      <div className={styles.toolbar}>
+        <div className={styles.range}>
+          <div className={styles.rangeButtons} role="group" aria-label="Khoảng thời gian">
+            <Button type={view === 'week' ? 'primary' : 'default'} aria-pressed={view === 'week'} onClick={() => setView('week')}>
+              7 ngày
+            </Button>
+            <Button type={view === 'month' ? 'primary' : 'default'} aria-pressed={view === 'month'} onClick={() => setView('month')}>
+              Tháng này
+            </Button>
+          </div>
+          <p className={styles.period}>{formatDate(from)} – {formatDate(to)}</p>
+        </div>
+        <div className={styles.actions}>
+          <Button aria-label="Làm mới" icon={<ReloadOutlined aria-hidden />} loading={isFetching} onClick={() => void refetch()}>Làm mới</Button>
+          <Button aria-label="Cài đặt chuyển khoản" icon={<BankOutlined aria-hidden />} href="#payment-settings">Cài đặt chuyển khoản</Button>
+        </div>
+      </div>
       <div className={styles.pageGrid}>
         <Section
-          title={month ? 'Doanh thu tháng này' : 'Doanh thu 7 ngày qua'}
+          title={month ? 'Tổng quan tháng này' : 'Tổng quan 7 ngày qua'}
           className={styles.report}
-          extra={
-            <div className={styles.rangeButtons} role="group" aria-label="Khoảng thời gian">
-              <Button
-                size="small"
-                type={view === 'week' ? 'primary' : 'default'}
-                aria-pressed={view === 'week'}
-                onClick={() => setView('week')}
-              >
-                7 ngày
-              </Button>
-              <Button
-                size="small"
-                type={view === 'month' ? 'primary' : 'default'}
-                aria-pressed={view === 'month'}
-                onClick={() => setView('month')}
-              >
-                Tháng này
-              </Button>
-            </div>
-          }
         >
-          <p className={styles.period}>
-            {formatDate(from)} – {formatDate(to)}
-          </p>
           {isError ? (
             <Alert
               type="error"
@@ -123,18 +120,22 @@ export default function OwnerRevenuePage() {
               title={getErrorMessage(error)}
               action={<Button onClick={() => void refetch()}>Thử lại</Button>}
             />
-          ) : isLoading || !currentData ? (
+          ) : !currentData ? (
             <Skeleton active paragraph={{ rows: 6 }} />
           ) : (
             <>
               <dl className={styles.totals}>
                 <div>
-                  <dt>Tổng doanh thu</dt>
-                  <dd>{formatCurrency(totalRevenue)}</dd>
+                  <dt>Doanh thu đã ghi nhận</dt>
+                  <dd>{formatCurrency(totalRevenue)}<span>Tính theo ngày chơi trong kỳ</span></dd>
                 </div>
                 <div>
                   <dt>Đơn đã hoàn thành</dt>
-                  <dd>{totalBookings.toLocaleString('vi-VN')}</dd>
+                  <dd>{totalBookings.toLocaleString('vi-VN')}<span>Trong khoảng thời gian đã chọn</span></dd>
+                </div>
+                <div>
+                  <dt>Doanh thu dự kiến</dt>
+                  <dd>{formatCurrency(currentData.expectedRevenue)}<span>Từ tất cả đơn đã xác nhận sắp tới</span></dd>
                 </div>
               </dl>
               {month && (
@@ -146,21 +147,34 @@ export default function OwnerRevenuePage() {
                   </p>
                 </div>
               )}
-              <p className={styles.caption}>Tính theo ngày chơi của các đơn đã hoàn thành.</p>
-              <Suspense fallback={<Skeleton active paragraph={{ rows: 4 }} />}>
-                <RevenueChart points={points} />
-              </Suspense>
+            </>
+          )}
+        </Section>
+        {currentData && !isError && (
+          <div className={month ? styles.monthBreakdown : styles.weekBreakdown}>
+            <Section title="Xu hướng doanh thu" className={styles.report}>
+              {totalRevenue > 0 ? (
+                <Suspense fallback={<Skeleton active paragraph={{ rows: 4 }} />}>
+                  <RevenueChart points={points} />
+                </Suspense>
+              ) : (
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa ghi nhận doanh thu trong khoảng này." />
+              )}
+            </Section>
+            <Section title="Chi tiết theo ngày" className={styles.report}>
               {month ? (
                 <details className={styles.dailyDetails}>
                   <summary>Xem doanh thu từng ngày</summary>
                   <DailyRevenueTable points={points} />
                 </details>
               ) : <DailyRevenueTable points={points} />}
-            </>
-          )}
-        </Section>
-        <OwnerPaymentSettings />
+            </Section>
+          </div>
+        )}
+        <div className={styles.paymentSettings} id="payment-settings">
+          <OwnerPaymentSettings />
+        </div>
       </div>
-    </>
+    </div>
   );
 }

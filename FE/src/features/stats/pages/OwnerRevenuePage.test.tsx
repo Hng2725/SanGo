@@ -40,6 +40,10 @@ it('loads today and the previous six days in Vietnam, including days with no rev
   const table = await screen.findByRole('table', { name: 'Doanh thu từng ngày' });
   expect(requestedRange).toEqual({ from: '2026-12-02', to: '2026-12-08', groupBy: 'day' });
   expect(screen.getByText('375.000 ₫')).toBeVisible();
+  expect(screen.getByText('850.000 ₫')).toBeVisible();
+  expect(screen.getByText('Từ tất cả đơn đã xác nhận sắp tới')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Cài đặt chuyển khoản' })).toHaveAttribute('href', '#payment-settings');
+  expect(within(table).getByRole('columnheader', { name: 'Số đơn' })).toBeVisible();
   expect(within(table).getAllByRole('row')).toHaveLength(8);
   expect(within(table).getByRole('row', { name: /02\/12\/2026.*250.000 ₫/ })).toBeVisible();
   expect(within(table).getByRole('row', { name: /03\/12\/2026.*0 ₫/ })).toBeVisible();
@@ -103,4 +107,28 @@ it('uses the end of the previous month when it has fewer days', async () => {
   await user.click(screen.getByRole('button', { name: 'Tháng này' }));
 
   expect(await screen.findByText('01/02/2026 – 28/02/2026', { exact: false })).toBeVisible();
+  expect(screen.getByText('Chưa ghi nhận doanh thu trong khoảng này.')).toBeVisible();
+});
+
+it('lets the owner retry after a request fails and refresh the recovered report', async () => {
+  let calls = 0;
+  server.use(
+    http.get('/api/owner/stats/revenue', () => {
+      calls += 1;
+      if (calls === 1) return HttpResponse.json({ message: 'Lỗi báo cáo' }, { status: 503 });
+      return HttpResponse.json({
+        data: {
+          groupBy: 'day', points: [], totalRevenue: 0, totalBookings: 0,
+          expectedRevenue: calls === 2 ? 200_000 : 300_000,
+        } satisfies RevenueReportDto,
+      });
+    }),
+  );
+
+  const user = userEvent.setup();
+  renderWithProviders(<OwnerRevenuePage />);
+  await user.click(await screen.findByRole('button', { name: 'Thử lại' }));
+  expect(await screen.findByText('200.000 ₫')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Làm mới' }));
+  expect(await screen.findByText('300.000 ₫')).toBeVisible();
 });

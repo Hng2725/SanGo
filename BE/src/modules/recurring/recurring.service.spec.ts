@@ -38,6 +38,7 @@ describe('RecurringService', () => {
     } as unknown as jest.Mocked<BookingsService>;
     slotLockService = {
       findLocked: jest.fn().mockResolvedValue([]),
+      purgeExpiredHoldLocks: jest.fn().mockResolvedValue(undefined),
     } as unknown as jest.Mocked<SlotLockService>;
     pricingService = {
       quote: jest.fn().mockResolvedValue({ total: 150_000, breakdown: [] }),
@@ -111,6 +112,54 @@ describe('RecurringService', () => {
         transfer: null,
         totalPrice: 300_000,
       });
+    });
+
+    it('holds each reviewed date with the same five-minute expiry', async () => {
+      prisma.bookingHold.create
+        .mockResolvedValueOnce({ id: 'hold-1' } as never)
+        .mockResolvedValueOnce({ id: 'hold-2' } as never);
+      const dates = ['2026-12-01', '2026-12-08'];
+      const result = await service.holdPayment('cust-1', {
+        ...input,
+        expectedDates: dates,
+        expectedTotalPrice: 300_000,
+      });
+      expect(result).toMatchObject({
+        holdIds: ['hold-1', 'hold-2'],
+        expiresAt: '2026-11-28T03:05:00.000Z',
+        availableDates: dates,
+      });
+      expect(prisma.slotLock.createMany.mock.calls.map(([args]) => args.data)).toEqual(
+        dates.map((date, index) => [
+          {
+            courtId: 'court-1',
+            holdId: `hold-${index + 1}`,
+            expiresAt: new Date(result.expiresAt),
+            startAt: new Date(`${date}T11:00:00.000Z`),
+          },
+        ]),
+      );
+    });
+
+    it('passes the reviewed hold into booking creation and stops if it has expired', async () => {
+      prisma.recurringSeries.create.mockResolvedValue({ id: 'series-1' } as never);
+      const expired = new Error('expired hold');
+      bookingsService.createBookingInTx.mockRejectedValueOnce(expired);
+      await expect(
+        service.create('cust-1', {
+          ...input,
+          weeks: 1,
+          contactPhone: '0901234567',
+          holdIds: ['hold-1'],
+          expectedDates: ['2026-12-01'],
+          expectedTotalPrice: 150_000,
+        }),
+      ).rejects.toBe(expired);
+      expect(bookingsService.createBookingInTx.mock.calls).toEqual([
+        [prisma, 'cust-1', expect.objectContaining({ holdId: 'hold-1' }), expect.anything()],
+      ]);
+      expect(slotLockService.findLocked.mock.calls).toHaveLength(0);
+      expect(eventEmitter.emit.mock.calls).toHaveLength(0);
     });
 
     it('blocks transfer details for a conflict without skipping or no available date', async () => {
