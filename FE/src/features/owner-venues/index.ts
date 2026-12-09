@@ -1,4 +1,5 @@
 export * from './api/ownerVenueApi';
+export * from './constants/venueDisplay';
 export * from './components/VenueInfoForm';
 export * from './components/CourtsManager';
 export * from './components/OpeningHoursForm';

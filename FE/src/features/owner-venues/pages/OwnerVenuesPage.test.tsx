@@ -121,3 +121,17 @@ it('hiển thị hộp thoại nổi xem chi tiết cụm sân khi bấm "Xem s�
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
+
+it('hiển thị thông báo lỗi thay vì trạng thái trống khi tải danh sách cụm sân thất bại', async () => {
+  server.use(http.get('*/api/owner/venues', () => new HttpResponse(null, { status: 500 })));
+
+  renderWithProviders(
+    <App>
+      <OwnerVenuesPage />
+    </App>,
+  );
+
+  expect(await screen.findByText('Không thể tải danh sách cụm sân')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Thử lại' })).toBeInTheDocument();
+  expect(screen.queryByText(/Bạn chưa có cụm sân nào/)).not.toBeInTheDocument();
+});

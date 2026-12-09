@@ -12,32 +12,20 @@ import {
   Typography,
   theme,
 } from 'antd';
-import { CopyOutlined } from '@ant-design/icons';
+import { CopyOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
 import {
   formatMinute,
   openingHoursSchema,
   type OpeningHourDto,
   type OpeningHoursInput,
 } from '@sango/shared';
+import { VN_DAY_NAMES, VN_DISPLAY_DAYS } from '../constants/venueDisplay';
 
 export interface OpeningHoursFormProps {
   initialValues: OpeningHourDto[];
   onSubmit: (values: OpeningHoursInput) => Promise<void>;
   loading?: boolean;
 }
-
-const DAY_NAMES = [
-  'Chủ nhật',
-  'Thứ 2',
-  'Thứ 3',
-  'Thứ 4',
-  'Thứ 5',
-  'Thứ 6',
-  'Thứ 7',
-];
-
-// Thứ tự hiển thị thân thiện: Thứ 2 -> CN
-const DISPLAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 const OPEN_OPTIONS = Array.from({ length: 24 }, (_, i) => ({
   value: i * 60,
@@ -150,7 +138,7 @@ export const OpeningHoursForm: React.FC<OpeningHoursFormProps> = ({
       <Divider style={{ margin: '12px 0 20px' }} />
 
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-        {DISPLAY_ORDER.map((dayOfWeek) => {
+        {VN_DISPLAY_DAYS.map((dayOfWeek) => {
           const current = hours.find((h) => h.dayOfWeek === dayOfWeek)!;
           const errorMsg = rowErrors[dayOfWeek];
 
@@ -169,7 +157,7 @@ export const OpeningHoursForm: React.FC<OpeningHoursFormProps> = ({
               <Row gutter={[16, 12]} align="middle">
                 <Col xs={24} sm={4}>
                   <Typography.Text strong style={{ fontSize: 15 }}>
-                    {DAY_NAMES[dayOfWeek]}
+                    {VN_DAY_NAMES[dayOfWeek]}
                   </Typography.Text>
                 </Col>
 
@@ -221,9 +209,10 @@ export const OpeningHoursForm: React.FC<OpeningHoursFormProps> = ({
               </Row>
 
               {errorMsg && (
-                <div style={{ color: token.colorError, fontSize: 13, marginTop: 8 }}>
-                  ⚠️ {errorMsg}
-                </div>
+                <Space size={6} style={{ color: token.colorError, fontSize: 13, marginTop: 8 }}>
+                  <ExclamationCircleOutlined aria-hidden="true" />
+                  <span>{errorMsg}</span>
+                </Space>
               )}
             </div>
           );

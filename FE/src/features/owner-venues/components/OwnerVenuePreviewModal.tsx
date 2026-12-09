@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router';
+import { useNavigate } from 'react-router';
 import {
   Alert,
   Button,
@@ -23,8 +23,14 @@ import {
 import { formatMinute, SPORT_LABELS, type OwnerVenueDetailDto } from '@sango/shared';
 import { getErrorMessage } from '@/common/api/errors';
 import { formatCurrency } from '@/common/utils/format';
+import { StatusDot } from '@/components/feedback/StatusDot';
 import { VenueMap } from '@/features/map';
 import { useGetOwnerVenueQuery } from '../api/ownerVenueApi';
+import {
+  VENUE_PLACEHOLDER_IMAGE,
+  VN_DAY_NAMES,
+  VN_DISPLAY_DAYS,
+} from '../constants/venueDisplay';
 import styles from './OwnerVenuePreviewModal.module.css';
 
 export interface OwnerVenuePreviewModalProps {
@@ -32,18 +38,6 @@ export interface OwnerVenuePreviewModalProps {
   open: boolean;
   onClose: () => void;
 }
-
-const DAY_NAMES = [
-  'Chủ nhật',
-  'Thứ 2',
-  'Thứ 3',
-  'Thứ 4',
-  'Thứ 5',
-  'Thứ 6',
-  'Thứ 7',
-];
-const DISPLAY_DAYS = [1, 2, 3, 4, 5, 6, 0];
-const FALLBACK_IMAGE = 'https://placehold.co/800x500?text=SanGo';
 
 interface VenuePreviewBodyProps {
   venue: OwnerVenueDetailDto;
@@ -53,7 +47,7 @@ const VenuePreviewBody: React.FC<VenuePreviewBodyProps> = ({ venue }) => {
   const { token } = theme.useToken();
   const [activeImageIndex, setActiveImageIndex] = useState(0);
 
-  const images = venue.imageUrls.length > 0 ? venue.imageUrls : [FALLBACK_IMAGE];
+  const images = venue.imageUrls.length > 0 ? venue.imageUrls : [VENUE_PLACEHOLDER_IMAGE];
   const currentImage = images[activeImageIndex] ?? images[0];
   const allSports = Array.from(new Set(venue.courts.map((court) => court.sport)));
 
@@ -70,6 +64,7 @@ const VenuePreviewBody: React.FC<VenuePreviewBodyProps> = ({ venue }) => {
           <Image.PreviewGroup items={images}>
             <Image
               src={currentImage}
+              fallback={VENUE_PLACEHOLDER_IMAGE}
               alt={venue.name}
               width="100%"
               height="100%"
@@ -109,18 +104,27 @@ const VenuePreviewBody: React.FC<VenuePreviewBodyProps> = ({ venue }) => {
           <Typography.Title level={4} style={{ margin: 0 }}>
             {venue.name}
           </Typography.Title>
-          <Tag color={venue.status === 'ACTIVE' ? 'green' : 'default'}>
-            {venue.status === 'ACTIVE' ? 'Đang hoạt động' : 'Tạm ẩn'}
-          </Tag>
+          <StatusDot
+            label={venue.status === 'ACTIVE' ? 'Đang hoạt động' : 'Tạm ẩn'}
+            tone={venue.status === 'ACTIVE' ? 'success' : 'muted'}
+          />
         </div>
 
         <Space size="middle" wrap style={{ marginTop: 8 }}>
           <Space size={4} style={{ color: token.colorWarning, fontWeight: 600 }}>
             <StarOutlined />
-            <span>{venue.avgRating.toFixed(1)}</span>
-            <Typography.Text type="secondary" style={{ fontWeight: 'normal' }}>
-              ({venue.reviewCount} đánh giá)
-            </Typography.Text>
+            {venue.reviewCount > 0 ? (
+              <>
+                <span>{venue.avgRating.toFixed(1)}</span>
+                <Typography.Text type="secondary" style={{ fontWeight: 'normal' }}>
+                  ({venue.reviewCount} đánh giá)
+                </Typography.Text>
+              </>
+            ) : (
+              <Typography.Text type="secondary" style={{ fontWeight: 'normal' }}>
+                Chưa có đánh giá
+              </Typography.Text>
+            )}
           </Space>
 
           {allSports.length > 0 && (
@@ -204,9 +208,10 @@ const VenuePreviewBody: React.FC<VenuePreviewBodyProps> = ({ venue }) => {
                   <Tag color="cyan" style={{ margin: 0 }}>
                     {SPORT_LABELS[court.sport]}
                   </Tag>
-                  <Tag color={court.isActive ? 'green' : 'default'} style={{ margin: 0 }}>
-                    {court.isActive ? 'Hoạt động' : 'Tạm dừng'}
-                  </Tag>
+                  <StatusDot
+                    label={court.isActive ? 'Hoạt động' : 'Tạm dừng'}
+                    tone={court.isActive ? 'success' : 'muted'}
+                  />
                 </div>
                 <Typography.Text strong style={{ color: token.colorPrimary }}>
                   {formatCurrency(court.basePricePerHour)}/giờ
@@ -223,7 +228,7 @@ const VenuePreviewBody: React.FC<VenuePreviewBodyProps> = ({ venue }) => {
           Giờ mở cửa trong tuần
         </Typography.Title>
         <div className={styles.hoursGrid}>
-          {DISPLAY_DAYS.map((dayOfWeek) => {
+          {VN_DISPLAY_DAYS.map((dayOfWeek) => {
             const hour = venue.openingHours.find((item) => item.dayOfWeek === dayOfWeek);
             return (
               <div
@@ -235,7 +240,7 @@ const VenuePreviewBody: React.FC<VenuePreviewBodyProps> = ({ venue }) => {
                   borderRadius: token.borderRadiusSM,
                 }}
               >
-                <Typography.Text strong>{DAY_NAMES[dayOfWeek]}</Typography.Text>
+                <Typography.Text strong>{VN_DAY_NAMES[dayOfWeek]}</Typography.Text>
                 {!hour || hour.isClosed ? (
                   <Tag color="default" style={{ margin: 0 }}>
                     Nghỉ
@@ -272,6 +277,7 @@ export const OwnerVenuePreviewModal: React.FC<OwnerVenuePreviewModalProps> = ({
   open,
   onClose,
 }) => {
+  const navigate = useNavigate();
   const {
     data: venue,
     isLoading,
@@ -300,11 +306,17 @@ export const OwnerVenuePreviewModal: React.FC<OwnerVenuePreviewModalProps> = ({
           Đóng
         </Button>,
         resolvedVenue ? (
-          <Link key="edit" to={`/owner/venues/${resolvedVenue.id}`} onClick={onClose}>
-            <Button type="primary" icon={<EditOutlined />}>
-              Chỉnh sửa cụm sân
-            </Button>
-          </Link>
+          <Button
+            key="edit"
+            type="primary"
+            icon={<EditOutlined />}
+            onClick={() => {
+              onClose();
+              navigate(`/owner/venues/${resolvedVenue.id}`, { viewTransition: true });
+            }}
+          >
+            Chỉnh sửa cụm sân
+          </Button>
         ) : null,
       ]}
     >

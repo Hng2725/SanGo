@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import { Button, Space, Typography, message, theme } from 'antd';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { App, Button, Space, Typography, theme } from 'antd';
 import { AimOutlined } from '@ant-design/icons';
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import type { Marker as LeafletMarker } from 'leaflet';
@@ -41,6 +41,8 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
   height = 360,
 }) => {
   const { token } = theme.useToken();
+  const { message } = App.useApp();
+  const [locating, setLocating] = useState(false);
   const markerRef = useRef<LeafletMarker>(null);
 
   const markerPosition: [number, number] | null = useMemo(() => {
@@ -52,9 +54,10 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
 
   const handleGetCurrentLocation = () => {
     if (!navigator.geolocation) {
-      message.error('Trình duyệt không hỗ trợ định vị');
+      message.error?.('Trình duyệt không hỗ trợ định vị');
       return;
     }
+    setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const next = {
@@ -62,11 +65,14 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
           lng: pos.coords.longitude,
         };
         onChange?.(next);
-        message.success('Đã lấy vị trí hiện tại');
+        setLocating(false);
+        message.success?.('Đã lấy vị trí hiện tại');
       },
       () => {
-        message.error('Không thể lấy vị trí hiện tại. Vui lòng cấp quyền vị trí.');
+        setLocating(false);
+        message.error?.('Không thể lấy vị trí hiện tại. Vui lòng cấp quyền vị trí.');
       },
+      { timeout: 10_000 },
     );
   };
 
@@ -94,6 +100,7 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
         <Button
           size="small"
           icon={<AimOutlined />}
+          loading={locating}
           onClick={handleGetCurrentLocation}
         >
           Dùng vị trí hiện tại
