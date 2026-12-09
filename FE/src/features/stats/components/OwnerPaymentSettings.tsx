@@ -24,9 +24,11 @@ import styles from './OwnerPaymentSettings.module.css';
 interface PaymentSettingsFormProps {
   ownerId: string;
   settings: OwnerPaymentSettingsDto | null;
+  onCancel?: () => void;
+  onSaved?: () => void;
 }
 
-function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
+function PaymentSettingsForm({ ownerId, settings, onCancel, onSaved }: PaymentSettingsFormProps) {
   const { message } = App.useApp();
   const { language, tx } = useLanguage();
   const {
@@ -54,6 +56,7 @@ function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
       }).unwrap();
       reset({ accountNumber: updated.accountNumber, bankName: updated.bankName });
       void message.success(tx('Đã lưu thông tin chuyển khoản', 'Bank transfer details saved'));
+      onSaved?.();
     } catch (error) {
       setSaveError(getErrorMessage(error, language));
     }
@@ -117,6 +120,7 @@ function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
         )}
       </Typography.Paragraph>
       <div className={styles.footer}>
+        {onCancel && <Button onClick={onCancel}>Hủy</Button>}
         <Button type="primary" htmlType="submit" loading={isSubmitting}>
           {tx('Lưu thông tin chuyển khoản', 'Save bank transfer details')}
         </Button>
@@ -126,7 +130,13 @@ function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
   );
 }
 
-export default function OwnerPaymentSettings() {
+export default function OwnerPaymentSettings({
+  onCancel,
+  onSaved,
+}: {
+  onCancel?: () => void;
+  onSaved?: () => void;
+}) {
   const { language, tx } = useLanguage();
   const ownerId = useAppSelector(selectCurrentUser)?.id;
   const settings = useGetOwnerPaymentSettingsQuery(ownerId ?? skipToken);
@@ -145,7 +155,13 @@ export default function OwnerPaymentSettings() {
         <Skeleton active paragraph={{ rows: 3 }} />
       ) : (
         <>
-          <PaymentSettingsForm key={ownerId} ownerId={ownerId} settings={settings.currentData} />
+          <PaymentSettingsForm
+            key={ownerId}
+            ownerId={ownerId}
+            settings={settings.currentData}
+            onCancel={onCancel}
+            onSaved={onSaved}
+          />
           <BankHubSettings key={`bank-hub-${ownerId}`} ownerId={ownerId} hasPaymentSettings={!!settings.currentData} />
         </>
       )}

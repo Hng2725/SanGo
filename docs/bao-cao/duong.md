@@ -40,12 +40,13 @@ Trong dự án, **Dương** phụ trách toàn bộ **nghiệp vụ sau khi khá
 
 ### 2.2. Trạng thái hoàn thành phần việc của Dương
 
-- **Đã hoàn thành đầy đủ (D0 → D8):** Máy trạng thái đơn, chính sách hủy, API & cron vòng đời đơn, trang lịch sử & chi tiết đơn của khách, trang quản lý đơn của chủ sân, seed dữ liệu đơn/đánh giá/khiếu nại, module đánh giá, module khiếu nại (khách + admin), dashboard doanh thu chủ sân, và đặt lịch cố định hàng tuần kèm unit test/component test.
-- **Chưa hoàn thành:** Quay & dựng file video demo thực tế (đã chuẩn bị kịch bản chi tiết ở Mục 7).
+- **Đã triển khai các luồng chính D0 → D8:** Máy trạng thái đơn, chính sách hủy, API và cron vòng đời đơn, lịch sử và chi tiết đơn của khách, quản lý đơn chủ sân, seed đơn/đánh giá/khiếu nại, đánh giá, xử lý khiếu nại, tổng quan và doanh thu chủ sân, đặt lịch cố định hàng tuần.
+- **Bổ sung sau bản đầu:** Đồng bộ giao diện quản lý đơn, chỉnh cách hiển thị đánh giá và lịch sân tại điểm tích hợp, thiết kế lại trang Doanh thu, thêm bước chuyển khoản và giữ chỗ 5 phút cho cả chuỗi lịch cố định.
+- **Còn mở:** Các phát hiện trong lần rà soát ở Mục 6.4 và việc quay, dựng video demo theo kịch bản Mục 7.
 
 ### 2.3. Thống kê commit tham khảo (`git shortlog -sn HEAD`)
 
-Tại thời điểm viết báo cáo, lịch sử commit trên repository ghi nhận:
+Tại thời điểm lập bản báo cáo đầu tiên, lịch sử commit trên repository ghi nhận:
 
 | Tác giả Git | Số commit |
 |---|---:|
@@ -206,8 +207,9 @@ Thứ tự đánh giá trong `evaluateCancellation`:
 ### 5.2. Quản lý đơn của chủ sân (`features/owner-bookings`)
 
 - **`OwnerBookingsPage` (`/owner/bookings`):** Bộ lọc đa tiêu chí đồng bộ URL (`status`, `venueId`, `courtId`, khoảng ngày `DatePicker.RangePicker`, ô tìm kiếm mã đơn/tên/SĐT dùng `useDebounce(..., 400)`), tab nhanh `Segmented`, phân trang server (`pageSize = 20`), modal từ chối đơn (bắt buộc lý do 3–300 ký tự).
-- **`OwnerBookingsList`:** Hiển thị bảng đơn quản trị rõ ràng (mã đơn, khách hàng, SĐT, sân & thời gian, giá trị, `BookingStatusBadge`, nhãn `Cố định` nếu thuộc `recurringSeriesId`), hỗ trợ cuộn/highlight đơn khi có `?highlight=<id>`, và các nút thao tác theo `allowedActions` (`Xác nhận`, `Cả chuỗi`, `Từ chối`, `Hoàn thành`).
+- **`OwnerBookingsList`:** Bảng trên máy tính, danh sách thẻ trên điện thoại, gồm mã đơn, khách hàng, SĐT, sân, thời gian, giá và trạng thái. Đơn thuộc chuỗi có nhãn `Cố định`. Thao tác hiển thị theo `allowedActions`. Trang dùng phân trang từ máy chủ với 20 đơn mỗi trang.
 - **`BookingDetailDrawer`:** Component export để Hiếu tái sử dụng tại màn hình `/owner/schedule`, cho phép xem chi tiết đơn và xử lý trực tiếp trên lưới lịch.
+- **Tích hợp Lịch sân chủ sân:** Lịch tuần hiển thị, chẳng hạn, `T3`, `8/12` và số giờ trống. Thẻ đặt sân gom các khung liên tiếp của cùng đơn và hiển thị trạng thái. Thao tác xác nhận trong ngăn chi tiết làm mới cache đơn và lịch; giao diện đánh dấu ngày hiện tại theo chủ đề sáng/tối.
 
 ### 5.3. Đánh giá sân (`modules/reviews`, `features/reviews`)
 
@@ -216,32 +218,35 @@ Thứ tự đánh giá trong `evaluateCancellation`:
   - `RatingStars`: Thiết kế `role="radiogroup"` chuẩn accessibility, hỗ trợ chọn sao bằng chuột và bàn phím (`ArrowRight`/`ArrowUp`/`ArrowLeft`/`ArrowDown`).
   - `ReviewForm`: Dùng `react-hook-form` + `zodResolver(createReviewSchema)`.
   - `VenueReviews`: Hiển thị điểm trung bình, thanh phân bố 1–5 sao, danh sách đánh giá kèm phản hồi chủ sân và nút `"Xem thêm"` phân trang cộng dồn.
-  - `OwnerReviewsPage` (`/owner/reviews`): Chủ sân lọc đánh giá và phản hồi trực tiếp.
+  - `OwnerReviewsPage` (`/owner/reviews`): Chủ sân lọc theo số sao và phản hồi trực tiếp. Bộ lọc theo cụm sân trong tài liệu phân công chưa có trên màn hình.
 
 ### 5.4. Khiếu nại (`modules/complaints`, `features/complaints`)
 
 - **Schema dùng chung (`complaint.schema.ts`):** `createComplaintSchema` (tiêu đề 5–120 ký tự, nội dung 10–2000 ký tự) và `adminUpdateComplaintSchema` dùng `.refine()` bắt buộc `adminResponse >= 3` ký tự khi chuyển sang `RESOLVED` hoặc `REJECTED`.
 - **Máy trạng thái khiếu nại (`COMPLAINT_TRANSITIONS`):** `OPEN → IN_PROGRESS | RESOLVED | REJECTED`, `IN_PROGRESS → RESOLVED | REJECTED`. `ComplaintsService.adminUpdate` từ chối chuyển sai bằng `409 INVALID_STATUS_TRANSITION`, đồng thời lưu `handledById` và `resolvedAt`.
-- **Frontend:** `ComplaintForm`, `MyComplaintsPage` (`/me/complaints`), `AdminComplaintsPage` (`/admin/complaints`).
+- **Frontend:** `ComplaintForm` tạo yêu cầu, `MyComplaintsPage` (`/me/complaints`) hiển thị tiến độ và phản hồi. `AdminComplaintsPage` (`/admin/complaints`) lọc theo trạng thái, phân trang và mở hộp thoại xử lý với nhãn tiếng Việt. Khi chọn **Tất cả**, truy vấn bỏ bộ lọc trạng thái.
 
 ### 5.5. Doanh thu & Dashboard chủ sân (`modules/stats`, `features/stats`)
 
 - **Validate khoảng thời gian (`revenueQuerySchema`):** Dùng `.refine()` đảm bảo `from <= to`, tối đa **92 ngày** khi `groupBy = 'day'` và tối đa **24 tháng** khi `groupBy = 'month'`.
 - **Hàm thuần `groupRevenue` (`BE/src/modules/stats/revenue-grouping.ts`):** Chuyển `startAt` sang ngày/tháng giờ Việt Nam bằng `toVnParts`, cộng dồn `revenue` và `bookingCount`, đồng thời **lấp đầy các ngày/tháng không có đơn bằng giá trị `0`** để biểu đồ liên tục và sắp xếp tăng dần.
 - **`StatsService`:** Truy vấn đơn `COMPLETED` trong khoảng `[fromUtc, toUtc)` tính theo `vnDateMinuteToUtc`, tính `expectedRevenue` từ các đơn `CONFIRMED` trong tương lai, và `summary` (số đơn hôm nay, số đơn chờ xác nhận, doanh thu tháng hiện tại, điểm đánh giá trung bình có trọng số theo `reviewCount`).
-- **Frontend:** `OwnerDashboardPage` (`/owner`) hiển thị 4 thẻ KPI, biểu đồ lượt đặt 7/14 ngày, danh sách việc cần xử lý (`?highlight=<id>`), danh sách cụm sân; kèm `RevenueChart` dùng `recharts` (`ResponsiveContainer`).
+- **Tổng quan chủ sân (`/owner`):** Hiển thị bốn chỉ số, biểu đồ lượt đặt 7 hoặc 14 ngày, đơn cần xử lý và danh sách cụm sân. Dữ liệu lấy theo chủ sân đăng nhập, có nút làm mới.
+- **Doanh thu (`/owner/revenue`):** Bộ lọc **7 ngày** hoặc **Tháng này**, tính theo ngày chơi giờ Việt Nam. Tách doanh thu đã ghi nhận, số đơn hoàn thành trong kỳ và doanh thu dự kiến từ tất cả đơn đã xác nhận sắp tới. Chế độ tháng so sánh với cùng kỳ tháng trước và chốt ở ngày cuối tháng trước nếu tháng đó ngắn hơn. Biểu đồ `RevenueChart` dùng `ResponsiveContainer`. Bảng theo ngày có số đơn, doanh thu và hiển thị cả ngày bằng 0. Trang có nút **Làm mới**, trạng thái đang tải, trống và lỗi có thể thử lại, cùng lối tắt đến cài đặt chuyển khoản.
+- **Thông tin chuyển khoản:** Chủ sân chọn ngân hàng, lưu số tài khoản và thêm hoặc xóa ảnh QR. Luồng thanh toán dùng thông tin của chủ sân tương ứng. Ảnh QR được lưu trong PostgreSQL.
 
 ### 5.6. Đặt lịch cố định hàng tuần (`modules/recurring`, `features/recurring` – Nâng cao)
 
-- **Sinh lịch thuần (`buildWeeklyOccurrences`):** Tính danh sách `{ date, startAt, endAt }` cho `weeks` tuần (2–12 tuần) qua `addDaysToDateStr` và `vnDateMinuteToUtc`, đảm bảo chính xác khi đổi tháng hoặc ca qua nửa đêm.
+- **Sinh lịch thuần (`buildWeeklyOccurrences`):** API hỗ trợ từ 1 đến 12 tuần. Giao diện lấy cùng sân, cùng thứ và cùng khung giờ từ lưới lịch, giới hạn đến hết tháng của ngày bắt đầu. Ngày hoạt động và ca qua nửa đêm được tính bằng tiện ích giờ Việt Nam.
 - **Xem trước (`RecurringService.preview`):** Với từng tuần, kiểm tra lần lượt điều kiện mở cửa/bảo trì/quá khứ (`BookingsService.assertSlotsBookable`), khóa lịch (`SlotLockService.findLocked`) và báo giá (`PricingService.quote`), trả về `RecurringPreviewDto` gồm lý do xung đột (`BOOKED | MAINTENANCE | CLOSED | PAST`) và `totalAvailablePrice`.
+- **Giữ chỗ và chuyển khoản:** `POST /recurring/hold` kiểm tra lại ngày và tổng tiền khách đã xem. Máy chủ tạo `BookingHold` cho từng buổi và khóa toàn bộ khung giờ trong một giao dịch với hạn chung 5 phút. Khung giờ dùng cùng cơ chế khóa với đặt sân thường. Nếu một khung bị chiếm trong lúc tạo, giao dịch hoàn tác toàn bộ. Trang chuyển khoản hiển thị thời gian còn lại. Quay lại sẽ gọi `POST /recurring/hold/release` để trả chỗ, với kiểm tra quyền sở hữu. Lượt giữ hết hạn được dọn bởi cơ chế giữ chỗ hiện có.
 - **Tạo chuỗi (`RecurringService.create`):**
   - Nếu có tuần trùng mà `skipConflicts = false` → trả `409 SLOT_ALREADY_BOOKED` kèm `details.conflictedDates`.
-  - Nếu hợp lệ → gói vào **một `prisma.$transaction`**: tạo `RecurringSeries` và gọi `BookingsService.createBookingInTx` cho từng tuần trống; nếu có race condition (`P2002`) → rollback toàn bộ và trả 409.
+  - Luồng có giữ chỗ gửi các mã giữ chỗ, ngày đã duyệt và tổng tiền. Trong một giao dịch, máy chủ kiểm tra mã giữ chỗ, sân, khung giờ, thời hạn và giá, sau đó chuyển khóa tạm sang các đơn `PENDING`. Nếu một buổi không còn hợp lệ thì toàn bộ chuỗi bị hoàn tác. API tạo chuỗi cũ vẫn hỗ trợ luồng không gửi mã giữ chỗ.
 - **Hủy & xác nhận chuỗi:**
   - `cancelSeries`: Duyệt các đơn tương lai của chuỗi; đơn nào `evaluateCancellation` cho phép thì chuyển sang `CANCELLED` (giải phóng `SlotLock`), đơn quá hạn hủy được giữ nguyên và thống kê số lượng hủy/bỏ qua.
   - `confirmSeries`: Chủ sân xác nhận hàng loạt các đơn `PENDING` tương lai thuộc chuỗi.
-- **Giao diện:** `NewRecurringPage` (`/me/recurring/new`) tự động gọi preview với **debounce 300ms** khi thay đổi số tuần/ngày/số khung, hiển thị bảng xem trước từng tuần và checkbox `"Bỏ qua tuần bị trùng"`; `MyRecurringPage` (`/me/recurring`) quản lý và hủy chuỗi.
+- **Giao diện:** `NewRecurringPage` (`/me/recurring/new`) theo bố cục đặt sân thường, gồm thông tin sân, lịch và bảng giá, thông tin liên hệ, rồi chuyển khoản. Các buổi còn trống được chọn tự động và các buổi không khả dụng được ghi rõ lý do bỏ qua. Hết hạn giữ chỗ sẽ ẩn thông tin chuyển khoản và khóa nút gửi đơn. Gửi thành công một buổi mở chi tiết đơn và gửi nhiều buổi mở danh sách lịch cố định. `MyRecurringPage` (`/me/recurring`) dùng để xem và hủy chuỗi.
 
 ---
 
@@ -263,18 +268,33 @@ Thứ tự đánh giá trong `evaluateCancellation`:
 | `BE` | `revenue-grouping.spec.ts` | Nhóm doanh thu theo ngày/tháng giờ VN (23:30 VN, 00:30 VN ngày 1), lấp ngày trống = 0 |
 | `BE` | `reviews.service.spec.ts` | Chặn review đơn chưa `COMPLETED`, chặn review trùng 409, tính lại `avgRating` |
 | `BE` | `complaints.service.spec.ts` | Kiểm tra sở hữu đơn/sân khi tạo khiếu nại, chặn chuyển trạng thái sai của Admin |
-| `BE` | `recurring-dates.spec.ts` & `recurring.service.spec.ts` | Sinh lịch qua tháng/nửa đêm, all-or-nothing trả 409, `skipConflicts`, `cancelSeries` bỏ qua đơn quá hạn |
+| `BE` | `recurring-dates.spec.ts` & `recurring.service.spec.ts` | Sinh lịch qua tháng/nửa đêm, xung đột trả 409, bỏ qua buổi trùng, giữ các buổi với cùng thời điểm hết hạn, truyền mã giữ vào tạo đơn và xử lý lỗi hết hạn, hủy chuỗi theo hạn |
 | `FE` | `BookingStatusBadge.test.tsx` & `BookingDetailPage.test.tsx` | Hiển thị badge, tương tác hủy đơn qua MSW (thành công & lỗi 409) |
-| `FE` | `OwnerBookingsList.test.tsx` | Render danh sách 300 đơn mẫu trên bảng quản trị |
+| `FE` | `OwnerBookingsPage.test.tsx`, `OwnerBookingsList.test.tsx`, `BookingDetailDrawer.test.tsx` | Bộ lọc và trang hiện tại, bảng 20 đơn, thao tác theo quyền trên máy tính/điện thoại và xác nhận từ ngăn chi tiết |
 | `FE` | `RatingStars.test.tsx` | Chọn sao bằng click và phím mũi tên bàn phím |
-| `FE` | `NewRecurringPage.test.tsx` | Debounce preview hiển thị ngày còn trống và ngày bị trùng |
+| `FE` | `NewRecurringPage.test.tsx` | Chọn các buổi còn trống đến hết tháng, xử lý tháng chỉ còn một buổi/ca qua đêm, kiểm tra SĐT, trả chỗ khi quay lại và khóa xác nhận khi hết hạn |
+| `FE` | `OwnerDashboardPage.test.tsx`, `OwnerRevenuePage.test.tsx` | Đổi khoảng 7/14 ngày ở Tổng quan, đổi kỳ Doanh thu, giờ Việt Nam, so sánh cùng kỳ, số liệu 0, làm mới và thử lại sau lỗi |
+| `FE` | `OwnerPaymentSettings.test.tsx` | Giữ số 0 đầu số tài khoản, chọn ngân hàng, gửi ảnh QR và hỗ trợ tên ngân hàng đã lưu trước đây |
 
-### 6.3. Kết quả chạy kiểm thử gần nhất
+### 6.3. Kết quả chạy kiểm thử & build gần nhất
 
-Chạy toàn bộ suite bằng `npm test`:
-- **`@sango/shared`:** 8 test files — **33/33 tests passed**.
-- **`@sango/be`:** 30 test suites — **154/154 tests passed**.
-- **`@sango/fe`:** Đang chạy kiểm tra bằng Vitest (`@testing-library/react` + MSW) cùng `npm run build`.
+Trong lần rà soát ngày 08/12/2026:
+
+- **Shared:** 37/37 ca đạt.
+- **Backend theo phạm vi rà soát:** 54/54 ca đạt trong các nhóm vòng đời đơn, đánh giá, khiếu nại, thống kê và lịch cố định.
+- **Frontend theo phạm vi rà soát:** Lượt chạy ghi nhận 44/46 ca đạt. Một ca Doanh thu lỗi ở lượt đầu đã được sửa và bộ test riêng của trang đạt 7/7 khi chạy lại. Ca tải ảnh QR còn lỗi khi môi trường mô phỏng giải mã dữ liệu `multipart/form-data`.
+- **Build:** `npm run build` thành công cho cả ba workspace. Lint frontend báo 0 lỗi và 7 cảnh báo. Lint backend trong các thư mục rà soát không báo lỗi.
+- **Kiểm tra trực quan:** Đã xác nhận URL Doanh thu trên localhost trả HTTP 200. Chưa đối chiếu trực tiếp giao diện sáng/tối trên máy tính và điện thoại do công cụ trình duyệt hết thời gian kết nối. Seed được kiểm tra từ mã nguồn.
+
+### 6.4. Phát hiện còn mở
+
+| Hạng mục | Kết quả rà soát |
+|---|---|
+| Xử lý khiếu nại đồng thời | API kiểm tra trạng thái trước khi cập nhật, nhưng lệnh lưu chỉ lọc theo ID. Hai quản trị viên xử lý đồng thời có thể ghi đè quyết định. Chưa có test giao diện riêng cho hai trang khiếu nại. |
+| Bộ lọc đánh giá | Trang chủ sân hiện lọc theo số sao. Bộ lọc theo cụm sân chưa được đưa lên giao diện. |
+| Danh sách đơn của chủ sân | Màn hình hiện phân trang máy chủ 20 đơn. Mục virtualization trong tài liệu phân công cần được đối chiếu với phiên bản đang dùng. |
+| Ảnh QR chuyển khoản | Ca kiểm thử tải ảnh chưa qua bước giải mã `multipart` trong môi trường mô phỏng. Upload thật trên trình duyệt còn cần xác minh. |
+| Video demo | Đã có kịch bản. Chưa quay và dựng video. |
 
 ---
 
@@ -284,6 +304,6 @@ Chạy toàn bộ suite bằng `npm test`:
 2. **Xử lý đơn của chủ sân (1,5 phút):** Chủ sân (`owner@sango.vn`) mở `/owner/bookings`, lọc theo trạng thái/từ khóa, xem chi tiết qua `BookingDetailDrawer` và bấm **Xác nhận** đơn.
 3. **Chi tiết đơn & Chính sách hủy (1 phút):** Khách mở `/me/bookings/:id`, xem breakdown giá, timeline, hạn hủy miễn phí; thử hủy đơn trong hạn thành công (khung giờ mở lại trên lưới) và minh họa trường hợp quá hạn bị trả lỗi 409.
 4. **Đánh giá & Khiếu nại (1,5 phút):** Trên đơn `COMPLETED`, khách gửi đánh giá bằng `RatingStars` (bàn phím/chuột) → chủ sân phản hồi tại `/owner/reviews`; khách tạo khiếu nại → Admin (`admin@sango.vn`) xử lý chuyển trạng thái và nhập phản hồi tại `/admin/complaints`.
-5. **Dashboard doanh thu (1 phút):** Chủ sân mở `/owner`, xem 4 thẻ KPI, đổi khoảng 7/14 ngày và danh sách việc cần xử lý.
-6. **Đặt lịch cố định hàng tuần (1,5 phút):** Khách mở `/me/recurring/new`, chọn số tuần để xem bảng preview tự động đánh dấu tuần trùng lịch, bật **"Bỏ qua tuần bị trùng"** để tạo chuỗi; chủ sân xác nhận cả chuỗi.
-7. **Kiểm thử đặt trùng đồng thời (1 phút):** Chạy `npx tsx scripts/race-booking.ts --n 20` trong `BE/` để chứng minh 20 request đồng thời chỉ có 1 request `201 Created` và 19 request nhận `409 Conflict`.
+5. **Tổng quan và doanh thu (1 phút):** Chủ sân mở `/owner` và đổi biểu đồ 7/14 ngày. Sang `/owner/revenue` để xem doanh thu đã ghi nhận, đơn hoàn thành, doanh thu dự kiến và so sánh cùng kỳ tháng trước.
+6. **Đặt lịch cố định hàng tuần (1,5 phút):** Khách chọn khung từ lưới lịch và bấm **Đặt cố định hàng tuần**. Xem các buổi còn trống đến hết tháng và buổi bị bỏ qua, nhập SĐT, mở bước chuyển khoản có đồng hồ 5 phút rồi xác nhận gửi chuỗi. Chủ sân mở đơn trong chuỗi và chọn xác nhận cả chuỗi.
+7. **Kiểm thử đặt trùng đồng thời (1 phút):** Chạy `npx tsx scripts/race-booking.ts --n 20` trong `BE/` trên dữ liệu demo. Đối chiếu kết quả với kỳ vọng một đơn được tạo và các yêu cầu còn lại nhận phản hồi xung đột.

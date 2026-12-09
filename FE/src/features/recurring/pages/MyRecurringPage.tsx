@@ -1,6 +1,8 @@
 import { Alert, App, Button, Card, Empty, Modal, Skeleton, Space, Tag } from 'antd';
 import { useState } from 'react';
 import { formatMinute } from '@sango/shared';
+import { Link } from 'react-router';
+import { formatCurrency, formatDateTime } from '@/common/utils/format';
 import { getErrorMessage } from '@/common/api/errors';
 import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
@@ -68,6 +70,19 @@ export default function MyRecurringPage() {
                 {getBookingStatusLabel('CANCELLED', language)}: {series.bookingStats.cancelled} ·{' '}
                 {getBookingStatusLabel('REJECTED', language)}: {series.bookingStats.rejected}
               </p>
+              <details>
+                <summary>{tx('Xem từng buổi', 'View individual bookings')}</summary>
+                <ul>
+                  {(series.bookings ?? []).map((booking) => (
+                    <li key={booking.id}>
+                      <Link to={`/me/bookings/${booking.id}`}>{booking.code}</Link>
+                      {' · '}
+                      {formatDateTime(booking.startAt)} · {formatCurrency(booking.totalPrice)} ·{' '}
+                      {getBookingStatusLabel(booking.status, language)}
+                    </li>
+                  ))}
+                </ul>
+              </details>
               {series.payment && (
                 <p>
                   <CustomerPaymentStatus payment={series.payment} />

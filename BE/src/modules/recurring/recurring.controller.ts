@@ -2,11 +2,14 @@ import { Controller, Get, Header, HttpCode, HttpStatus, Patch, Post } from '@nes
 import {
   createRecurringSchema,
   idSchema,
+  recurringHoldIdsSchema,
+  recurringHoldSchema,
   recurringCheckoutSchema,
   recurringPreviewSchema,
   type AuthUser,
   type CreateRecurringInput,
   type RecurringPaymentInput,
+  type RecurringHoldInput,
   type RecurringPreviewInput,
 } from '@sango/shared';
 import { CurrentUser, Roles } from '../../common/decorators/auth.decorators';
@@ -36,6 +39,20 @@ export class RecurringController {
     @ZodBody(recurringCheckoutSchema) body: RecurringPaymentInput,
   ) {
     return this.recurringService.payment(user.id, body);
+  }
+
+  @Post('recurring/hold')
+  @Roles('CUSTOMER')
+  @Header('Cache-Control', 'no-store')
+  hold(@CurrentUser() user: AuthUser, @ZodBody(recurringHoldSchema) body: RecurringHoldInput) {
+    return this.recurringService.holdPayment(user.id, body);
+  }
+
+  @Post('recurring/hold/release')
+  @Roles('CUSTOMER')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  release(@CurrentUser() user: AuthUser, @ZodBody(recurringHoldIdsSchema) holdIds: string[]) {
+    return this.recurringService.releaseHolds(user.id, holdIds);
   }
 
   @Post('recurring')

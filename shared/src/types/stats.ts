@@ -19,4 +19,10 @@ export interface OwnerSummaryDto {
   pendingCount: number;
   monthRevenue: number;
   avgRating: number;
+  newBookings: number;
+  newBookingsDelta: number;
+  occupancyRate: number | null;
+  todayRevenue: number;
+  revenueDeltaPct: number | null;
+  startingSoon: number;
 }

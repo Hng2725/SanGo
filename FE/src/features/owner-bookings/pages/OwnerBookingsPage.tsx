@@ -218,12 +218,30 @@ export default function OwnerBookingsPage() {
                   void run(() => complete(id).unwrap(), tx('Đã hoàn thành đơn', 'Booking completed'))
                 }
                 onReject={openReject}
-                onConfirmSeries={(id) =>
-                  void run(
-                    () => confirmSeries(id).unwrap(),
-                    tx('Đã xác nhận cả chuỗi', 'Entire series confirmed'),
-                  )
-                }
+                onConfirmSeries={(id) => {
+                  void (async () => {
+                    try {
+                      const result = await confirmSeries(id).unwrap();
+                      if (result.confirmedCount > 0) {
+                        void message.success(
+                          tx(
+                            `Đã xác nhận ${result.confirmedCount} buổi trong chuỗi`,
+                            `Confirmed ${result.confirmedCount} sessions in the series`,
+                          ),
+                        );
+                      } else {
+                        void message.info(
+                          tx(
+                            'Không còn buổi nào có thể xác nhận trong chuỗi',
+                            'No sessions in this series can be confirmed',
+                          ),
+                        );
+                      }
+                    } catch (error) {
+                      void message.error(getErrorMessage(error, language));
+                    }
+                  })();
+                }}
               />
             ) : (
               <EmptyState description={tx('Chưa có đơn đặt sân phù hợp.', 'No matching bookings found.')} />
@@ -232,7 +250,7 @@ export default function OwnerBookingsPage() {
               <div className="owner-bookings-pagination">
                 <span>
                   {tx(
-                    `Hiển thị ${(data.page - 1) * query.pageSize + 1}–${Math.min(data.page * query.pageSize, data.total)} trong ${data.total} đơn`,
+                    `Hiển thị ${(data.page - 1) * query.pageSize + 1}–${Math.min(data.page * query.pageSize, data.total)} trong ${data.total} mục`,
                     `Showing ${(data.page - 1) * query.pageSize + 1}–${Math.min(data.page * query.pageSize, data.total)} of ${data.total} bookings`,
                   )}
                 </span>

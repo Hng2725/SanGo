@@ -12,6 +12,7 @@ import {
   type BookingStatus,
   type MyBookingsQuery,
   type OwnerBookingsQuery,
+  type OwnerBookingGroupDto,
   type Paginated,
 } from '@sango/shared';
 import { AppEvents, type BookingEventPayload } from '../../common/events/app-events';
@@ -331,5 +332,77 @@ export class BookingLifecycleService {
       query.page,
       query.pageSize,
     );
+  }
+
+  async listGroupedForOwner(
+    ownerId: string,
+    query: OwnerBookingsQuery,
+  ): Promise<Paginated<OwnerBookingGroupDto>> {
+    const where: Prisma.BookingWhereInput = {
+      court: { venue: { ownerId }, ...(query.venueId ? { venueId: query.venueId } : {}) },
+      ...(query.courtId ? { courtId: query.courtId } : {}),
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.from || query.to
+        ? {
+            startAt: {
+              ...(query.from ? { gte: vnDateMinuteToUtc(query.from, 0) } : {}),
+              ...(query.to ? { lt: vnDateMinuteToUtc(query.to, 1440) } : {}),
+            },
+          }
+        : {}),
+    };
+    if (query.q) {
+      const q = query.q.trim();
+      where.OR = [
+        { code: { contains: q, mode: 'insensitive' } },
+        { contactPhone: { contains: q, mode: 'insensitive' } },
+        { customer: { fullName: { contains: q, mode: 'insensitive' } } },
+      ];
+    }
+
+    // Select only group keys before slicing so a series cannot straddle pages.
+    const matching = await this.prisma.booking.findMany({
+      where,
+      select: { id: true, recurringSeriesId: true },
+      orderBy: [{ startAt: 'desc' }, { id: 'desc' }],
+    });
+    const seen = new Set<string>();
+    const groups = matching.filter((booking) => {
+      const key = booking.recurringSeriesId
+        ? `series:${booking.recurringSeriesId}`
+        : `booking:${booking.id}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    const { skip, take } = toSkipTake(query.page, query.pageSize);
+    const page = groups.slice(skip, skip + take);
+    if (!page.length) return paginate([], groups.length, query.page, query.pageSize);
+    const seriesIds = page.flatMap((item) =>
+      item.recurringSeriesId ? [item.recurringSeriesId] : [],
+    );
+    const singleIds = page.filter((item) => !item.recurringSeriesId).map((item) => item.id);
+    const records = await this.prisma.booking.findMany({
+      where: {
+        court: { venue: { ownerId } },
+        OR: [{ id: { in: singleIds } }, { recurringSeriesId: { in: seriesIds } }],
+      },
+      include: bookingLifecycleInclude,
+      orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
+    });
+    const now = new Date();
+    const mapped = records.map((item) => toBookingListItemDto(item, 'OWNER', now));
+    const result: OwnerBookingGroupDto[] = [];
+    for (const entry of page) {
+      const members = entry.recurringSeriesId
+        ? mapped.filter((booking) => booking.recurringSeriesId === entry.recurringSeriesId)
+        : mapped.filter((booking) => booking.id === entry.id);
+      const representative = members.find((booking) => booking.id === entry.id);
+      if (!representative) continue;
+      result.push(
+        entry.recurringSeriesId ? { ...representative, seriesBookings: members } : representative,
+      );
+    }
+    return paginate(result, groups.length, query.page, query.pageSize);
   }
 }

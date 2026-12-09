@@ -7,6 +7,11 @@ export interface BookingListItemDto extends BookingDto {
   allowedActions: BookingAction[];
 }
 
+/** Một dòng trong danh sách của chủ sân, kèm toàn bộ buổi khi thuộc chuỗi. */
+export interface OwnerBookingGroupDto extends BookingListItemDto {
+  seriesBookings?: BookingListItemDto[];
+}
+
 export interface BookingTimelineItem {
   status: BookingStatus;
   at: string;

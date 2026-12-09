@@ -1,121 +1,170 @@
-.pageGrid {
+.page {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
-}
-
-.report {
+  gap: 18px;
   min-width: 0;
 }
-
-.report :global(.sg-section-heading),
-.rangeButtons {
-  flex-wrap: wrap;
+.settingsPage {
+  max-width: 960px;
+  margin-inline: auto;
 }
-
-.rangeButtons {
+.settingsPage > button {
+  padding-inline: 0;
+}
+.venueFilter :global(.ant-select) {
+  min-width: 200px;
+  max-width: 100%;
+}
+.toolbar,
+.range,
+.rangeButtons,
+.actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
-
-.period,
-.caption {
-  margin: 0 0 16px;
-  color: var(--sg-stone);
-  font-size: 13px;
-}
-
-.totals {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px 36px;
-  margin: 0 0 16px;
-}
-
-.totals dt {
-  color: var(--sg-stone);
-  font-size: 13px;
-}
-
-.totals dd {
-  margin: 2px 0 0;
-  font-size: clamp(20px, 3vw, 32px);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.monthComparison {
-  margin-block-end: 16px;
-  padding: 10px 12px;
+.toolbar {
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
   border: 1px solid var(--sg-line);
+  border-radius: 12px;
+  background: var(--sg-surface);
+}
+.range {
+  min-width: 0;
+}
+.rangeButtons {
+  padding: 4px;
+  gap: 2px;
   border-radius: 8px;
   background: var(--sg-base);
 }
-
-.comparison,
-.comparisonPeriod {
+.actions {
+  color: var(--sg-stone);
+  font-size: 12px;
+}
+.totals {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
   margin: 0;
 }
-
-.comparison {
-  font-weight: 600;
+.totals > div {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--sg-line);
+  border-radius: 12px;
+  background: var(--sg-surface);
+}
+.totals > div:first-child {
+  background: var(--sg-primary);
+  color: white;
+  border-color: var(--sg-primary);
 }
 
-.comparison[data-change='up'] {
-  color: var(--sg-primary);
+:global([data-theme='dark']) .totals > div:first-child {
+  background: var(--sg-night);
+  border-color: var(--sg-line);
 }
-
-.comparison[data-change='down'] {
-  color: var(--sg-logout);
-}
-
-.comparisonPeriod {
-  margin-block-start: 4px;
+.totals dt {
+  font-size: 12px;
   color: var(--sg-stone);
-  font-size: 13px;
 }
-
-.dailyDetails summary {
-  padding-block: 8px;
-  color: var(--sg-primary);
-  font-weight: 500;
-  cursor: pointer;
+.totals > div:first-child dt,
+.totals > div:first-child dd span {
+  color: white;
 }
-
+.totals dd {
+  margin: 6px 0 0;
+  font-size: clamp(20px, 2vw, 29px);
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.totals dd span {
+  display: block;
+  margin-top: 8px;
+  color: var(--sg-stone);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.breakdown {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: stretch;
+}
+.report {
+  min-width: 0;
+}
+.tableWrap {
+  max-height: 400px;
+  overflow-y: auto;
+}
 .dailyRevenue {
   width: 100%;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
-
 .dailyRevenue th,
 .dailyRevenue td {
-  border-block-end: 1px solid var(--sg-line);
-  padding: 8px 10px;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--sg-line);
   text-align: start;
 }
-
-.dailyRevenue thead th {
+.dailyRevenue thead th,
+.dailyRevenue tfoot th,
+.dailyRevenue tfoot td {
   background: var(--sg-base);
-  color: var(--sg-stone);
   font-weight: 600;
 }
-
 .dailyRevenue tbody th {
   font-weight: 400;
 }
-
+.dailyRevenue :is(th, td):nth-child(2) {
+  text-align: center;
+}
 .dailyRevenue :is(th, td):last-child {
   text-align: end;
 }
-
-.dailyRevenue tbody tr:last-child > * {
-  border-block-end: 0;
+.paymentBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--sg-line);
+  border-radius: 12px;
+  background: var(--sg-surface);
+  color: var(--sg-stone);
 }
-
-@media (min-width: 1080px) {
-  .pageGrid {
-    grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
+@media (max-width: 1000px) {
+  .totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .breakdown {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 520px) {
+  .totals {
+    grid-template-columns: 1fr;
+  }
+  .range,
+  .rangeButtons,
+  .range :global(.ant-picker) {
+    width: 100%;
+  }
+  .rangeButtons > button {
+    flex: 1 1 auto;
+  }
+  .dailyRevenue th,
+  .dailyRevenue td {
+    padding: 8px 4px;
+    font-size: 12px;
   }
 }

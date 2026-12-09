@@ -1,6 +1,8 @@
 import { Alert, Avatar, Button, Empty, Skeleton, Typography } from 'antd';
 import {
   CalendarOutlined,
+  CaretDownOutlined,
+  CaretUpOutlined,
   CommentOutlined,
   ExclamationCircleOutlined,
   ReloadOutlined,
@@ -112,29 +114,60 @@ export default function OwnerDashboardPage() {
             </div>
             <div className="scoreboard-grid">
               <div>
-                <small>{tx('Lượt đặt hôm nay', "Today's bookings")}</small>
-                <strong>{data.todayBookings}</strong>
-                <span>{tx('Theo ngày chơi', 'By play date')}</span>
+                <small>{tx('Lượt đặt mới', 'New bookings')}</small>
+                <strong>{data.newBookings}</strong>
+                <span className={data.newBookingsDelta < 0 ? 'scoreboard-down' : 'scoreboard-up'}>
+                  {data.newBookingsDelta < 0 ? <CaretDownOutlined /> : <CaretUpOutlined />}
+                  {tx(
+                    `${Math.abs(data.newBookingsDelta)} so với hôm qua`,
+                    `${Math.abs(data.newBookingsDelta)} vs yesterday`,
+                  )}
+                </span>
               </div>
               <div>
                 <small>{tx('Tỉ lệ lấp sân', 'Occupancy rate')}</small>
-                <strong>–</strong>
-                <span>{tx('Chưa có số liệu', 'No data yet')}</span>
+                <strong>
+                  {data.occupancyRate == null ? '–' : `${Math.round(data.occupancyRate * 100)}%`}
+                </strong>
+                {data.occupancyRate == null ? (
+                  <span>{tx('Chưa có khung giờ hoạt động', 'No operating slots today')}</span>
+                ) : (
+                  <div
+                    className="scoreboard-meter"
+                    role="progressbar"
+                    aria-label={tx('Tỉ lệ lấp sân hôm nay', "Today's occupancy rate")}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(data.occupancyRate * 100)}
+                  >
+                    <span style={{ width: `${Math.round(data.occupancyRate * 100)}%` }} />
+                  </div>
+                )}
               </div>
               <div>
                 <small>{tx('Doanh thu hôm nay', "Today's revenue")}</small>
-                <strong>
-                  {revenue.isError || !revenue.currentData
-                    ? '–'
-                    : formatCompactCurrency(points.at(-1)?.revenue ?? 0, language)}
-                </strong>
-                <span>{tx('Từ các đơn đã hoàn thành', 'From completed bookings')}</span>
+                <strong>{formatCompactCurrency(data.todayRevenue, language)}</strong>
+                {data.revenueDeltaPct == null ? (
+                  <span>{tx('Hôm qua chưa có doanh thu', 'No revenue yesterday')}</span>
+                ) : (
+                  <span className={data.revenueDeltaPct < 0 ? 'scoreboard-down' : 'scoreboard-up'}>
+                    {data.revenueDeltaPct < 0 ? <CaretDownOutlined /> : <CaretUpOutlined />}
+                    {tx(
+                      `${Math.abs(data.revenueDeltaPct)}% so với hôm qua`,
+                      `${Math.abs(data.revenueDeltaPct)}% vs yesterday`,
+                    )}
+                  </span>
+                )}
               </div>
               <div>
                 <small>{tx('Đơn chờ chủ sân xác nhận', 'Pending confirmation')}</small>
                 <strong>{data.pendingCount}</strong>
                 <span className="scoreboard-down">
-                  <ExclamationCircleOutlined /> {tx('Cần xử lý sớm', 'Needs prompt action')}
+                  <ExclamationCircleOutlined />{' '}
+                  {tx(
+                    `${data.startingSoon} đơn sắp tới giờ chơi`,
+                    `${data.startingSoon} bookings starting soon`,
+                  )}
                 </span>
               </div>
             </div>

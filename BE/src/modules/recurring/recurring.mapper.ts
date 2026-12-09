@@ -14,7 +14,16 @@ export const recurringSeriesInclude = {
     },
   },
   bookings: {
-    select: { status: true, payment: { select: paymentStatusSelect } },
+    select: {
+      id: true,
+      code: true,
+      startAt: true,
+      endAt: true,
+      totalPrice: true,
+      status: true,
+      payment: { select: paymentStatusSelect },
+    },
+    orderBy: { startAt: 'asc' },
   },
 } satisfies Prisma.RecurringSeriesInclude;
 
@@ -63,6 +72,11 @@ export function toRecurringSeriesDto(series: RecurringSeriesRecord): RecurringSe
     weeks: series.weeks,
     status: series.status,
     createdAt: series.createdAt.toISOString(),
+    bookings: series.bookings.map((booking) => ({
+      ...booking,
+      startAt: booking.startAt.toISOString(),
+      endAt: booking.endAt.toISOString(),
+    })),
     bookingStats: stats,
     payment: payment ? toPaymentStatus(payment, new Date()) : undefined,
   };

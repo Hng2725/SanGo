@@ -1,8 +1,8 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from 'antd';
 import { http, HttpResponse } from 'msw';
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import type { OwnerPaymentSettingsInput } from '@sango/shared';
 import { server } from '@/test/msw/server';
 import { renderWithProviders } from '@/test/test-utils';
@@ -25,6 +25,33 @@ const auth = {
   accessToken: 'test-token',
   status: 'authenticated',
 } as const;
+
+it('gọi trở về sau khi lưu thành công', async () => {
+  const onSaved = vi.fn();
+  server.use(
+    http.get(path, () => HttpResponse.json({ data: saved })),
+    http.put(path, () => HttpResponse.json({ data: saved })),
+  );
+  const user = userEvent.setup();
+  renderWithProviders(<App><OwnerPaymentSettings onSaved={onSaved} /></App>, { preloadedState: { auth } });
+  await screen.findByLabelText(/Số tài khoản/);
+  await user.click(screen.getByRole('button', { name: 'Lưu thông tin chuyển khoản' }));
+  await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+}, 20000);
+
+it('không trở về khi lưu thất bại', async () => {
+  const onSaved = vi.fn();
+  server.use(
+    http.get(path, () => HttpResponse.json({ data: saved })),
+    http.put(path, () => HttpResponse.json({ message: 'Lưu thất bại' }, { status: 500 })),
+  );
+  const user = userEvent.setup();
+  renderWithProviders(<App><OwnerPaymentSettings onSaved={onSaved} /></App>, { preloadedState: { auth } });
+  await screen.findByLabelText(/Số tài khoản/);
+  await user.click(screen.getByRole('button', { name: 'Lưu thông tin chuyển khoản' }));
+  expect(await screen.findByText('Không kết nối được máy chủ')).toBeVisible();
+  expect(onSaved).not.toHaveBeenCalled();
+}, 20000);
 
 beforeEach(() => {
   server.use(

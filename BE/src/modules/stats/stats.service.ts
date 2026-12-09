@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
+  addDaysToDateStr,
+  MAX_CLOSE_MINUTE,
   toVnParts,
   vnDateMinuteToUtc,
   type OwnerSummaryDto,
@@ -9,6 +11,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { VenuesService } from '../venues/venues.service';
 import { groupRevenue } from './revenue-grouping';
+import { generateDaySlots } from '../availability/slot-generator';
 
 @Injectable()
 export class StatsService {
@@ -71,7 +74,20 @@ export class StatsService {
     const monthStartStr = `${dateStr.slice(0, 7)}-01`;
     const monthStart = vnDateMinuteToUtc(monthStartStr, 0);
 
-    const [todayBookings, pendingCount, monthAgg, venues] = await Promise.all([
+    const yesterdayStart = vnDateMinuteToUtc(addDaysToDateStr(dateStr, -1), 0);
+    const ownerCourt = { venue: { ownerId } };
+    const [
+      todayBookings,
+      pendingCount,
+      monthAgg,
+      venues,
+      newBookings,
+      yesterdayBookings,
+      todayRevenue,
+      yesterdayRevenue,
+      startingSoon,
+      courts,
+    ] = await Promise.all([
       this.prisma.booking.count({
         where: {
           court: { venue: { ownerId } },
@@ -97,7 +113,60 @@ export class StatsService {
         where: { ownerId },
         select: { avgRating: true, reviewCount: true },
       }),
+      this.prisma.booking.count({
+        where: { court: ownerCourt, createdAt: { gte: todayStart, lt: todayEnd } },
+      }),
+      this.prisma.booking.count({
+        where: { court: ownerCourt, createdAt: { gte: yesterdayStart, lt: todayStart } },
+      }),
+      this.prisma.booking.aggregate({
+        where: {
+          court: ownerCourt,
+          status: { in: ['CONFIRMED', 'COMPLETED'] },
+          startAt: { gte: todayStart, lt: todayEnd },
+        },
+        _sum: { totalPrice: true },
+      }),
+      this.prisma.booking.aggregate({
+        where: {
+          court: ownerCourt,
+          status: { in: ['CONFIRMED', 'COMPLETED'] },
+          startAt: { gte: yesterdayStart, lt: todayStart },
+        },
+        _sum: { totalPrice: true },
+      }),
+      this.prisma.booking.count({
+        where: {
+          court: ownerCourt,
+          status: 'PENDING',
+          startAt: { gte: now, lte: new Date(now.getTime() + 3 * 3600000) },
+        },
+      }),
+      this.prisma.court.findMany({
+        where: { isActive: true, venue: { ownerId, status: 'ACTIVE' } },
+        select: {
+          venue: { select: { openingHours: true } },
+          slotLocks: {
+            where: {
+              startAt: { gte: todayStart, lt: vnDateMinuteToUtc(dateStr, MAX_CLOSE_MINUTE) },
+              booking: { status: { in: ['PENDING', 'CONFIRMED', 'COMPLETED'] } },
+            },
+            select: { startAt: true },
+          },
+        },
+      }),
     ]);
+
+    let totalSlots = 0;
+    let bookedSlots = 0;
+    for (const court of courts) {
+      const slots = generateDaySlots(court.venue.openingHours, dateStr);
+      const occupied = new Set(court.slotLocks.map((lock) => lock.startAt.getTime()));
+      totalSlots += slots.length;
+      bookedSlots += slots.filter((slot) => occupied.has(slot.startAt.getTime())).length;
+    }
+    const todayAmount = todayRevenue._sum.totalPrice ?? 0;
+    const yesterdayAmount = yesterdayRevenue._sum.totalPrice ?? 0;
 
     const totalReviews = venues.reduce((sum, v) => sum + v.reviewCount, 0);
     const weightedRating =
@@ -114,6 +183,14 @@ export class StatsService {
       pendingCount,
       monthRevenue: monthAgg._sum.totalPrice ?? 0,
       avgRating: weightedRating,
+      newBookings,
+      newBookingsDelta: newBookings - yesterdayBookings,
+      occupancyRate: totalSlots ? bookedSlots / totalSlots : null,
+      todayRevenue: todayAmount,
+      revenueDeltaPct: yesterdayAmount
+        ? Math.round(((todayAmount - yesterdayAmount) / yesterdayAmount) * 100)
+        : null,
+      startingSoon,
     };
   }
 }

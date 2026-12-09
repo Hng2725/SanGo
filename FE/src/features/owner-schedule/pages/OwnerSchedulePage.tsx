@@ -89,7 +89,6 @@ export function OwnerSchedulePage() {
     { skip: !venueId || viewMode !== 'day', pollingInterval: 30000 },
   );
   const [bookingId, setBookingId] = useState<string | null>(null);
-
   useEffect(() => {
     if (!isExpanded) return;
     const previousOverflow = document.body.style.overflow;

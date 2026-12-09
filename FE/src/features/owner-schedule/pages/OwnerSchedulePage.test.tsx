@@ -44,6 +44,28 @@ it('allows dragging the owner grid without opening the booking and opens it on a
                     customerName: 'Khách An',
                   },
                 },
+                {
+                  startAt: `${weekStart}T02:00:00.000Z`,
+                  endAt: `${weekStart}T03:00:00.000Z`,
+                  minuteOfDay: 540,
+                  status: 'BOOKED',
+                  price: 150000,
+                  label: null,
+                  booking: {
+                    id: 'booking-1',
+                    code: 'SGTEST',
+                    status: 'PENDING',
+                    customerName: 'Khách An',
+                  },
+                },
+                {
+                  startAt: `${weekStart}T03:00:00.000Z`,
+                  endAt: `${weekStart}T04:00:00.000Z`,
+                  minuteOfDay: 600,
+                  status: 'AVAILABLE',
+                  price: 150000,
+                  label: null,
+                },
               ],
             },
           ],
@@ -70,7 +92,13 @@ it('allows dragging the owner grid without opening the booking and opens it on a
     }),
   );
   renderWithProviders(<OwnerSchedulePage />);
-  const slot = await screen.findByRole('button', { name: /Khung 08:00 - Khách An/ });
+  const slot = await screen.findByRole(
+    'button',
+    { name: /Khung 08:00 - Khách An - Chờ xác nhận/ },
+    { timeout: 5000 },
+  );
+  expect(screen.getAllByRole('button', { name: /Khách An/ })).toHaveLength(2);
+  expect(screen.getAllByText('Chờ xác nhận').length).toBeGreaterThanOrEqual(1);
   const viewport = screen.getByRole('region', { name: 'Lịch sân theo tuần' });
   Object.defineProperties(viewport, {
     clientWidth: { value: 480 },

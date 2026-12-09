@@ -39,6 +39,7 @@ describe('RecurringService', () => {
     } as unknown as jest.Mocked<BookingsService>;
     slotLockService = {
       findLocked: jest.fn().mockResolvedValue([]),
+      purgeExpiredHoldLocks: jest.fn().mockResolvedValue(undefined),
     } as unknown as jest.Mocked<SlotLockService>;
     pricingService = {
       quote: jest.fn().mockResolvedValue({ total: 150_000, breakdown: [] }),
@@ -119,6 +120,68 @@ describe('RecurringService', () => {
         transfer: null,
         totalPrice: 300_000,
       });
+    });
+
+    it('holds each reviewed date with the same five-minute expiry', async () => {
+      prisma.bookingHold.create
+        .mockResolvedValueOnce({ id: 'hold-1' } as never)
+        .mockResolvedValueOnce({ id: 'hold-2' } as never);
+      const dates = ['2026-12-01', '2026-12-08'];
+      const result = await service.holdPayment('cust-1', {
+        ...input,
+        expectedDates: dates,
+        expectedTotalPrice: 300_000,
+      });
+      expect(result).toMatchObject({
+        holdIds: ['hold-1', 'hold-2'],
+        expiresAt: '2026-11-28T03:05:00.000Z',
+        availableDates: dates,
+      });
+      expect(prisma.slotLock.createMany.mock.calls.map(([args]) => args.data)).toEqual(
+        dates.map((date, index) => [
+          {
+            courtId: 'court-1',
+            holdId: `hold-${index + 1}`,
+            expiresAt: new Date(result.expiresAt),
+            startAt: new Date(`${date}T11:00:00.000Z`),
+          },
+        ]),
+      );
+    });
+
+    it('holds and charges only the dates selected by the customer', async () => {
+      prisma.bookingHold.create.mockResolvedValueOnce({ id: 'hold-selected' } as never);
+      const result = await service.holdPayment('cust-1', {
+        ...input,
+        skipConflicts: true,
+        expectedDates: ['2026-12-08'],
+        expectedTotalPrice: 150_000,
+      });
+      expect(result.availableDates).toEqual(['2026-12-08']);
+      expect(result.skippedDates).toEqual(['2026-12-01']);
+      expect(result.totalPrice).toBe(150_000);
+      expect(prisma.slotLock.createMany.mock.calls).toHaveLength(1);
+    });
+
+    it('passes the reviewed hold into booking creation and stops if it has expired', async () => {
+      prisma.recurringSeries.create.mockResolvedValue({ id: 'series-1' } as never);
+      const expired = new Error('expired hold');
+      bookingsService.createBookingInTx.mockRejectedValueOnce(expired);
+      await expect(
+        service.create('cust-1', {
+          ...input,
+          weeks: 1,
+          contactPhone: '0901234567',
+          holdIds: ['hold-1'],
+          expectedDates: ['2026-12-01'],
+          expectedTotalPrice: 150_000,
+        }),
+      ).rejects.toBe(expired);
+      expect(bookingsService.createBookingInTx.mock.calls).toEqual([
+        [prisma, 'cust-1', expect.objectContaining({ holdId: 'hold-1' }), expect.anything()],
+      ]);
+      expect(slotLockService.findLocked.mock.calls).toHaveLength(0);
+      expect(eventEmitter.emit.mock.calls).toHaveLength(0);
     });
 
     it('blocks transfer details for a conflict without skipping or no available date', async () => {
@@ -268,7 +331,18 @@ describe('RecurringService', () => {
         sport: 'FOOTBALL',
         venue: { id: 'venue-1', name: 'Sân A', slug: 'san-a', address: '123 A', ownerId: 'o1' },
       },
-      bookings: [{ status: 'PENDING' }, { status: 'PENDING' }],
+      bookings: [
+        {
+          status: 'PENDING',
+          startAt: new Date('2026-12-01T11:00:00Z'),
+          endAt: new Date('2026-12-01T12:00:00Z'),
+        },
+        {
+          status: 'PENDING',
+          startAt: new Date('2026-12-08T11:00:00Z'),
+          endAt: new Date('2026-12-08T12:00:00Z'),
+        },
+      ],
     } as never);
     prisma.booking.findMany.mockResolvedValue([] as never);
 
@@ -336,7 +410,10 @@ describe('RecurringService', () => {
         sport: 'FOOTBALL',
         venue: { id: 'venue-1', name: 'Sân A', slug: 'san-a', address: '123 A', ownerId: 'o1' },
       },
-      bookings: [{ status: 'CANCELLED' }, { status: 'CONFIRMED' }],
+      bookings: [
+        { status: 'CANCELLED', startAt: farFuture, endAt: new Date(farFuture.getTime() + 3600000) },
+        { status: 'CONFIRMED', startAt: tooClose, endAt: new Date(tooClose.getTime() + 3600000) },
+      ],
     } as never);
 
     const res = await service.cancelSeries('series-1', customer);
@@ -365,7 +442,18 @@ describe('RecurringService', () => {
         sport: 'FOOTBALL',
         venue: { id: 'venue-1', name: 'Sân A', slug: 'san-a', address: 'A' },
       },
-      bookings: [{ status: 'CONFIRMED' }, { status: 'CONFIRMED' }],
+      bookings: [
+        {
+          status: 'CONFIRMED',
+          startAt: new Date('2026-12-01T11:00:00Z'),
+          endAt: new Date('2026-12-01T12:00:00Z'),
+        },
+        {
+          status: 'CONFIRMED',
+          startAt: new Date('2026-12-08T11:00:00Z'),
+          endAt: new Date('2026-12-08T12:00:00Z'),
+        },
+      ],
       createdAt: new Date('2026-11-27T10:00:00Z'),
     } as never);
     let committed = false;
