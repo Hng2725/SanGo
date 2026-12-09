@@ -1,10 +1,14 @@
-import { ArrowLeftOutlined } from '@ant-design/icons';
-import { Alert, App, Button, Input, Modal, Skeleton, Timeline, Tooltip } from 'antd';
+import { ArrowLeftOutlined, UploadOutlined } from '@ant-design/icons';
+import { Alert, App, Button, Input, Modal, Skeleton, Space, Timeline, Tooltip, Upload } from 'antd';
 import {
-  COMPLAINT_STATUS_LABELS,
+  COMPLAINT_OPEN_STATUSES,
+  MAX_COMPLAINT_ATTACHMENTS,
+  MAX_COMPLAINT_IMAGE_BYTES,
+  MAX_COMPLAINT_VIDEO_BYTES,
   canAppealComplaint,
   formatMinute,
   toVnParts,
+  type UploadedComplaintAttachmentDto,
 } from '@sango/shared';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -20,14 +24,22 @@ import { RescheduleBookingModal } from '../components/RescheduleBookingModal';
 import { useCancelBookingMutation, useGetBookingQuery } from '../api/myBookingsApi';
 import { CustomerPaymentStatus } from '@/features/booking';
 import { RatingStars, ReviewForm } from '@/features/reviews';
-import { ComplaintForm } from '@/features/complaints';
+import {
+  ComplaintAttachment,
+  ComplaintForm,
+  getComplaintEligibilityMessage,
+  getComplaintStatusLabel,
+} from '@/features/complaints';
 import {
   useAppealComplaintMutation,
+  useRemoveComplaintAttachmentMutation,
   useSupplementComplaintMutation,
+  useUploadComplaintAttachmentMutation,
 } from '@/features/complaints/api/complaintsApi';
 import styles from './BookingDetailPage.module.css';
 
 function BookingTimeRange({ startAt, endAt }: { startAt: string; endAt: string }) {
+  const { tx } = useLanguage();
   const start = toVnParts(new Date(startAt));
   const end = toVnParts(new Date(endAt));
 
@@ -35,10 +47,10 @@ function BookingTimeRange({ startAt, endAt }: { startAt: string; endAt: string }
     return (
       <span className={styles.timeRange}>
         <span>
-          Từ <time dateTime={startAt}>{formatDateTime(startAt)}</time>
+          {tx('Từ', 'From')} <time dateTime={startAt}>{formatDateTime(startAt)}</time>
         </span>
         <span>
-          Đến <time dateTime={endAt}>{formatDateTime(endAt)}</time>
+          {tx('Đến', 'To')} <time dateTime={endAt}>{formatDateTime(endAt)}</time>
         </span>
       </span>
     );
@@ -69,8 +81,11 @@ export default function BookingDetailPage() {
   const [complaintOpen, setComplaintOpen] = useState(false);
   const [renderedAt] = useState(() => Date.now());
   const [complaintText, setComplaintText] = useState('');
+  const [supplementFiles, setSupplementFiles] = useState<UploadedComplaintAttachmentDto[]>([]);
   const [appeal] = useAppealComplaintMutation();
   const [supplement] = useSupplementComplaintMutation();
+  const [uploadAttachment, uploadAttachmentState] = useUploadComplaintAttachmentMutation();
+  const [removeAttachment, removeAttachmentState] = useRemoveComplaintAttachmentMutation();
   const booking = useGetBookingQuery(id, { skip: !id });
   const [cancel, cancelState] = useCancelBookingMutation();
   useDocumentTitle(
@@ -81,7 +96,7 @@ export default function BookingDetailPage() {
 
   if (booking.isLoading) return <Skeleton active />;
   if (booking.isError || !booking.data)
-    return <Alert type="error" title={getErrorMessage(booking.error)} />;
+    return <Alert type="error" title={getErrorMessage(booking.error, language)} />;
   const detail = booking.data;
   const isPaidOrConfirmed =
     detail.status === 'CONFIRMED' || detail.payment?.status === 'PAID';
@@ -98,6 +113,33 @@ export default function BookingDetailPage() {
   const canComplain =
     detail.complaintEligibility?.allowed ?? detail.allowedActions.includes('COMPLAIN');
   const complaint = detail.activeComplaint;
+  const hasOpenComplaint = Boolean(
+    complaint && COMPLAINT_OPEN_STATUSES.includes(complaint.status),
+  );
+
+  const addSupplementFile = async (file: File) => {
+    const isImage = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type);
+    const isVideo = ['video/mp4', 'video/webm', 'video/quicktime'].includes(file.type);
+    if (
+      (!isImage && !isVideo) ||
+      !file.size ||
+      file.size > (isImage ? MAX_COMPLAINT_IMAGE_BYTES : MAX_COMPLAINT_VIDEO_BYTES)
+    ) {
+      void message.error(
+        tx(
+          'Chọn ảnh JPG, PNG, WebP tối đa 5 MB hoặc video MP4, WebM, MOV tối đa 50 MB',
+          'Choose a JPG, PNG, or WebP image (max 5 MB) or an MP4, WebM, or MOV video (max 50 MB)',
+        ),
+      );
+      return;
+    }
+    try {
+      const uploaded = await uploadAttachment(file).unwrap();
+      setSupplementFiles((prev) => [...prev, uploaded]);
+    } catch (error) {
+      void message.error(getErrorMessage(error, language));
+    }
+  };
 
   const submitCancel = async () => {
     try {
@@ -227,7 +269,7 @@ export default function BookingDetailPage() {
               )}
             />
           )}
-          {(canReschedule || canCancel || canReview || !complaint || detail.recurringSeriesId) && (
+          {(canReschedule || canCancel || canReview || !hasOpenComplaint || detail.recurringSeriesId) && (
             <div className={styles.actions}>
               {canReschedule && (
                 <Button onClick={() => setRescheduleOpen(true)}>
@@ -244,8 +286,18 @@ export default function BookingDetailPage() {
                   {tx('Đánh giá', 'Write a review')}
                 </Button>
               )}
-              {!complaint && (
-                <Tooltip title={!canComplain ? detail.complaintEligibility?.message : undefined}>
+              {!hasOpenComplaint && (
+                <Tooltip
+                  title={
+                    !canComplain
+                      ? getComplaintEligibilityMessage(
+                          detail.complaintEligibility?.reason,
+                          detail.complaintEligibility?.message,
+                          language,
+                        )
+                      : undefined
+                  }
+                >
                   <span>
                     <Button disabled={!canComplain} onClick={() => setComplaintOpen(true)}>
                       {tx('Khiếu nại', 'File a complaint')}
@@ -254,17 +306,24 @@ export default function BookingDetailPage() {
                 </Tooltip>
               )}
               {detail.recurringSeriesId && (
-                <Link to="/me/recurring">Đơn trong chuỗi lịch cố định</Link>
+                <Link to="/me/recurring">
+                  {tx('Đơn trong chuỗi lịch cố định', 'Part of a recurring booking series')}
+                </Link>
               )}
             </div>
           )}
         </Section>
         {complaint && (
-          <Section title="Khiếu nại của bạn">
+          <Section title={tx('Khiếu nại của bạn', 'Your complaint')}>
             <p>
-              <strong>{complaint.code}</strong> · {COMPLAINT_STATUS_LABELS[complaint.status]}
+              <strong>{complaint.code}</strong> ·{' '}
+              {getComplaintStatusLabel(complaint.status, language)}
             </p>
-            {complaint.latestResponse && <p>Phản hồi mới nhất: {complaint.latestResponse}</p>}
+            {complaint.latestResponse && (
+              <p>
+                {tx('Phản hồi mới nhất:', 'Latest response:')} {complaint.latestResponse}
+              </p>
+            )}
             {(complaint.status === 'WAITING_CUSTOMER' ||
               canAppealComplaint({
                 status: complaint.status,
@@ -275,34 +334,92 @@ export default function BookingDetailPage() {
               <>
                 <Input.TextArea
                   aria-label={
-                    complaint.status === 'WAITING_CUSTOMER' ? 'Thông tin bổ sung' : 'Lý do phản đối'
+                    complaint.status === 'WAITING_CUSTOMER'
+                      ? tx('Thông tin bổ sung', 'Additional information')
+                      : tx('Lý do phản đối', 'Appeal reason')
                   }
                   value={complaintText}
                   onChange={(event) => setComplaintText(event.target.value)}
-                  maxLength={1000}
+                  maxLength={complaint.status === 'WAITING_CUSTOMER' ? 2000 : 1000}
                   showCount
                 />
+                {complaint.status === 'WAITING_CUSTOMER' && (
+                  <div style={{ marginTop: 8, marginBottom: 8 }}>
+                    <Upload
+                      showUploadList={false}
+                      accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
+                      beforeUpload={(file) => {
+                        void addSupplementFile(file);
+                        return false;
+                      }}
+                      disabled={
+                        supplementFiles.length >= MAX_COMPLAINT_ATTACHMENTS ||
+                        uploadAttachmentState.isLoading ||
+                        removeAttachmentState.isLoading
+                      }
+                    >
+                      <Button
+                        icon={<UploadOutlined />}
+                        size="small"
+                        loading={uploadAttachmentState.isLoading}
+                      >
+                        {tx('Thêm minh chứng', 'Add evidence')}
+                      </Button>
+                    </Upload>
+                    {supplementFiles.length > 0 && (
+                      <Space orientation="vertical" style={{ display: 'flex', marginTop: 8 }}>
+                        {supplementFiles.map((file) => (
+                          <div key={file.url}>
+                            <ComplaintAttachment {...file} /> <span>{file.fileName}</span>{' '}
+                            <Button
+                              size="small"
+                              disabled={removeAttachmentState.isLoading}
+                              onClick={() => {
+                                void removeAttachment(file.url)
+                                  .unwrap()
+                                  .then(() =>
+                                    setSupplementFiles((prev) =>
+                                      prev.filter((item) => item.url !== file.url),
+                                    ),
+                                  )
+                                  .catch((error: unknown) => {
+                                    void message.error(getErrorMessage(error, language));
+                                  });
+                              }}
+                            >
+                              {tx('Xóa', 'Remove')}
+                            </Button>
+                          </div>
+                        ))}
+                      </Space>
+                    )}
+                  </div>
+                )}
                 <Button
+                  disabled={uploadAttachmentState.isLoading || removeAttachmentState.isLoading}
                   onClick={() => {
                     const action =
                       complaint.status === 'WAITING_CUSTOMER'
                         ? supplement({
                             id: complaint.id,
-                            input: { content: complaintText, attachments: [] },
+                            input: { content: complaintText, attachments: supplementFiles },
                           })
                         : appeal({ id: complaint.id, input: { reason: complaintText } });
                     void action
                       .unwrap()
                       .then(() => {
                         setComplaintText('');
-                        void message.success('Đã gửi thông tin');
+                        setSupplementFiles([]);
+                        void message.success(tx('Đã gửi thông tin', 'Information submitted'));
                       })
                       .catch((error: unknown) => {
-                        void message.error(getErrorMessage(error));
+                        void message.error(getErrorMessage(error, language));
                       });
                   }}
                 >
-                  {complaint.status === 'WAITING_CUSTOMER' ? 'Gửi bổ sung' : 'Phản đối kết quả'}
+                  {complaint.status === 'WAITING_CUSTOMER'
+                    ? tx('Gửi bổ sung', 'Submit details')
+                    : tx('Phản đối kết quả', 'Appeal resolution')}
                 </Button>
               </>
             )}
@@ -314,8 +431,8 @@ export default function BookingDetailPage() {
               <table className={styles.priceTable} aria-label={tx('Chi tiết giá', 'Price breakdown')}>
                 <thead>
                   <tr>
-                    <th scope="col">Khung giờ</th>
-                    <th scope="col">Số tiền</th>
+                    <th scope="col">{tx('Khung giờ', 'Time slot')}</th>
+                    <th scope="col">{tx('Số tiền', 'Amount')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -331,7 +448,9 @@ export default function BookingDetailPage() {
                 </tbody>
               </table>
             ) : (
-              <p className={styles.empty}>Chưa có chi tiết giá.</p>
+              <p className={styles.empty}>
+                {tx('Chưa có chi tiết giá.', 'No price breakdown available.')}
+              </p>
             )}
           </Section>
           <Section title={tx('Lịch sử trạng thái', 'Status history')}>
@@ -353,7 +472,9 @@ export default function BookingDetailPage() {
                 }))}
               />
             ) : (
-              <p className={styles.empty}>Chưa có cập nhật trạng thái.</p>
+              <p className={styles.empty}>
+                {tx('Chưa có cập nhật trạng thái.', 'No status updates yet.')}
+              </p>
             )}
           </Section>
         </div>
@@ -372,24 +493,27 @@ export default function BookingDetailPage() {
         )}
       </div>
       <Modal
-        title="Hủy đơn"
+        title={tx('Hủy đơn', 'Cancel booking')}
         open={cancelOpen}
         confirmLoading={cancelState.isLoading}
-        okText="Xác nhận hủy"
-        cancelText="Đóng"
+        okText={tx('Xác nhận hủy', 'Confirm cancellation')}
+        cancelText={tx('Đóng', 'Close')}
         onCancel={() => setCancelOpen(false)}
         onOk={() => void submitCancel()}
       >
         {(cancelError || cancelState.isError) && (
-          <Alert type="error" title={cancelError ?? getErrorMessage(cancelState.error)} />
+          <Alert
+            type="error"
+            title={cancelError ?? getErrorMessage(cancelState.error, language)}
+          />
         )}
         <Input.TextArea
-          aria-label="Lý do hủy (không bắt buộc)"
+          aria-label={tx('Lý do hủy (không bắt buộc)', 'Cancellation reason (optional)')}
           maxLength={300}
           showCount
           value={reason}
           onChange={(event) => setReason(event.target.value)}
-          placeholder="Lý do hủy (không bắt buộc)"
+          placeholder={tx('Lý do hủy (không bắt buộc)', 'Cancellation reason (optional)')}
         />
       </Modal>
       <RescheduleBookingModal

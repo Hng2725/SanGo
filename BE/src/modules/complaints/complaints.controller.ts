@@ -41,6 +41,7 @@ export class ComplaintsController {
 
   @Post('complaints/attachments')
   @Roles('CUSTOMER')
+  @RateLimit(20, 3600)
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { files: 1, fileSize: MAX_COMPLAINT_VIDEO_BYTES + 1 },

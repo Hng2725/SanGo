@@ -48,6 +48,25 @@ describe('complaint-status-machine', () => {
 
     expect(
       evaluateComplaintEligibility({
+        status: 'NO_SHOW',
+        startAt,
+        now: new Date('2027-01-31T08:00:00.000Z'),
+        hasOpenComplaint: false,
+      }),
+    ).toMatchObject({ allowed: false, reason: 'PENDING_STATUS' });
+
+    expect(
+      evaluateComplaintEligibility({
+        status: 'COMPLETED',
+        startAt,
+        now: new Date('2027-01-31T08:00:00.000Z'),
+        hasOpenComplaint: false,
+        isWalkIn: true,
+      }),
+    ).toMatchObject({ allowed: false, reason: 'PENDING_STATUS' });
+
+    expect(
+      evaluateComplaintEligibility({
         status: 'CONFIRMED',
         startAt,
         now: new Date('2027-01-31T06:59:00.000Z'),

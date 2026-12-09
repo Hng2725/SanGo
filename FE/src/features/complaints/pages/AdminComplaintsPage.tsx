@@ -14,9 +14,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import dayjs from 'dayjs';
 import {
   COMPLAINT_STATUSES,
-  COMPLAINT_STATUS_LABELS,
   COMPLAINT_TYPES,
-  COMPLAINT_TYPE_LABELS,
   COMPLAINT_TRANSITIONS,
   getComplaintSlaInfo,
   type ComplaintStatus,
@@ -24,6 +22,7 @@ import {
 } from '@sango/shared';
 import { useListOwnerVenuesQuery } from '@/features/owner-venues';
 import { getErrorMessage } from '@/common/api/errors';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { formatDateTime } from '@/common/utils/format';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -32,10 +31,16 @@ import {
   useGetComplaintVenueOptionsQuery,
 } from '../api/complaintsApi';
 import { useComplaintClock } from '../hooks/useComplaintClock';
+import {
+  getComplaintSlaLabel,
+  getComplaintStatusLabel,
+  getComplaintTypeLabel,
+} from '../utils/complaintLabels';
 import './AdminComplaintsPage.css';
 
 export default function AdminComplaintsPage() {
-  useDocumentTitle('Quản lý khiếu nại');
+  const { language, tx } = useLanguage();
+  useDocumentTitle(tx('Quản lý khiếu nại', 'Complaint management'));
   const role = useLocation().pathname.startsWith('/owner') ? 'owner' : 'admin';
   const navigate = useNavigate();
   const now = useComplaintClock();
@@ -70,39 +75,48 @@ export default function AdminComplaintsPage() {
   return (
     <div className="admin-complaints-page">
       <PageHeader
-        title="Quản lý khiếu nại"
-        description="Tiếp nhận và theo dõi phản ánh của khách hàng."
+        title={tx('Quản lý khiếu nại', 'Complaint management')}
+        description={tx(
+          'Tiếp nhận và theo dõi phản ánh của khách hàng.',
+          'Receive and track customer complaints.',
+        )}
       />
       <div className="complaint-filters">
         <Input.Search
-          aria-label="Tìm khiếu nại"
-          placeholder="Tìm mã khiếu nại, mã đơn, tên khách"
+          aria-label={tx('Tìm khiếu nại', 'Search complaints')}
+          placeholder={tx(
+            'Tìm mã khiếu nại, mã đơn, tên khách',
+            'Search complaint code, booking code, customer',
+          )}
           defaultValue={params.get('q') ?? ''}
           allowClear
           onSearch={(value) => update('q', value)}
         />
         <Select
-          aria-label="Lọc trạng thái"
-          placeholder="Tất cả trạng thái"
+          aria-label={tx('Lọc trạng thái', 'Filter by status')}
+          placeholder={tx('Tất cả trạng thái', 'All statuses')}
           allowClear
           value={status}
           onChange={(value: ComplaintStatus | undefined) => update('status', value)}
           options={COMPLAINT_STATUSES.map((value) => ({
             value,
-            label: COMPLAINT_STATUS_LABELS[value],
+            label: getComplaintStatusLabel(value, language),
           }))}
         />
         <Select
-          aria-label="Lọc loại khiếu nại"
-          placeholder="Tất cả loại"
+          aria-label={tx('Lọc loại khiếu nại', 'Filter by complaint type')}
+          placeholder={tx('Tất cả loại', 'All types')}
           allowClear
           value={type}
           onChange={(value: ComplaintType | undefined) => update('type', value)}
-          options={COMPLAINT_TYPES.map((value) => ({ value, label: COMPLAINT_TYPE_LABELS[value] }))}
+          options={COMPLAINT_TYPES.map((value) => ({
+            value,
+            label: getComplaintTypeLabel(value, language),
+          }))}
         />
         <Select
-          aria-label="Lọc cụm sân"
-          placeholder="Tất cả cụm sân"
+          aria-label={tx('Lọc cụm sân', 'Filter by venue')}
+          placeholder={tx('Tất cả cụm sân', 'All venues')}
           allowClear
           value={params.get('venueId') || undefined}
           onChange={(value: string | undefined) => update('venueId', value)}
@@ -112,7 +126,7 @@ export default function AdminComplaintsPage() {
           }))}
         />
         <DatePicker.RangePicker
-          aria-label="Khoảng ngày gửi"
+          aria-label={tx('Khoảng ngày gửi', 'Submitted date range')}
           format="DD/MM/YYYY"
           value={
             params.get('from') && params.get('to')
@@ -139,11 +153,11 @@ export default function AdminComplaintsPage() {
         <Alert
           type="error"
           showIcon
-          title={getErrorMessage(result.error)}
-          action={<Button onClick={() => void result.refetch()}>Thử lại</Button>}
+          title={getErrorMessage(result.error, language)}
+          action={<Button onClick={() => void result.refetch()}>{tx('Thử lại', 'Retry')}</Button>}
         />
       ) : !result.data?.items.length ? (
-        <Empty description="Chưa có khiếu nại phù hợp." />
+        <Empty description={tx('Chưa có khiếu nại phù hợp.', 'No matching complaints found.')} />
       ) : (
         <>
           <Table
@@ -156,10 +170,16 @@ export default function AdminComplaintsPage() {
               style: { cursor: 'pointer' },
             })}
             columns={[
-              { title: 'Mã khiếu nại', render: (_, item) => <strong>{item.code}</strong> },
-              { title: 'Loại', render: (_, item) => COMPLAINT_TYPE_LABELS[item.type] },
               {
-                title: 'Đơn / Cụm sân',
+                title: tx('Mã khiếu nại', 'Code'),
+                render: (_, item) => <strong>{item.code}</strong>,
+              },
+              {
+                title: tx('Loại', 'Type'),
+                render: (_, item) => getComplaintTypeLabel(item.type, language),
+              },
+              {
+                title: tx('Đơn / Cụm sân', 'Booking / Venue'),
                 render: (_, item) => (
                   <>
                     {item.bookingCode ?? '–'}
@@ -168,14 +188,20 @@ export default function AdminComplaintsPage() {
                   </>
                 ),
               },
-              { title: 'Khách hàng', render: (_, item) => item.author.fullName },
               {
-                title: 'Trạng thái',
-                render: (_, item) => <Tag>{COMPLAINT_STATUS_LABELS[item.status]}</Tag>,
+                title: tx('Khách hàng', 'Customer'),
+                render: (_, item) => item.author.fullName,
               },
-              { title: 'Ngày gửi', render: (_, item) => formatDateTime(item.createdAt) },
               {
-                title: 'Hạn xử lý',
+                title: tx('Trạng thái', 'Status'),
+                render: (_, item) => <Tag>{getComplaintStatusLabel(item.status, language)}</Tag>,
+              },
+              {
+                title: tx('Ngày gửi', 'Submitted'),
+                render: (_, item) => formatDateTime(item.createdAt),
+              },
+              {
+                title: tx('Hạn xử lý', 'SLA due'),
                 render: (_, item) => {
                   const sla = getComplaintSlaInfo({
                     status: item.status,
@@ -187,12 +213,14 @@ export default function AdminComplaintsPage() {
                     now,
                   });
                   return (
-                    <span className={sla.isOverdue ? 'complaint-overdue' : ''}>{sla.label}</span>
+                    <span className={sla.isOverdue ? 'complaint-overdue' : ''}>
+                      {getComplaintSlaLabel(sla, item.status, language)}
+                    </span>
                   );
                 },
               },
               {
-                title: 'Thao tác',
+                title: tx('Thao tác', 'Actions'),
                 render: (_, item) => (
                   <Button
                     disabled={COMPLAINT_TRANSITIONS[item.status].length === 0}
@@ -201,7 +229,7 @@ export default function AdminComplaintsPage() {
                       navigate(`/${role}/complaints/${item.id}`);
                     }}
                   >
-                    Xử lý
+                    {tx('Xử lý', 'Handle')}
                   </Button>
                 ),
               },

@@ -510,66 +510,92 @@ export class MailListener {
   }
   @OnEvent(AppEvents.ComplaintCreated, { async: true })
   async complaintCreated({ complaintId }: ComplaintEventPayload): Promise<void> {
-    const complaint = await this.prisma.complaint.findUnique({
-      where: { id: complaintId },
-      include: {
-        author: { select: { fullName: true } },
-        venue: { select: { name: true, owner: { select: { email: true } } } },
-      },
+    await this.runSafe(AppEvents.ComplaintCreated, async () => {
+      const complaint = await this.prisma.complaint.findUnique({
+        where: { id: complaintId },
+        include: {
+          author: { select: { fullName: true } },
+          venue: { select: { name: true, owner: { select: { email: true } } } },
+        },
+      });
+      if (!complaint) return;
+      await this.safeSend(
+        complaint.venue.owner.email,
+        `Khiếu nại mới ${complaint.code}`,
+        `Khách ${complaint.author.fullName} vừa gửi khiếu nại ${complaint.code} (${COMPLAINT_TYPE_LABELS[complaint.type]}) tại ${complaint.venue.name}. Vui lòng phản hồi trong vòng 24 giờ.`,
+      );
     });
-    if (!complaint) return;
-    await this.safeSend(
-      complaint.venue.owner.email,
-      `Khiếu nại mới ${complaint.code}`,
-      `Khách ${complaint.author.fullName} vừa gửi khiếu nại ${complaint.code} (${COMPLAINT_TYPE_LABELS[complaint.type]}) tại ${complaint.venue.name}. Vui lòng phản hồi trong vòng 24 giờ.`,
-    );
   }
   @OnEvent(AppEvents.ComplaintUpdated, { async: true })
   async complaintUpdated({ complaintId }: ComplaintEventPayload): Promise<void> {
-    const complaint = await this.prisma.complaint.findUnique({
-      where: { id: complaintId },
-      include: {
-        author: { select: { email: true } },
-        venue: { select: { name: true } },
-      },
+    await this.runSafe(AppEvents.ComplaintUpdated, async () => {
+      const complaint = await this.prisma.complaint.findUnique({
+        where: { id: complaintId },
+        include: {
+          author: { select: { email: true } },
+          venue: { select: { name: true } },
+        },
+      });
+      if (!complaint) return;
+      const statusLabel = COMPLAINT_STATUS_LABELS[complaint.status];
+      const message =
+        complaint.status === 'REJECTED'
+          ? complaint.rejectReason || complaint.adminResponse || ''
+          : complaint.adminResponse || '';
+      await this.safeSend(
+        complaint.author.email,
+        `Cập nhật khiếu nại ${complaint.code}: ${statusLabel}`,
+        `Khiếu nại ${complaint.code} tại ${complaint.venue.name} đã chuyển sang trạng thái ${statusLabel}.${message ? ` Phản hồi: ${message}` : ''}`,
+      );
     });
-    if (!complaint) return;
-    const statusLabel = COMPLAINT_STATUS_LABELS[complaint.status];
-    const message = complaint.adminResponse || complaint.rejectReason || '';
-    await this.safeSend(
-      complaint.author.email,
-      `Cập nhật khiếu nại ${complaint.code}: ${statusLabel}`,
-      `Khiếu nại ${complaint.code} tại ${complaint.venue.name} đã chuyển sang trạng thái ${statusLabel}.${message ? ` Phản hồi: ${message}` : ''}`,
-    );
   }
   @OnEvent(AppEvents.ComplaintAppealed, { async: true })
   async complaintAppealed({ complaintId }: ComplaintEventPayload): Promise<void> {
-    const complaint = await this.prisma.complaint.findUnique({
-      where: { id: complaintId },
-      include: {
-        author: { select: { fullName: true } },
-        venue: { select: { name: true, owner: { select: { email: true } } } },
-      },
+    await this.runSafe(AppEvents.ComplaintAppealed, async () => {
+      const [complaint, admins] = await Promise.all([
+        this.prisma.complaint.findUnique({
+          where: { id: complaintId },
+          include: {
+            author: { select: { fullName: true } },
+            venue: { select: { name: true, owner: { select: { email: true } } } },
+          },
+        }),
+        this.prisma.user.findMany({
+          where: { role: 'ADMIN', status: 'ACTIVE' },
+          select: { email: true },
+        }),
+      ]);
+      if (!complaint) return;
+      const recipients = new Set<string>([
+        complaint.venue.owner.email,
+        ...(Array.isArray(admins) ? admins.map((admin) => admin.email) : []),
+      ]);
+      await Promise.all(
+        [...recipients].map((email) =>
+          this.safeSend(
+            email,
+            `Khách hàng phản đối kết quả khiếu nại ${complaint.code}`,
+            `Khách ${complaint.author.fullName} đã gửi phản đối để mở lại khiếu nại ${complaint.code} tại ${complaint.venue.name}. Quản trị viên cần trực tiếp xem xét xử lý.`,
+          ),
+        ),
+      );
     });
-    if (!complaint) return;
-    await this.safeSend(
-      complaint.venue.owner.email,
-      `Khách hàng phản đối kết quả khiếu nại ${complaint.code}`,
-      `Khách ${complaint.author.fullName} đã gửi phản đối để mở lại khiếu nại ${complaint.code} tại ${complaint.venue.name}.`,
-    );
   }
 
   @OnEvent(AppEvents.ComplaintSupplemented, { async: true })
   async complaintSupplemented({ complaintId }: ComplaintEventPayload): Promise<void> {
-    const complaint = await this.prisma.complaint.findUnique({
-      where: { id: complaintId },
-      include: { venue: { select: { owner: { select: { email: true } } } } },
+    await this.runSafe(AppEvents.ComplaintSupplemented, async () => {
+      const complaint = await this.prisma.complaint.findUnique({
+        where: { id: complaintId },
+        include: { venue: { select: { owner: { select: { email: true } } } } },
+      });
+      if (complaint) {
+        await this.safeSend(
+          complaint.venue.owner.email,
+          `Khách bổ sung khiếu nại ${complaint.code}`,
+          `Khách đã bổ sung thông tin cho khiếu nại ${complaint.code}.`,
+        );
+      }
     });
-    if (complaint)
-      await this.safeSend(
-        complaint.venue.owner.email,
-        `Khách bổ sung khiếu nại ${complaint.code}`,
-        `Khách đã bổ sung thông tin cho khiếu nại ${complaint.code}.`,
-      );
   }
 }

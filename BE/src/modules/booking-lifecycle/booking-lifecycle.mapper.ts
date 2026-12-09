@@ -195,7 +195,8 @@ export function toBookingDetailDto(
     startAt: record.startAt,
     now,
     hasOpenComplaint,
-    issueType: 'PAYMENT_REFUND',
+    isWalkIn: record.isWalkIn,
+    issueType: isPaid ? 'PAYMENT_REFUND' : undefined,
   });
 
   return {

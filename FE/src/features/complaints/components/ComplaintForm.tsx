@@ -5,15 +5,11 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
 import {
   COMPLAINT_TYPES,
-  COMPLAINT_TYPE_LABELS,
   COMPLAINT_DESIRED_RESOLUTIONS,
-  COMPLAINT_DESIRED_RESOLUTION_LABELS,
   MAX_COMPLAINT_ATTACHMENTS,
   MAX_COMPLAINT_IMAGE_BYTES,
   MAX_COMPLAINT_VIDEO_BYTES,
   createComplaintSchema,
-  type ComplaintDesiredResolution,
-  type ComplaintType,
   type CreateComplaintInput,
   type UploadedComplaintAttachmentDto,
 } from '@sango/shared';
@@ -29,22 +25,10 @@ import {
 } from '../api/complaintsApi';
 import './ComplaintForm.css';
 import { ComplaintAttachment } from './ComplaintAttachment';
-
-const COMPLAINT_TYPE_LABELS_EN: Record<ComplaintType, string> = {
-  COURT_QUALITY: 'Court quality',
-  SERVICE_ATTITUDE: 'Service attitude',
-  WRONG_TIME_OR_COURT: 'Wrong time / court',
-  PAYMENT_REFUND: 'Payment & refund',
-  OWNER_CANCELLED: 'Cancelled by owner',
-  OTHER: 'Other',
-};
-
-const COMPLAINT_DESIRED_RESOLUTION_LABELS_EN: Record<ComplaintDesiredResolution, string> = {
-  FULL_REFUND: 'Full refund',
-  PARTIAL_REFUND: 'Partial refund',
-  RESCHEDULE: 'Reschedule',
-  NOTE_ONLY: 'Note only',
-};
+import {
+  getComplaintDesiredResolutionLabel,
+  getComplaintTypeLabel,
+} from '../utils/complaintLabels';
 
 interface ComplaintFormProps {
   venueId: string;
@@ -137,10 +121,7 @@ export function ComplaintForm({ venueId, bookingId, totalPrice, onSuccess }: Com
               placeholder={tx('Chọn loại khiếu nại', 'Select complaint type')}
               options={COMPLAINT_TYPES.map((value) => ({
                 value,
-                label:
-                  language === 'en'
-                    ? COMPLAINT_TYPE_LABELS_EN[value]
-                    : COMPLAINT_TYPE_LABELS[value],
+                label: getComplaintTypeLabel(value, language),
               }))}
             />
           </Form.Item>
@@ -235,15 +216,24 @@ export function ComplaintForm({ venueId, bookingId, totalPrice, onSuccess }: Com
               id="complaint-desired"
               options={COMPLAINT_DESIRED_RESOLUTIONS.map((value) => ({
                 value,
-                label:
-                  language === 'en'
-                    ? COMPLAINT_DESIRED_RESOLUTION_LABELS_EN[value]
-                    : COMPLAINT_DESIRED_RESOLUTION_LABELS[value],
+                label: getComplaintDesiredResolutionLabel(value, language),
               }))}
             />
           </Form.Item>
         )}
       />
+      {(desired === 'FULL_REFUND' || desired === 'PARTIAL_REFUND') && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+          title={tx('Hướng dẫn nhận hoàn tiền thủ công', 'Manual refund instructions')}
+          description={tx(
+            'Vui lòng ghi rõ tên ngân hàng, số tài khoản, tên chủ tài khoản trong phần mô tả (hoặc đính kèm ảnh mã QR nhận tiền) để chủ sân đối soát và hoàn tiền.',
+            'Please include your bank name, account number, and account holder name in the description (or attach a receiving QR code image) so the venue owner can process the refund manually.',
+          )}
+        />
+      )}
       {desired === 'PARTIAL_REFUND' && (
         <Controller
           control={form.control}

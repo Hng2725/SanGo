@@ -1,26 +1,32 @@
 import { BellOutlined } from '@ant-design/icons';
 import { Badge, Button, Empty, Popover, Space } from 'antd';
 import { Link } from 'react-router';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import {
   useGetComplaintNotificationsQuery,
   useMarkComplaintNotificationsReadMutation,
 } from '../api/complaintsApi';
 
 export function ComplaintNotifications({ role }: { role: 'owner' | 'customer' }) {
+  const { tx } = useLanguage();
   const notifications = useGetComplaintNotificationsQuery(undefined, { pollingInterval: 60000 });
   const [markRead, state] = useMarkComplaintNotificationsReadMutation();
+  const title = tx('Thông báo khiếu nại', 'Complaint notifications');
   return (
     <Popover
       trigger="click"
-      title="Thông báo khiếu nại"
+      title={title}
       content={
         <div style={{ maxWidth: 300, maxHeight: 360, overflowY: 'auto' }}>
           {notifications.isError ? (
-            <span>Không tải được thông báo</span>
+            <span>{tx('Không tải được thông báo', 'Could not load notifications')}</span>
           ) : !notifications.data?.items.length ? (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có thông báo" />
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={tx('Chưa có thông báo', 'No notifications yet')}
+            />
           ) : (
-            <Space direction="vertical">
+            <Space orientation="vertical">
               {notifications.data.items.map((item) => (
                 <Link
                   key={item.id}
@@ -31,7 +37,7 @@ export function ComplaintNotifications({ role }: { role: 'owner' | 'customer' })
                 </Link>
               ))}
               <Button size="small" loading={state.isLoading} onClick={() => void markRead()}>
-                Đánh dấu đã đọc
+                {tx('Đánh dấu đã đọc', 'Mark as read')}
               </Button>
             </Space>
           )}
@@ -39,7 +45,7 @@ export function ComplaintNotifications({ role }: { role: 'owner' | 'customer' })
       }
     >
       <Badge count={notifications.data?.unread ?? 0} size="small">
-        <Button aria-label="Thông báo khiếu nại" icon={<BellOutlined />} />
+        <Button aria-label={title} icon={<BellOutlined />} />
       </Badge>
     </Popover>
   );

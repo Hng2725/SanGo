@@ -24,10 +24,16 @@ function returnPath(redirect: string | null, role: Role, ownerStatus?: OwnerStat
   const fallback = defaultHomePath(role, ownerStatus);
   if (role === 'OWNER' && ownerStatus !== 'APPROVED') return '/owner/pending';
   if (!redirect?.startsWith('/') || redirect.startsWith('//')) return fallback;
-  const target = new URL(redirect, window.location.origin);
+  let target: URL;
+  try {
+    target = new URL(redirect, window.location.origin);
+  } catch {
+    return fallback;
+  }
   if (target.origin !== window.location.origin) return fallback;
 
   const [, area, section] = target.pathname.toLowerCase().split('/');
+  if (['login', 'register', '403'].includes(area)) return fallback;
   if (area === 'admin' && role !== 'ADMIN') return fallback;
   if (area === 'owner' && role !== 'OWNER') return fallback;
   if ((area === 'booking' || (area === 'me' && section !== 'profile')) && role !== 'CUSTOMER') {
