@@ -7,22 +7,24 @@ export interface SlotSelectionOptions<TSlot> {
   isSelectable: (slot: TSlot) => boolean;
   isAdjacent: (a: TSlot, b: TSlot) => boolean; // a.endAt === b.startAt và cùng ngày hoạt động
   max: number; // MAX_SLOTS_PER_BOOKING
+  maxExceededMessage?: (max: number) => string;
 }
 
 export function useSlotSelection<TSlot>(options: SlotSelectionOptions<TSlot>): {
   selected: readonly TSlot[];
   isSelected: (slot: TSlot) => boolean;
   toggle: (slot: TSlot) => void;
+  replaceSelection: (slots: readonly TSlot[]) => void;
   clear: () => void;
   error: string | null;
 } {
   const [selected, setSelected] = useState<readonly TSlot[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [maxExceeded, setMaxExceeded] = useState(false);
   const [previousScope, setPreviousScope] = useState(options.scope);
   if (previousScope !== options.scope) {
     setPreviousScope(options.scope);
     setSelected([]);
-    setError(null);
+    setMaxExceeded(false);
   }
 
   const optionsRef = useRef(options);
@@ -55,7 +57,7 @@ export function useSlotSelection<TSlot>(options: SlotSelectionOptions<TSlot>): {
 
     setSelected((prev) => {
       if (prev.length === 0) {
-        setError(null);
+        setMaxExceeded(false);
         return [slot];
       }
 
@@ -66,51 +68,65 @@ export function useSlotSelection<TSlot>(options: SlotSelectionOptions<TSlot>): {
 
       // Bấm ô ở đầu dải -> bỏ ô đầu
       if (targetKey === firstKey) {
-        setError(null);
+        setMaxExceeded(false);
         return prev.slice(1);
       }
 
       // Bấm ô ở cuối dải -> bỏ ô cuối
       if (targetKey === lastKey) {
-        setError(null);
+        setMaxExceeded(false);
         return prev.slice(0, -1);
       }
 
       // Nối vào trước đầu dải
       if (isAdjacent(slot, first)) {
         if (prev.length >= max) {
-          setError(`Chỉ được chọn tối đa ${max} khung giờ liên tiếp.`);
+          setMaxExceeded(true);
           return prev;
         }
-        setError(null);
+        setMaxExceeded(false);
         return [slot, ...prev];
       }
 
       // Nối vào sau cuối dải
       if (isAdjacent(last, slot)) {
         if (prev.length >= max) {
-          setError(`Chỉ được chọn tối đa ${max} khung giờ liên tiếp.`);
+          setMaxExceeded(true);
           return prev;
         }
-        setError(null);
+        setMaxExceeded(false);
         return [...prev, slot];
       }
 
       // Bấm ô không liền kề (hoặc nằm giữa dải) -> bắt đầu dải mới từ ô vừa bấm
-      setError(null);
+      setMaxExceeded(false);
       return [slot];
     });
   }, []);
 
+  const replaceSelection = useCallback((slots: readonly TSlot[]) => {
+    const { isSelectable, max } = optionsRef.current;
+    const valid = slots.filter((slot) => isSelectable(slot)).slice(0, max);
+    setSelected(valid);
+    setMaxExceeded(false);
+  }, []);
+
   const clear = useCallback(() => {
     setSelected([]);
-    setError(null);
+    setMaxExceeded(false);
   }, []);
+
+  const error = maxExceeded
+    ? options.maxExceededMessage
+      ? options.maxExceededMessage(options.max)
+      : `Chỉ được chọn tối đa ${options.max} khung giờ liên tiếp.`
+    : null;
 
   return {
     selected,
     isSelected,
     toggle,
+    replaceSelection,
     clear,
     error,
   };

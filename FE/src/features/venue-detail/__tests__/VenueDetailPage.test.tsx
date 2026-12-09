@@ -70,6 +70,24 @@ describe('VenueDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Ảnh kế tiếp' })).not.toBeInTheDocument();
   });
 
+  it('hiển thị "Chưa có đánh giá" thay vì 5.0 khi cụm sân chưa có đánh giá nào', async () => {
+    server.use(
+      http.get('*/api/venues/san-bong-moi', () =>
+        HttpResponse.json({
+          data: { ...mockVenueDetail, slug: 'san-bong-moi', avgRating: 0, reviewCount: 0 },
+        }),
+      ),
+    );
+
+    renderWithProviders(<VenueDetailPage />, {
+      route: '/venues/san-bong-moi',
+      path: '/venues/:slug',
+    });
+
+    expect(await screen.findByText('Chưa có đánh giá')).toBeInTheDocument();
+    expect(screen.queryByText('5.0')).not.toBeInTheDocument();
+  });
+
   it.each([
     { layout: 'table', desktop: true },
     { layout: 'list', desktop: false },

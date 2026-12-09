@@ -13,6 +13,7 @@ import { isPrismaUniqueError } from '../../common/utils/prisma-errors';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PricingService } from '../pricing/pricing.service';
 import { MaintenanceService } from '../maintenance/maintenance.service';
+import { PaymentsService } from '../payments/payments.service';
 import { generateDaySlots, type OpeningHourLike } from '../availability/slot-generator';
 import { SlotLockService } from './slot-lock.service';
 import { generateBookingCode } from './booking-code';
@@ -27,6 +28,7 @@ export class BookingsService {
     private readonly pricingService: PricingService,
     private readonly maintenanceService: MaintenanceService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly payments: PaymentsService,
   ) {}
 
   /**
@@ -130,7 +132,7 @@ export class BookingsService {
     tx: Prisma.TransactionClient,
     customerId: string,
     input: CreateBookingInput,
-    opts?: { recurringSeriesId?: string; now?: Date },
+    opts?: { recurringSeriesId?: string; now?: Date; seriesPaymentCode?: string },
   ): Promise<{ id: string }> {
     const startAt = new Date(input.startAt);
     const endAt = new Date(input.endAt);
@@ -143,7 +145,7 @@ export class BookingsService {
     // 1. Kiểm tra court và venue active
     const court = await tx.court.findUnique({
       where: { id: input.courtId },
-      include: { venue: { select: { id: true, status: true } } },
+      include: { venue: { select: { id: true, status: true, ownerId: true } } },
     });
 
     if (!court || !court.isActive) {
@@ -204,6 +206,35 @@ export class BookingsService {
       );
     }
 
+    const requireVerification =
+      !opts?.seriesPaymentCode &&
+      (await this.payments.requiresVerification(tx, court.venue.ownerId, quote.total));
+    if (requireVerification && !input.paymentCode) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'CONFLICT',
+        'Vui lòng thanh toán qua mã VietQR để hoàn tất đặt sân',
+      );
+    }
+    if (input.paymentCode) {
+      if (!input.holdId) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'HOLD_EXPIRED',
+          'Mã chuyển khoản cần giữ chỗ hợp lệ',
+        );
+      }
+      await this.payments.claim(
+        tx,
+        input.paymentCode,
+        customerId,
+        `hold:${input.holdId}`,
+        quote.total,
+        now,
+        requireVerification,
+      );
+    }
+
     // 5. Tạo booking
     const code = generateBookingCode(now);
     const booking = await tx.booking.create({
@@ -219,6 +250,7 @@ export class BookingsService {
         contactPhone: input.contactPhone,
         note: input.note,
         recurringSeriesId: opts?.recurringSeriesId,
+        paymentCode: input.paymentCode ?? opts?.seriesPaymentCode,
       },
     });
 

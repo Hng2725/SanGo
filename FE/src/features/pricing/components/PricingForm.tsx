@@ -27,6 +27,9 @@ import {
   pricingConfigSchema,
   type PricingConfigInput,
 } from '@sango/shared';
+import { useLanguage } from '@/common/contexts/LanguageContext';
+import { getDayTypeLabel } from '@/common/i18n/labels';
+import { translateValidationMessage } from '@/common/i18n/validation';
 import { formatCurrency } from '@/common/utils/format';
 import { buildPriceTable } from '../utils/buildPriceTable';
 import { applyServerErrors } from '../utils/applyServerErrors';
@@ -38,17 +41,22 @@ export interface PricingFormProps {
   loading?: boolean;
 }
 
-const HOUR_OPTIONS = Array.from({ length: 25 }, (_, i) => ({
-  value: i * 60,
-  label: i === 24 ? '24:00 (Hết ngày)' : formatMinute(i * 60),
-}));
-
 export const PricingForm: React.FC<PricingFormProps> = ({
   initialValues = { basePricePerHour: 150_000, rules: [] },
   onSubmit,
   loading = false,
 }) => {
   const { token } = theme.useToken();
+  const { language, tx } = useLanguage();
+
+  const hourOptions = useMemo(
+    () =>
+      Array.from({ length: 25 }, (_, i) => ({
+        value: i * 60,
+        label: i === 24 ? tx('24:00 (Hết ngày)', '24:00 (End of day)') : formatMinute(i * 60),
+      })),
+    [tx],
+  );
   const {
     control,
     handleSubmit,
@@ -80,7 +88,7 @@ export const PricingForm: React.FC<PricingFormProps> = ({
       startMinute: 1020, // 17:00
       endMinute: 1260, // 21:00
       pricePerHour: (watchedBase || 150_000) + 50_000,
-      label: 'Giờ vàng',
+      label: tx('Giờ vàng', 'Peak hours'),
     });
   };
 
@@ -88,7 +96,7 @@ export const PricingForm: React.FC<PricingFormProps> = ({
     try {
       await onSubmit(values);
     } catch (error: unknown) {
-      applyServerErrors(setError, error);
+      applyServerErrors(setError, error, language);
     }
   };
 
@@ -108,9 +116,9 @@ export const PricingForm: React.FC<PricingFormProps> = ({
         <Row gutter={[12, 12]} align="top">
           <Col flex="1 1 96px">
             <Form.Item
-              label="Bắt đầu"
+              label={tx('Bắt đầu', 'Start')}
               validateStatus={error?.startMinute ? 'error' : ''}
-              help={error?.startMinute?.message}
+              help={translateValidationMessage(error?.startMinute?.message, language)}
               style={{ marginBottom: 0 }}
             >
               <Controller
@@ -119,7 +127,7 @@ export const PricingForm: React.FC<PricingFormProps> = ({
                 render={({ field }) => (
                   <Select
                     {...field}
-                    options={HOUR_OPTIONS.slice(0, 24)}
+                    options={hourOptions.slice(0, 24)}
                     style={{ width: '100%' }}
                   />
                 )}
@@ -129,9 +137,9 @@ export const PricingForm: React.FC<PricingFormProps> = ({
 
           <Col flex="1 1 96px">
             <Form.Item
-              label="Kết thúc"
+              label={tx('Kết thúc', 'End')}
               validateStatus={error?.endMinute ? 'error' : ''}
-              help={error?.endMinute?.message}
+              help={translateValidationMessage(error?.endMinute?.message, language)}
               style={{ marginBottom: 0 }}
             >
               <Controller
@@ -140,7 +148,7 @@ export const PricingForm: React.FC<PricingFormProps> = ({
                 render={({ field }) => (
                   <Select
                     {...field}
-                    options={HOUR_OPTIONS.slice(1)}
+                    options={hourOptions.slice(1)}
                     style={{ width: '100%' }}
                   />
                 )}
@@ -150,9 +158,9 @@ export const PricingForm: React.FC<PricingFormProps> = ({
 
           <Col flex="1 1 96px">
             <Form.Item
-              label="Giá / giờ (₫)"
+              label={tx('Giá / giờ (₫)', 'Price / hour (₫)')}
               validateStatus={error?.pricePerHour ? 'error' : ''}
-              help={error?.pricePerHour?.message}
+              help={translateValidationMessage(error?.pricePerHour?.message, language)}
               style={{ marginBottom: 0 }}
             >
               <Controller
@@ -177,16 +185,24 @@ export const PricingForm: React.FC<PricingFormProps> = ({
             <div className={styles.ruleLabelGroup}>
               <Form.Item
                 className={styles.ruleLabelField}
-                label={<span className={styles.ruleLabelText}>Tên nhãn (tùy chọn)</span>}
+                label={
+                  <span className={styles.ruleLabelText}>
+                    {tx('Tên nhãn (tùy chọn)', 'Label (optional)')}
+                  </span>
+                }
                 validateStatus={error?.label ? 'error' : ''}
-                help={error?.label?.message}
+                help={translateValidationMessage(error?.label?.message, language)}
                 style={{ marginBottom: 0 }}
               >
                 <Controller
                   control={control}
                   name={`rules.${index}.label`}
                   render={({ field }) => (
-                    <Input {...field} value={field.value ?? ''} placeholder="vd: Giờ vàng" />
+                    <Input
+                      {...field}
+                      value={field.value ?? ''}
+                      placeholder={tx('vd: Giờ vàng', 'e.g. Peak hours')}
+                    />
                   )}
                 />
               </Form.Item>
@@ -195,7 +211,8 @@ export const PricingForm: React.FC<PricingFormProps> = ({
                 danger
                 icon={<DeleteOutlined />}
                 onClick={() => remove(index)}
-                title="Xóa khung giá này"
+                title={tx('Xóa khung giá này', 'Remove this pricing rule')}
+                aria-label={tx('Xóa khung giá này', 'Remove this pricing rule')}
               />
             </div>
           </Col>
@@ -208,12 +225,15 @@ export const PricingForm: React.FC<PricingFormProps> = ({
     <Form className={styles.form} layout="vertical" component="form" onSubmitCapture={handleSubmit(submit)}>
       <Row gutter={[24, 24]}>
         <Col xs={24} lg={15}>
-          <Card title="Cấu hình bảng giá" variant="borderless">
+          <Card title={tx('Cấu hình bảng giá', 'Pricing configuration')} variant="borderless">
             <Form.Item
-              label="Giá thuê mặc định / giờ"
+              label={tx('Giá thuê mặc định / giờ', 'Default hourly rate')}
               validateStatus={errors.basePricePerHour ? 'error' : ''}
-              help={errors.basePricePerHour?.message}
-              tooltip="Giá áp dụng cho các khung giờ không thuộc quy tắc giá đặc biệt nào"
+              help={translateValidationMessage(errors.basePricePerHour?.message, language)}
+              tooltip={tx(
+                'Giá áp dụng cho các khung giờ không thuộc quy tắc giá đặc biệt nào',
+                'Rate applied to time slots not covered by any special pricing rule',
+              )}
               required
             >
               <Controller
@@ -231,7 +251,7 @@ export const PricingForm: React.FC<PricingFormProps> = ({
                       style={{ width: '100%' }}
                     />
                     <Button disabled>
-                      ₫ / giờ
+                      {tx('₫ / giờ', '₫ / hour')}
                     </Button>
                   </Space.Compact>
                 )}
@@ -244,7 +264,7 @@ export const PricingForm: React.FC<PricingFormProps> = ({
             <div style={{ marginBottom: 24 }}>
               <div className={styles.ruleHeader}>
                 <Typography.Title level={5} style={{ margin: 0 }}>
-                  Quy tắc Ngày thường (Thứ 2 – Thứ 6)
+                  {tx('Quy tắc Ngày thường (Thứ 2 – Thứ 6)', 'Weekday rules (Mon – Fri)')}
                 </Typography.Title>
                 <Space wrap className={styles.ruleActions}>
                   <Button
@@ -252,7 +272,7 @@ export const PricingForm: React.FC<PricingFormProps> = ({
                     icon={<ThunderboltOutlined />}
                     onClick={handleAddGoldenHourPreset}
                   >
-                    Thêm giờ vàng 17:00–21:00
+                    {tx('Thêm giờ vàng 17:00–21:00', 'Add peak hours 17:00–21:00')}
                   </Button>
                   <Button
                     size="small"
@@ -268,7 +288,7 @@ export const PricingForm: React.FC<PricingFormProps> = ({
                       })
                     }
                   >
-                    Thêm khung
+                    {tx('Thêm khung', 'Add rule')}
                   </Button>
                 </Space>
               </div>
@@ -281,7 +301,10 @@ export const PricingForm: React.FC<PricingFormProps> = ({
               {fields.filter((_, idx) => watchedRules?.[idx]?.dayType === 'WEEKDAY').length ===
                 0 && (
                 <Typography.Text type="secondary" style={{ fontStyle: 'italic', display: 'block' }}>
-                  Chưa có khung giá riêng cho ngày thường (áp dụng giá mặc định cả ngày).
+                  {tx(
+                    'Chưa có khung giá riêng cho ngày thường (áp dụng giá mặc định cả ngày).',
+                    'No special weekday rules yet (default rate applies all day).',
+                  )}
                 </Typography.Text>
               )}
             </div>
@@ -292,7 +315,7 @@ export const PricingForm: React.FC<PricingFormProps> = ({
             <div style={{ marginBottom: 24 }}>
               <div className={styles.ruleHeader}>
                 <Typography.Title level={5} style={{ margin: 0 }}>
-                  Quy tắc Cuối tuần (Thứ 7 & Chủ nhật)
+                  {tx('Quy tắc Cuối tuần (Thứ 7 & Chủ nhật)', 'Weekend rules (Sat & Sun)')}
                 </Typography.Title>
                 <Button
                   size="small"
@@ -304,11 +327,11 @@ export const PricingForm: React.FC<PricingFormProps> = ({
                       startMinute: 480,
                       endMinute: 1320,
                       pricePerHour: (watchedBase || 150_000) + 50_000,
-                      label: 'Cuối tuần',
+                      label: getDayTypeLabel('WEEKEND', language),
                     })
                   }
                 >
-                  Thêm khung cuối tuần
+                  {tx('Thêm khung cuối tuần', 'Add weekend rule')}
                 </Button>
               </div>
 
@@ -320,13 +343,16 @@ export const PricingForm: React.FC<PricingFormProps> = ({
               {fields.filter((_, idx) => watchedRules?.[idx]?.dayType === 'WEEKEND').length ===
                 0 && (
                 <Typography.Text type="secondary" style={{ fontStyle: 'italic', display: 'block' }}>
-                  Chưa có khung giá riêng cho cuối tuần (áp dụng giá mặc định cả ngày).
+                  {tx(
+                    'Chưa có khung giá riêng cho cuối tuần (áp dụng giá mặc định cả ngày).',
+                    'No special weekend rules yet (default rate applies all day).',
+                  )}
                 </Typography.Text>
               )}
             </div>
 
             <Button type="primary" htmlType="submit" loading={loading} style={{ marginTop: 12 }}>
-              Lưu bảng giá
+              {tx('Lưu bảng giá', 'Save pricing')}
             </Button>
           </Card>
         </Col>
@@ -334,9 +360,9 @@ export const PricingForm: React.FC<PricingFormProps> = ({
         {/* Cột xem trước realtime 24h */}
         <Col xs={24} lg={9}>
           <Card
-            title="Xem trước bảng giá 24 giờ"
+            title={tx('Xem trước bảng giá 24 giờ', '24-hour pricing preview')}
             variant="borderless"
-            extra={<Typography.Text type="secondary">Cập nhật realtime</Typography.Text>}
+            extra={<Typography.Text type="secondary">{tx('Cập nhật realtime', 'Live preview')}</Typography.Text>}
           >
             <Table
               dataSource={priceTable}
@@ -346,7 +372,7 @@ export const PricingForm: React.FC<PricingFormProps> = ({
               scroll={{ x: 360, y: 520 }}
               columns={[
                 {
-                  title: 'Khung giờ',
+                  title: tx('Khung giờ', 'Time slot'),
                   dataIndex: 'minute',
                   width: 90,
                   render: (minute: number) => (
@@ -356,7 +382,7 @@ export const PricingForm: React.FC<PricingFormProps> = ({
                   ),
                 },
                 {
-                  title: 'Ngày thường',
+                  title: getDayTypeLabel('WEEKDAY', language),
                   dataIndex: 'weekday',
                   render: (price: number, record) => (
                     <div>
@@ -370,7 +396,7 @@ export const PricingForm: React.FC<PricingFormProps> = ({
                   ),
                 },
                 {
-                  title: 'Cuối tuần',
+                  title: getDayTypeLabel('WEEKEND', language),
                   dataIndex: 'weekend',
                   render: (price: number, record) => (
                     <div>

@@ -8,6 +8,7 @@ import NewRecurringPage from '../pages/NewRecurringPage';
 const preview = vi.fn();
 const create = vi.fn();
 const getPayment = vi.fn();
+const getCheckout = vi.fn();
 const releaseHolds = vi.fn(() => Object.assign(Promise.resolve({}), { unwrap: async () => undefined }));
 const viewport = vi.hoisted(() => ({ mobile: false }));
 
@@ -29,6 +30,7 @@ vi.mock('@/common/hooks/useMediaQuery', () => ({ useMediaQuery: () => viewport.m
 vi.mock('../api/recurringApi', () => ({
   usePreviewRecurringMutation: () => [preview, { data: previewData, isLoading: false }],
   useCreateRecurringMutation: () => [create, { isLoading: false }],
+  useGetRecurringCheckoutMutation: () => [getCheckout, { isLoading: false }],
   useGetRecurringPaymentMutation: () => [getPayment, { isLoading: false }],
   useReleaseRecurringHoldsMutation: () => [releaseHolds, { isLoading: false }],
 }));
@@ -37,6 +39,17 @@ describe('NewRecurringPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     viewport.mobile = false;
+    getCheckout.mockReturnValue({
+      unwrap: async () => ({
+        venueName: 'Cụm sân ABC',
+        courtName: 'Sân 1',
+        totalPrice: 600_000,
+        availableDates: ['2026-12-14', '2026-12-21'],
+        skippedDates: ['2026-12-28'],
+        transfer: null,
+        vietQr: undefined,
+      }),
+    });
     getPayment.mockReturnValue({ unwrap: async () => ({
       venueName: 'Cụm sân ABC', courtName: 'Sân 1', totalPrice: 600_000,
       availableDates: ['2026-12-14', '2026-12-21'], skippedDates: ['2026-12-28'],
@@ -122,6 +135,16 @@ describe('NewRecurringPage', () => {
 
   it('hiển thị thông tin chuyển khoản rồi mới tạo chuỗi tại bước xác nhận', { timeout: 15_000 }, async () => {
     const user = userEvent.setup();
+    getCheckout.mockReturnValue({
+      unwrap: async () => ({
+        venueName: 'Cụm sân ABC',
+        courtName: 'Sân 1',
+        totalPrice: 600_000,
+        availableDates: ['2026-12-14', '2026-12-21'],
+        skippedDates: ['2026-12-28'],
+        transfer: { accountNumber: '0012345678', bankName: 'Vietcombank' },
+      }),
+    });
     getPayment.mockReturnValue({
       unwrap: async () => ({
         venueName: 'Cụm sân ABC',
@@ -134,7 +157,6 @@ describe('NewRecurringPage', () => {
         transfer: {
           accountNumber: '0012345678',
           bankName: 'Vietcombank',
-          qrImageDataUrl: 'data:image/png;base64,AA==',
         },
       }),
     });
@@ -155,13 +177,15 @@ describe('NewRecurringPage', () => {
     );
     await user.type(screen.getByRole('textbox', { name: /Số điện thoại/ }), '0912345678');
     await user.type(screen.getByRole('textbox', { name: 'Ghi chú' }), 'Đặt sân hàng tuần');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Xác nhận đặt sân' })).toBeEnabled(),
+    );
     await user.click(screen.getByRole('button', { name: 'Xác nhận đặt sân' }));
 
     expect(await screen.findByRole('heading', { name: 'Thanh toán chuyển khoản' })).toBeVisible();
     expect(screen.getByText('600.000 ₫')).toBeVisible();
     expect(screen.getByText(/Thời gian giữ chỗ còn lại/)).toBeVisible();
     expect(screen.getByText('0012345678')).toBeVisible();
-    expect(screen.getByRole('img', { name: 'Mã QR chuyển khoản' })).toBeVisible();
     expect(create).not.toHaveBeenCalled();
     expect(getPayment).toHaveBeenCalledWith({
       courtId: 'court-1',
@@ -178,8 +202,11 @@ describe('NewRecurringPage', () => {
     await waitFor(() => expect(releaseHolds).toHaveBeenCalledWith(['hold-1', 'hold-2']));
     expect(screen.getByRole('textbox', { name: /Số điện thoại/ })).toHaveValue('0912345678');
     expect(screen.getByRole('textbox', { name: 'Ghi chú' })).toHaveValue('Đặt sân hàng tuần');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Xác nhận đặt sân' })).toBeEnabled(),
+    );
     await user.click(screen.getByRole('button', { name: 'Xác nhận đặt sân' }));
-    await user.click(await screen.findByRole('button', { name: 'Xác nhận thanh toán' }));
+    await user.click(await screen.findByRole('button', { name: 'Gửi lịch đặt cố định' }));
     expect(await screen.findByText('Danh sách lịch cố định')).toBeVisible();
     expect(create).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({

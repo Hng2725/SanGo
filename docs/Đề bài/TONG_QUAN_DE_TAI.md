@@ -824,7 +824,12 @@ POST và PATCH cụm sân nhận JSON như cũ. Khi tải file, gửi `multipart
 | GET | `/api/venues/:venueId/availability?date=` | Public | lưới **sân con × khung giờ** của 1 ngày |
 | GET | `/api/courts/:courtId/availability?weekStart=` | Public (owner sở hữu thấy thêm thông tin đơn) | lưới **ngày × khung giờ** 7 ngày |
 | POST | `/api/holds` | CUSTOMER | `{ courtId, startAt, endAt }` → 201 `HoldDto` ; trùng → 409 |
-| GET | `/api/holds/:id/payment` | CUSTOMER (chủ giữ chỗ còn hiệu lực) | `CheckoutPaymentDto { totalPrice, transfer }`; `transfer` là số tài khoản, ngân hàng và ảnh QR nếu có, hoặc `null` khi chủ sân chưa cấu hình |
+| GET | `/api/holds/:id/payment` | CUSTOMER (chủ giữ chỗ còn hiệu lực) | `CheckoutPaymentDto` có tổng tiền và thông tin ngân hàng |
+| POST | `/api/holds/:id/payment` | CUSTOMER (chủ giữ chỗ còn hiệu lực) | Nhận thông tin liên hệ, lưu yêu cầu đặt sân để webhook hoàn tất và trả VietQR theo lượt đặt |
+| GET | `/api/payments/:code` | CUSTOMER (của mình) | `PaymentStatusDto` theo mã VietQR, kèm ID đơn và chuỗi khi đã hoàn tất |
+| POST | `/api/payments/sepay/webhook` | SePay (chữ ký HMAC-SHA256) | Đối soát thông báo tiền vào. Phản hồi `{"success":true}` theo hợp đồng SePay |
+| POST | `/api/payments/bank-hub/ipn` | SePay Bank Hub (Authorization Apikey) | Đối soát giao dịch theo tài khoản Bank Hub, tổng tiền và mã của lần đặt |
+| POST | `/api/payments/bank-hub/events` | SePay Bank Hub (X-Secret-Key) | Cập nhật liên kết khi tài khoản bị vô hiệu hóa hoặc ngắt liên kết |
 | DELETE | `/api/holds/:id` | CUSTOMER (chủ hold) | 204 |
 | POST | `/api/bookings` | CUSTOMER | `createBookingSchema` (`courtId, startAt, endAt, contactPhone, note?, holdId?, expectedTotalPrice?`) → 201 `BookingDto`; khung trùng hoặc giá khác `expectedTotalPrice` → 409 |
 
@@ -842,7 +847,7 @@ POST và PATCH cụm sân nhận JSON như cũ. Khi tải file, gửi `multipart
 | PATCH | `/api/owner/bookings/:id/reject` | OWNER (sở hữu) | `{ reason }` bắt buộc |
 | PATCH | `/api/owner/bookings/:id/complete` | OWNER (sở hữu) | chỉ khi `endAt <= now` |
 | POST | `/api/recurring/preview` | CUSTOMER | `recurringPreviewSchema` → `RecurringPreviewDto` (từng tuần trống/không, giá) |
-| POST | `/api/recurring/payment` | CUSTOMER | `recurringPaymentSchema` → tổng tiền, tuần khả dụng, tuần bỏ qua và thông tin chuyển khoản của chủ sân |
+| POST | `/api/recurring/payment` | CUSTOMER | `recurringCheckoutSchema` → tổng tiền, các tuần khả dụng và QR cho cả chuỗi; thông tin liên hệ dùng để tạo chuỗi tự động khi đã nhận tiền |
 | POST | `/api/recurring` | CUSTOMER | `createRecurringSchema` → 201 `{ series, created: BookingDto[], skippedDates: string[] }`; kiểm tra lại `expectedDates` và `expectedTotalPrice` nếu được gửi |
 | GET | `/api/me/recurring` | CUSTOMER | danh sách chuỗi |
 | PATCH | `/api/me/recurring/:id/cancel` | CUSTOMER (chủ chuỗi) | hủy các đơn tương lai hợp lệ |
@@ -858,8 +863,12 @@ POST và PATCH cụm sân nhận JSON như cũ. Khi tải file, gửi `multipart
 | PATCH | `/api/admin/complaints/:id` | ADMIN | `{ status, adminResponse }` |
 | GET | `/api/owner/stats/revenue` | OWNER | `venueId?, from, to, groupBy=day|month` → `RevenuePoint[]` + tổng |
 | GET | `/api/owner/stats/summary` | OWNER | KPI: đơn hôm nay, chờ xác nhận, doanh thu tháng, rating TB |
-| GET | `/api/owner/stats/payment-settings` | OWNER (của mình) | số tài khoản, tên ngân hàng và ảnh QR; `null` nếu chưa cấu hình |
-| PUT | `/api/owner/stats/payment-settings` | OWNER (của mình) | multipart `accountNumber`, `bankName`, `qrImage?` (JPG, PNG, WebP, tối đa 1 MB), `qrAction=remove` nếu muốn xóa ảnh |
+| GET | `/api/owner/stats/payment-settings` | OWNER (của mình) | số tài khoản và tên ngân hàng; `null` nếu chưa cấu hình |
+| PUT | `/api/owner/stats/payment-settings` | OWNER (của mình) | JSON `accountNumber` và `bankName` |
+| GET | `/api/owner/stats/bank-hub` | OWNER (của mình) | Trạng thái liên kết Bank Hub của tài khoản nhận tiền đã lưu |
+| POST | `/api/owner/stats/bank-hub/link` | OWNER (của mình) | URL SePay để xác minh tài khoản |
+| POST | `/api/owner/stats/bank-hub/unlink` | OWNER (của mình) | URL SePay để ngắt liên kết tài khoản |
+| POST | `/api/owner/stats/bank-hub/refresh` | OWNER (của mình) | Kiểm tra tài khoản trên SePay và cập nhật trạng thái liên kết |
 
 ### 8.4. Kiểu dữ liệu chính trong shared (tóm tắt – chi tiết do người sở hữu viết)
 

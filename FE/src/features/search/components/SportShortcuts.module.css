@@ -15,6 +15,10 @@
   color: var(--sg-ink);
   font-size: 13px;
   font-weight: 500;
+  transition:
+    border-color var(--motion-fast, 120ms) var(--ease-out, ease-out),
+    background-color var(--motion-fast, 120ms) var(--ease-out, ease-out);
+  touch-action: manipulation;
 }
 .link svg {
   color: var(--sg-primary);
@@ -23,6 +27,7 @@
 .link:hover {
   color: var(--sg-primary);
   border-color: var(--sg-primary);
+  background: var(--sg-selected);
 }
 .link:focus-visible {
   outline: 2px solid var(--sg-primary);

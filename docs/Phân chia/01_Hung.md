@@ -257,7 +257,8 @@ export function renderWithProviders(ui: ReactElement, opts?: { preloadedState?: 
 **FE – `features/auth`:**
 - [x] `model/authSlice.ts`: state `{ user: UserDto | null; accessToken: string | null; status: 'idle' | 'loading' | 'authenticated' | 'unauthenticated' }`; reducers `credentialsReceived`, `loggedOut`, `userUpdated`; **`createAsyncThunk` `bootstrapAuth`**: đọc token từ localStorage → gọi `/auth/me` (dùng `authApi.endpoints.me.initiate`) → set user hoặc logout. Token lưu `localStorage['sango.token']` qua listener middleware hoặc trong reducer side-effect-free (dùng `listenerMiddleware`). Selectors `selectCurrentUser`, `selectIsAuthenticated`, `selectAuthStatus`.
 - [x] `api/authApi.ts`: `register`, `login`, `me` (provides `Me`).
-- [x] `pages/LoginPage.tsx`: form RHF + `zodResolver(loginSchema)`, hiển thị lỗi server (`getErrorMessage`), sau đăng nhập điều hướng theo `redirect` query hoặc theo vai trò (ADMIN → `/admin`, OWNER → `/owner`, CUSTOMER → `/`).
+- [x] `pages/LoginPage.tsx`: form RHF + `zodResolver(loginSchema)`, hiển thị lỗi server (`getErrorMessage`). Đăng nhập mặc định mở trang chủ. Sau khi chủ động đăng xuất, tài khoản mới luôn trở về trang chủ. Khách truy cập một liên kết cần đăng nhập có thể tiếp tục nếu trang đích phù hợp với vai trò.
+- [x] Chặn các trang đặt sân, lịch cố định và khiếu nại của khách ở mức route. Trang hồ sơ vẫn dùng chung cho các vai trò.
 - [x] `pages/RegisterPage.tsx`: chọn vai trò bằng 2 thẻ (Khách đặt sân / Chủ sân), chủ sân hiển thị thông báo "cần Admin duyệt".
 - [x] `pages/OwnerPendingPage.tsx` (`/owner/pending`, guard `roles: ['OWNER'], allowUnapprovedOwner: true`): hiển thị trạng thái PENDING/REJECTED + ghi chú.
 - [x] Menu user ở header: tên, link theo vai trò, Hồ sơ, Đăng xuất (xóa token + reset `baseApi.util.resetApiState()`).

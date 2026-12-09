@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useParams, Link } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import {
   Alert,
   App,
@@ -25,6 +25,9 @@ import {
   vnDateMinuteToUtc,
   type MaintenanceDto,
 } from '@sango/shared';
+import { useLanguage } from '@/common/contexts/LanguageContext';
+import { getErrorCodeEnMessage } from '@/common/i18n/labels';
+import { translateValidationMessage } from '@/common/i18n/validation';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { getErrorMessage } from '@/common/api/errors';
 import { formatDateTime } from '@/common/utils/format';
@@ -44,20 +47,25 @@ const HOUR_OPTIONS = Array.from({ length: 24 }, (_, i) => ({
 }));
 
 export const CourtMaintenancePage: React.FC = () => {
+  const navigate = useNavigate();
   const { courtId = '' } = useParams<{ courtId: string }>();
   const { message } = App.useApp();
-  useDocumentTitle('Lịch bảo trì sân – SanGo');
+  const { language, tx } = useLanguage();
+  useDocumentTitle(tx('Lịch bảo trì sân – SanGo', 'Court maintenance – SanGo'));
 
   const { data: blocks = [], isLoading, isError, refetch } = useListCourtMaintenanceQuery(courtId);
   const [createMaintenance, { isLoading: isCreating }] = useCreateCourtMaintenanceMutation();
-  const [deleteMaintenance, { isLoading: isDeleting }] = useDeleteCourtMaintenanceMutation();
+  const [deleteMaintenance, { isLoading: isDeleting, originalArgs: deletingId }] =
+    useDeleteCourtMaintenanceMutation();
 
   const [date, setDate] = useState<dayjs.Dayjs | null>(() =>
     dayjs(toVnParts(new Date()).dateStr).add(1, 'day'),
   );
+  const [endDate, setEndDate] = useState<dayjs.Dayjs | null>(() =>
+    dayjs(toVnParts(new Date()).dateStr).add(1, 'day'),
+  );
   const [startMinute, setStartMinute] = useState<number>(480); // 08:00
   const [endMinute, setEndMinute] = useState<number>(720); // 12:00
-  const [isNextDayEnd, setIsNextDayEnd] = useState<boolean>(false);
   const [reason, setReason] = useState<string>('');
   const [conflictedCodes, setConflictedCodes] = useState<string[] | null>(null);
   const [conflictMessage, setConflictMessage] = useState('');
@@ -68,36 +76,42 @@ export const CourtMaintenancePage: React.FC = () => {
   if (isError) {
     return (
       <ErrorState
-        title="Không tải được lịch bảo trì"
-        description="Hãy thử tải lại danh sách trước khi tạo lịch mới."
-        actions={<Button onClick={() => refetch()}>Thử lại</Button>}
+        title={tx('Không tải được lịch bảo trì', 'Could not load maintenance schedule')}
+        description={tx(
+          'Hãy thử tải lại danh sách trước khi tạo lịch mới.',
+          'Please try reloading the list before creating a new block.',
+        )}
+        actions={<Button onClick={() => refetch()}>{tx('Thử lại', 'Try again')}</Button>}
       />
     );
   }
 
   const handleCreate = async () => {
-    if (!date) {
-      message.error('Vui lòng chọn ngày bảo trì');
+    if (!date || !endDate) {
+      message.error(tx('Vui lòng chọn ngày bắt đầu và kết thúc bảo trì', 'Please select start and end dates'));
       return;
     }
 
-    const dateStr = date.format('YYYY-MM-DD');
-    const finalEndMinute = isNextDayEnd ? endMinute + 1440 : endMinute;
+    const startDateStr = date.format('YYYY-MM-DD');
+    const endDateStr = endDate.format('YYYY-MM-DD');
+    const startAtDate = vnDateMinuteToUtc(startDateStr, startMinute);
+    const endAtDate = vnDateMinuteToUtc(endDateStr, endMinute);
 
-    if (finalEndMinute <= startMinute) {
-      message.error('Thời gian kết thúc phải sau thời gian bắt đầu');
+    if (endAtDate.getTime() <= startAtDate.getTime()) {
+      message.error(tx('Thời gian kết thúc phải sau thời gian bắt đầu', 'End time must be after start time'));
       return;
     }
 
-    const startAt = vnDateMinuteToUtc(dateStr, startMinute).toISOString();
-    const endAt = vnDateMinuteToUtc(dateStr, finalEndMinute).toISOString();
+    const startAt = startAtDate.toISOString();
+    const endAt = endAtDate.toISOString();
     const parsed = createMaintenanceSchema.safeParse({
       startAt,
       endAt,
       reason: reason.trim() || undefined,
     });
     if (!parsed.success) {
-      message.error(parsed.error.issues[0].message);
+      const issueMessage = parsed.error.issues[0].message;
+      message.error(translateValidationMessage(issueMessage, language) ?? issueMessage);
       return;
     }
 
@@ -108,7 +122,7 @@ export const CourtMaintenancePage: React.FC = () => {
         body: parsed.data,
       }).unwrap();
 
-      message.success('Đã tạo lịch bảo trì thành công');
+      message.success(tx('Đã tạo lịch bảo trì thành công', 'Maintenance block created successfully'));
       setReason('');
     } catch (err: unknown) {
       const body = isApiErrorBody(err)
@@ -128,7 +142,7 @@ export const CourtMaintenancePage: React.FC = () => {
         setConflictedCodes(bookingCodes);
         setConflictMessage(body.message);
       } else {
-        message.error(getErrorMessage(err));
+        message.error(getErrorMessage(err, language));
       }
     }
   };
@@ -136,43 +150,52 @@ export const CourtMaintenancePage: React.FC = () => {
   const handleDelete = async (id: string) => {
     try {
       await deleteMaintenance(id).unwrap();
-      message.success('Đã xóa lịch bảo trì');
+      message.success(tx('Đã xóa lịch bảo trì', 'Maintenance block removed'));
     } catch (err: unknown) {
-      message.error(getErrorMessage(err));
+      message.error(getErrorMessage(err, language));
     }
   };
 
   const columns = [
     {
-      title: 'Thời gian bắt đầu',
+      title: tx('Thời gian bắt đầu', 'Start time'),
       dataIndex: 'startAt',
       render: (val: string) => formatDateTime(val),
     },
     {
-      title: 'Thời gian kết thúc',
+      title: tx('Thời gian kết thúc', 'End time'),
       dataIndex: 'endAt',
       render: (val: string) => formatDateTime(val),
     },
     {
-      title: 'Lý do',
+      title: tx('Lý do', 'Reason'),
       dataIndex: 'reason',
       render: (val: string | null) =>
-        val || <Typography.Text type="secondary">Không ghi chú</Typography.Text>,
+        val || <Typography.Text type="secondary">{tx('Không ghi chú', 'No note')}</Typography.Text>,
     },
     {
-      title: 'Hành động',
+      title: tx('Hành động', 'Actions'),
       key: 'actions',
       render: (_: unknown, record: MaintenanceDto) => (
         <Popconfirm
-          title="Xác nhận mở lại sân"
-          description="Bạn có chắc chắn muốn hủy khóa lịch bảo trì này?"
+          title={tx('Xác nhận mở lại sân', 'Confirm reopening court')}
+          description={tx(
+            'Bạn có chắc chắn muốn hủy khóa lịch bảo trì này?',
+            'Are you sure you want to remove this maintenance block?',
+          )}
           onConfirm={() => handleDelete(record.id)}
-          okText="Hủy bảo trì"
-          cancelText="Đóng"
+          okText={tx('Hủy bảo trì', 'Remove maintenance')}
+          cancelText={tx('Đóng', 'Close')}
           okButtonProps={{ danger: true }}
         >
-          <Button type="text" danger icon={<DeleteOutlined />} loading={isDeleting}>
-            Xóa
+          <Button
+            type="text"
+            danger
+            icon={<DeleteOutlined />}
+            loading={isDeleting && deletingId === record.id}
+            disabled={isDeleting && deletingId !== record.id}
+          >
+            {tx('Xóa', 'Delete')}
           </Button>
         </Popconfirm>
       ),
@@ -182,55 +205,99 @@ export const CourtMaintenancePage: React.FC = () => {
   return (
     <div style={{ maxWidth: 1000, margin: '0 auto', paddingBottom: 48 }}>
       <PageHeader
-        title="Lịch bảo trì sân con"
-        description="Khóa khung giờ sân ngừng phục vụ để sửa chữa, nâng cấp hoặc sự kiện riêng"
+        title={tx('Lịch bảo trì sân con', 'Court maintenance schedule')}
+        description={tx(
+          'Khóa khung giờ sân ngừng phục vụ để sửa chữa, nâng cấp hoặc sự kiện riêng',
+          'Block time slots when the court is unavailable for repairs, upgrades, or private events',
+        )}
         extra={
-          <Link to="/owner/venues">
-            <Button icon={<ArrowLeftOutlined />}>Quay lại danh sách</Button>
-          </Link>
+          <Button
+            icon={<ArrowLeftOutlined />}
+            onClick={() => navigate('/owner/venues', { viewTransition: true })}
+          >
+            {tx('Quay lại danh sách', 'Back to list')}
+          </Button>
         }
       />
 
       <Row gutter={[24, 24]}>
         <Col xs={24} md={10}>
-          <Card title="Khóa khung giờ mới" variant="borderless">
+          <Card title={tx('Khóa khung giờ mới', 'New maintenance block')} variant="borderless">
             {conflictedCodes !== null && (
               <Alert
                 type="error"
                 showIcon
                 style={{ marginBottom: 16 }}
-                title={conflictMessage}
+                title={
+                  language === 'en'
+                    ? getErrorCodeEnMessage('MAINTENANCE_CONFLICT')
+                    : conflictMessage
+                }
                 description={
                   <div>
                     {conflictedCodes.length > 0 ? (
                       <>
-                        Các mã đơn bị trùng: <strong>{conflictedCodes.join(', ')}</strong>.{' '}
+                        {tx('Các mã đơn bị trùng:', 'Conflicting booking codes:')}{' '}
+                        <strong>{conflictedCodes.join(', ')}</strong>.{' '}
                       </>
                     ) : (
-                      'Có khách đang giữ chỗ trong khung giờ này. '
+                      tx(
+                        'Có khách đang giữ chỗ trong khung giờ này. ',
+                        'A customer is currently holding a slot during this window. ',
+                      )
                     )}
-                    Vui lòng liên hệ khách hàng hoặc chọn khung giờ khác.
+                    {tx(
+                      'Vui lòng liên hệ khách hàng hoặc chọn khung giờ khác.',
+                      'Please contact the customer or choose another time window.',
+                    )}
                   </div>
                 }
               />
             )}
 
             <Form layout="vertical">
-              <Form.Item label="Ngày bắt đầu bảo trì" required>
-                <DatePicker
-                  value={date}
-                  onChange={(d) => setDate(d)}
-                  format="DD/MM/YYYY"
-                  style={{ width: '100%' }}
-                  disabledDate={(current) =>
-                    current && current < dayjs(toVnParts(new Date()).dateStr)
-                  }
-                />
-              </Form.Item>
+              <Row gutter={12}>
+                <Col span={12}>
+                  <Form.Item label={tx('Ngày bắt đầu', 'Start date')} required>
+                    <DatePicker
+                      value={date}
+                      onChange={(d) => {
+                        setDate(d);
+                        if (d && (!endDate || endDate.isBefore(d, 'day'))) {
+                          setEndDate(d);
+                        }
+                      }}
+                      format="DD/MM/YYYY"
+                      style={{ width: '100%' }}
+                      disabledDate={(current) =>
+                        current && current < dayjs(toVnParts(new Date()).dateStr)
+                      }
+                    />
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item label={tx('Ngày kết thúc', 'End date')} required>
+                    <DatePicker
+                      value={endDate}
+                      onChange={(d) => setEndDate(d)}
+                      format="DD/MM/YYYY"
+                      style={{ width: '100%' }}
+                      disabledDate={(current) => {
+                        const minDate = date ?? dayjs(toVnParts(new Date()).dateStr);
+                        return (
+                          current &&
+                          (current.isBefore(minDate, 'day') ||
+                            current.isAfter(minDate.add(30, 'day'), 'day'))
+                        );
+                      }}
+                    />
+                  </Form.Item>
+                </Col>
+              </Row>
 
               <Row gutter={12}>
                 <Col span={12}>
-                  <Form.Item label="Giờ bắt đầu" required>
+                  <Form.Item label={tx('Giờ bắt đầu', 'Start time')} required>
                     <Select
                       value={startMinute}
                       onChange={setStartMinute}
@@ -240,7 +307,7 @@ export const CourtMaintenancePage: React.FC = () => {
                   </Form.Item>
                 </Col>
                 <Col span={12}>
-                  <Form.Item label="Giờ kết thúc" required>
+                  <Form.Item label={tx('Giờ kết thúc', 'End time')} required>
                     <Select
                       value={endMinute}
                       onChange={setEndMinute}
@@ -251,23 +318,14 @@ export const CourtMaintenancePage: React.FC = () => {
                 </Col>
               </Row>
 
-              <Form.Item>
-                <Select
-                  value={isNextDayEnd ? 'next' : 'same'}
-                  onChange={(val) => setIsNextDayEnd(val === 'next')}
-                  options={[
-                    { value: 'same', label: 'Kết thúc trong cùng ngày' },
-                    { value: 'next', label: 'Kết thúc vào ngày hôm sau (+1 ngày)' },
-                  ]}
-                  style={{ width: '100%' }}
-                />
-              </Form.Item>
-
-              <Form.Item label="Lý do / Ghi chú (tùy chọn)">
+              <Form.Item label={tx('Lý do / Ghi chú (tùy chọn)', 'Reason / Note (optional)')}>
                 <Input.TextArea
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  placeholder="Ví dụ: Thay thảm sân, bảo dưỡng hệ thống đèn..."
+                  placeholder={tx(
+                    'Ví dụ: Thay thảm sân, bảo dưỡng hệ thống đèn...',
+                    'e.g. Turf replacement, lighting maintenance...',
+                  )}
                   maxLength={200}
                   showCount
                   rows={3}
@@ -281,16 +339,21 @@ export const CourtMaintenancePage: React.FC = () => {
                 loading={isCreating}
                 block
               >
-                Tạo lịch khóa bảo trì
+                {tx('Tạo lịch khóa bảo trì', 'Create maintenance block')}
               </Button>
             </Form>
           </Card>
         </Col>
 
         <Col xs={24} md={14}>
-          <Card title="Danh sách bảo trì sắp tới" variant="borderless">
+          <Card title={tx('Danh sách bảo trì sắp tới', 'Upcoming maintenance')} variant="borderless">
             {blocks.length === 0 ? (
-              <EmptyState description="Sân hiện đang hoạt động bình thường, chưa có lịch bảo trì nào." />
+              <EmptyState
+                description={tx(
+                  'Sân hiện đang hoạt động bình thường, chưa có lịch bảo trì nào.',
+                  'This court is operating normally with no scheduled maintenance.',
+                )}
+              />
             ) : (
               <Table
                 dataSource={blocks}

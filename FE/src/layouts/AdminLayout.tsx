@@ -8,7 +8,7 @@ import { useCountsQuery } from '@/features/admin-users/api/adminUsersApi';
 import { useOverviewQuery } from '@/features/admin-dashboard/api/adminDashboardApi';
 
 function AdminLayoutBase({ children }: { children?: ReactNode }) {
-  const { t } = useLanguage();
+  const { t, tx } = useLanguage();
   const { data: counts } = useCountsQuery();
   const { data: overview } = useOverviewQuery();
   const items: ShellMenuItem[] = [
@@ -31,7 +31,7 @@ function AdminLayoutBase({ children }: { children?: ReactNode }) {
   return (
     <DashboardShell
       title={t('adminTitle')}
-      rootLabel="Quản trị"
+      rootLabel={tx('Quản trị', 'Admin')}
       items={items}
       actions={<HeaderActions dashboard />}
     >

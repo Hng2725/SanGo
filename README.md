@@ -69,3 +69,25 @@ npm run build
 3. Giao diện: trên Vercel, chọn root directory `FE`, build command `cd .. && npm ci && npm run build -w @sango/fe`, output `dist` và đặt `VITE_API_URL` thành URL `/api` của Render. `FE/vercel.json` hỗ trợ route SPA.
 
 Link triển khai sẽ được bổ sung sau khi nhóm tạo các dịch vụ đám mây.
+
+### VietQR động và xác nhận SePay
+
+SanGo tự tạo VietQR với tổng tiền và mã chuyển khoản riêng cho đơn lẻ hoặc cả chuỗi lịch cố định. Chủ sân chọn ngân hàng và nhập số tài khoản ở **Doanh thu**. Tài khoản thuộc ngân hàng có mã BIN được hỗ trợ sẽ có QR động tự sinh.
+
+#### SePay Bank Hub cho nhiều chủ sân
+
+1. Xin bộ thông tin Bank Hub dành cho SanGo từ SePay. Để thử, dùng bộ khóa sandbox, backend và cơ sở dữ liệu thử riêng. Xem [hướng dẫn Sandbox của SePay](https://developer.sepay.vn/vi/bankhub/thong-tin-sandbox).
+2. Trên backend, đặt `SEPAY_BANK_HUB_MODE` là `sandbox` hoặc `production`, rồi đặt `SEPAY_BANK_HUB_CLIENT_ID`, `SEPAY_BANK_HUB_CLIENT_SECRET`, `SEPAY_BANK_HUB_IPN_KEY` và `SEPAY_BANK_HUB_EVENT_SECRET`. `APP_URL` là địa chỉ frontend để SePay đưa chủ sân về trang Doanh thu. Chạy migration Prisma khi triển khai backend.
+3. Cấu hình IPN Bank Hub trỏ tới `https://<backend>/api/payments/bank-hub/ipn` với `Authorization: Apikey <SEPAY_BANK_HUB_IPN_KEY>`. Cấu hình webhook sự kiện tới `https://<backend>/api/payments/bank-hub/events`, dùng `SECRET_KEY` trùng `SEPAY_BANK_HUB_EVENT_SECRET`, bật `BANK_ACCOUNT_UNLINKED` và `BANK_ACCOUNT_INACTIVATED`. Kiểm tra các công ty trên Bank Hub đang hoạt động và được cấp hạn mức nhận IPN. Xem [cấu hình IPN](https://developer.sepay.vn/vi/bankhub/thong-bao-bien-dong-so-du) và [cấu hình webhook](https://developer.sepay.vn/vi/bankhub/api/api-webhook/cap-nhat-webhook).
+4. Chủ sân vào **Doanh thu**, lưu ngân hàng và số tài khoản rồi bấm **Liên kết ngân hàng**. Chủ sân xác minh trên trang SePay. Khi quay lại, SanGo đối chiếu tài khoản đã liên kết với thông tin đã lưu. Chủ sân có thể dùng **Kiểm tra liên kết** hoặc **Ngắt liên kết** tại đây.
+5. Kiểm thử cả đơn lẻ và lịch cố định bằng giao dịch mô phỏng khớp mã và tổng tiền trên sandbox. Khi chạy thật, dùng bộ khóa production, cơ sở dữ liệu production và các webhook production tương ứng.
+
+#### SePay thí điểm cho một tài khoản
+
+Các biến sau chỉ cần cho kết nối SePay thí điểm đã có:
+
+1. Đăng ký SePay và liên kết tài khoản của chủ sân. Trên Render, đặt `SEPAY_OWNER_ID` là ID tài khoản chủ sân trong bảng `User`; đặt `SEPAY_ACCOUNT_NUMBER` và `SEPAY_BANK_BIN` trùng tài khoản đã liên kết (ví dụ BIN của MB là `970422`). Chủ sân lưu cùng thông tin trên SanGo.
+2. Tạo webhook **Tiền vào** cho tài khoản này, URL `https://<render-app>.onrender.com/api/payments/sepay/webhook`, Content-Type `application/json` và xác thực **HMAC-SHA256**. Bật gửi lại khi lỗi. Đặt cùng khóa ký trong `SEPAY_WEBHOOK_SECRET` trên Render và redeploy.
+3. Mở một đơn thử trên SanGo. Kiểm tra số tiền, tài khoản và mã chuyển khoản khi quét QR. Dùng thông báo thử có chữ ký trước khi chạy thử giao dịch thật do chính chủ tài khoản thực hiện.
+
+Với tài khoản đã liên kết, SanGo lưu thông tin đặt sân khi mở QR. Webhook hợp lệ tạo đơn sau khi SanGo đối chiếu tài khoản nhận, số tiền, mã và thời điểm giao dịch. Trang thanh toán tự mở đơn hoặc danh sách lịch cố định. Giao dịch sai số tiền, đến sau hạn hoặc không còn lịch trống có trạng thái **Giao dịch cần đối soát**. Đơn thanh toán thành công vẫn đi qua bước chủ sân duyệt lịch. Với sân chưa liên kết, khách gửi đơn rồi liên hệ chủ sân để thanh toán.

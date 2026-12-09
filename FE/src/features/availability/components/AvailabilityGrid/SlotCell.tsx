@@ -1,15 +1,18 @@
 import React from 'react';
 import { formatMinute, type AvailabilitySlot } from '@sango/shared';
+import { getSlotStatusLabel } from '@/common/i18n/labels';
 import { formatCurrency } from '@/common/utils/format';
+import { useGridLanguage } from './AvailabilityGridContext';
 import styles from './AvailabilityGrid.module.css';
 
 export interface SlotCellProps {
   slot: AvailabilitySlot;
   selected: boolean;
+  dayLabel?: string;
   onClick?: (slot: AvailabilitySlot) => void;
 }
 
-const STATUS_LABELS: Record<AvailabilitySlot['status'], string> = {
+const STATUS_LABELS_VI: Record<AvailabilitySlot['status'], string> = {
   AVAILABLE: 'Trống',
   BOOKED: 'Đã đặt',
   MAINTENANCE: 'Bảo trì',
@@ -23,8 +26,10 @@ const STATUS_LABELS: Record<AvailabilitySlot['status'], string> = {
 export const SlotCell = React.memo<SlotCellProps>(function SlotCell({
   slot,
   selected,
+  dayLabel,
   onClick,
 }) {
+  const { language, tx } = useGridLanguage();
   const isInteractive = slot.status === 'AVAILABLE' || slot.status === 'HELD_BY_ME';
 
   const handleClick = () => {
@@ -34,14 +39,20 @@ export const SlotCell = React.memo<SlotCellProps>(function SlotCell({
 
   const timeText = formatMinute(slot.minuteOfDay);
   const priceText = slot.price !== null ? formatCurrency(slot.price) : '';
+  const statusLabel =
+    language === 'en' ? getSlotStatusLabel(slot.status, language) : STATUS_LABELS_VI[slot.status];
+  const dayPrefix = dayLabel ? `${dayLabel}, ` : '';
 
   return (
     <button
       type="button"
       disabled={!isInteractive}
       onClick={handleClick}
-      aria-pressed={selected}
-      aria-label={`Khung ${timeText} - ${STATUS_LABELS[slot.status]}${priceText ? ` - ${priceText}` : ''}`}
+      aria-pressed={isInteractive ? selected : undefined}
+      aria-label={tx(
+        `${dayPrefix}Khung ${timeText} - ${statusLabel}${priceText ? ` - ${priceText}` : ''}`,
+        `${dayPrefix}Slot ${timeText} - ${statusLabel}${priceText ? ` - ${priceText}` : ''}`,
+      )}
       data-testid={`slot-cell-${slot.startAt || slot.minuteOfDay}`}
       data-status={slot.status}
       data-selected={selected ? 'true' : 'false'}
@@ -49,14 +60,18 @@ export const SlotCell = React.memo<SlotCellProps>(function SlotCell({
     >
       {slot.status === 'AVAILABLE' || slot.status === 'HELD_BY_ME' ? (
         <>
-          <span className={styles.slotPrice}>{priceText || 'Trống'}</span>
+          <span className={styles.slotPrice}>
+            {priceText || tx('Trống', getSlotStatusLabel('AVAILABLE', 'en'))}
+          </span>
           {slot.label && <span className={styles.slotNote}>{slot.label}</span>}
           {slot.status === 'HELD_BY_ME' && !selected && (
-            <span className={styles.slotNote}>Giữ bởi bạn</span>
+            <span className={styles.slotNote}>
+              {tx('Giữ bởi bạn', getSlotStatusLabel('HELD_BY_ME', 'en'))}
+            </span>
           )}
         </>
       ) : (
-        <span>{STATUS_LABELS[slot.status]}</span>
+        <span>{statusLabel}</span>
       )}
     </button>
   );

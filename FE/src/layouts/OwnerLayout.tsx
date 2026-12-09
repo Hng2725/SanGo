@@ -16,7 +16,7 @@ import { useGetOwnerBookingsQuery } from '@/features/owner-bookings/api/ownerBoo
 import { ComplaintNotifications } from '@/features/complaints';
 
 function OwnerLayoutBase({ children }: { children?: ReactNode }) {
-  const { t } = useLanguage();
+  const { t, tx } = useLanguage();
   const pending = useGetOwnerBookingsQuery({ page: 1, pageSize: 1, status: 'PENDING' });
   const items: ShellMenuItem[] = [
     { key: 'overview', label: t('dashboard'), href: '/owner', icon: <LineChartOutlined /> },
@@ -30,7 +30,7 @@ function OwnerLayoutBase({ children }: { children?: ReactNode }) {
   return (
     <DashboardShell
       title={t('owner')}
-      rootLabel="Chủ sân"
+      rootLabel={tx('Chủ sân', 'Owner')}
       items={items}
       actions={<><ComplaintNotifications role="owner" /><HeaderActions dashboard /></>}
     >

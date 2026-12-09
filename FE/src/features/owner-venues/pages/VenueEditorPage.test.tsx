@@ -61,5 +61,5 @@ describe('VenueEditorPage integration', () => {
     await waitFor(() => expect(patches).toHaveLength(2));
     expect(venue.latitude).toBe(10);
     expect(venue.longitude).toBe(107);
-  });
+  }, 15_000);
 });

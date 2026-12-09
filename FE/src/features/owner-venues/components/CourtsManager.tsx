@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router';
+import { useNavigate } from 'react-router';
 import {
   App,
   Button,
@@ -24,13 +24,17 @@ import {
   PlusOutlined,
 } from '@ant-design/icons';
 import {
-  SPORT_LABELS,
+  createCourtSchema,
   SPORTS,
   type CourtDto,
-  type CreateCourtInput,
   type Sport,
 } from '@sango/shared';
+import { useLanguage } from '@/common/contexts/LanguageContext';
+import { getSportLabel } from '@/common/i18n/labels';
+import { getErrorMessage } from '@/common/api/errors';
+import { translateValidationMessage } from '@/common/i18n/validation';
 import { formatCurrency } from '@/common/utils/format';
+import { StatusDot } from '@/components/feedback/StatusDot';
 import {
   useCreateCourtMutation,
   useDeleteCourtMutation,
@@ -43,23 +47,29 @@ export interface CourtsManagerProps {
 }
 
 export const CourtsManager: React.FC<CourtsManagerProps> = ({ venueId, courts }) => {
+  const navigate = useNavigate();
   const { message } = App.useApp();
+  const { language, tx } = useLanguage();
   const [createCourt, { isLoading: isCreating }] = useCreateCourtMutation();
   const [updateCourt, { isLoading: isUpdating }] = useUpdateCourtMutation();
   const [deleteCourt, { isLoading: isDeleting }] = useDeleteCourtMutation();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCourt, setEditingCourt] = useState<CourtDto | null>(null);
+  const [togglingCourtId, setTogglingCourtId] = useState<string | null>(null);
+  const [deletingCourtId, setDeletingCourtId] = useState<string | null>(null);
 
   const [courtName, setCourtName] = useState('');
   const [sport, setSport] = useState<Sport>('FOOTBALL');
-  const [basePrice, setBasePrice] = useState<number>(150_000);
+  const [basePrice, setBasePrice] = useState<number | null>(150_000);
+  const [fieldErrors, setFieldErrors] = useState<{ name?: string; basePricePerHour?: string }>({});
 
   const openAddModal = () => {
     setEditingCourt(null);
     setCourtName('');
     setSport('FOOTBALL');
     setBasePrice(150_000);
+    setFieldErrors({});
     setModalOpen(true);
   };
 
@@ -68,98 +78,122 @@ export const CourtsManager: React.FC<CourtsManagerProps> = ({ venueId, courts })
     setCourtName(court.name);
     setSport(court.sport);
     setBasePrice(court.basePricePerHour);
+    setFieldErrors({});
     setModalOpen(true);
   };
 
   const handleSaveModal = async () => {
-    if (!courtName.trim()) {
-      message.error('Vui lòng nhập tên sân con');
+    const parsed = createCourtSchema.safeParse({
+      name: courtName,
+      sport,
+      basePricePerHour: basePrice ?? NaN,
+    });
+    if (!parsed.success) {
+      const nextErrors: { name?: string; basePricePerHour?: string } = {};
+      for (const issue of parsed.error.issues) {
+        if (issue.path[0] === 'name' && !nextErrors.name) {
+          nextErrors.name = issue.message;
+        } else if (issue.path[0] === 'basePricePerHour' && !nextErrors.basePricePerHour) {
+          nextErrors.basePricePerHour = issue.message;
+        }
+      }
+      setFieldErrors(nextErrors);
+      message.error(
+        translateValidationMessage(parsed.error.issues[0].message, language) ??
+          parsed.error.issues[0].message,
+      );
       return;
     }
 
+    setFieldErrors({});
     try {
       if (editingCourt) {
         await updateCourt({
           courtId: editingCourt.id,
           venueId,
-          body: {
-            name: courtName.trim(),
-            sport,
-            basePricePerHour: basePrice,
-          },
+          body: parsed.data,
         }).unwrap();
-        message.success('Đã cập nhật sân con');
+        message.success(tx('Đã cập nhật sân con', 'Court updated'));
       } else {
-        const payload: CreateCourtInput = {
-          name: courtName.trim(),
-          sport,
-          basePricePerHour: basePrice,
-        };
-        await createCourt({ venueId, body: payload }).unwrap();
-        message.success('Đã thêm sân con mới');
+        await createCourt({ venueId, body: parsed.data }).unwrap();
+        message.success(tx('Đã thêm sân con mới', 'New court added'));
       }
       setModalOpen(false);
-    } catch {
-      message.error('Thao tác không thành công. Kiểm tra lại thông tin.');
+    } catch (error: unknown) {
+      message.error(getErrorMessage(error, language));
     }
   };
 
   const handleToggleActive = async (court: CourtDto, checked: boolean) => {
+    setTogglingCourtId(court.id);
     try {
       await updateCourt({
         courtId: court.id,
         venueId,
         body: { isActive: checked },
       }).unwrap();
-      message.success(checked ? 'Đã bật hoạt động sân' : 'Đã tạm ngưng hoạt động sân');
-    } catch {
-      message.error('Không thể đổi trạng thái hoạt động của sân');
+      message.success(
+        checked
+          ? tx('Đã bật hoạt động sân', 'Court activated')
+          : tx('Đã tạm ngưng hoạt động sân', 'Court deactivated'),
+      );
+    } catch (error: unknown) {
+      message.error(getErrorMessage(error, language));
+    } finally {
+      setTogglingCourtId(null);
     }
   };
 
   const handleDeleteCourt = async (courtId: string) => {
+    setDeletingCourtId(courtId);
     try {
       await deleteCourt({ courtId, venueId }).unwrap();
-      message.success('Đã xóa sân con');
-    } catch {
-      message.error('Không thể xóa sân con');
+      message.success(tx('Đã xóa sân con', 'Court deleted'));
+    } catch (error: unknown) {
+      message.error(getErrorMessage(error, language));
+    } finally {
+      setDeletingCourtId(null);
     }
   };
 
   const columns = [
     {
-      title: 'Tên sân',
+      title: tx('Tên sân', 'Court name'),
       dataIndex: 'name',
       render: (name: string, record: CourtDto) => (
         <Space orientation="vertical" size={2}>
           <Typography.Text strong>{name}</Typography.Text>
-          {!record.isActive && <Tag color="default">Đang tạm ngưng</Tag>}
+          {!record.isActive && (
+            <StatusDot label={tx('Đang tạm ngưng', 'Inactive')} tone="muted" />
+          )}
         </Space>
       ),
     },
     {
-      title: 'Môn thể thao',
+      title: tx('Môn thể thao', 'Sport'),
       dataIndex: 'sport',
-      render: (s: Sport) => <Tag color="blue">{SPORT_LABELS[s] || s}</Tag>,
+      render: (s: Sport) => <Tag color="blue">{getSportLabel(s, language) || s}</Tag>,
     },
     {
-      title: 'Giá mặc định / giờ',
+      title: tx('Giá mặc định / giờ', 'Default price / hour'),
       dataIndex: 'basePricePerHour',
       render: (price: number) => formatCurrency(price),
     },
     {
-      title: 'Hoạt động',
+      title: tx('Hoạt động', 'Active'),
       dataIndex: 'isActive',
       render: (active: boolean, record: CourtDto) => (
         <Switch
           checked={active}
           onChange={(checked) => handleToggleActive(record, checked)}
-          disabled={isUpdating}
+          loading={togglingCourtId === record.id}
+          disabled={togglingCourtId !== null && togglingCourtId !== record.id}
+          aria-label={`Trạng thái hoạt động của ${record.name}`}
         />
       ),
     },
     {
-      title: 'Thao tác & Cấu hình',
+      title: tx('Thao tác & Cấu hình', 'Actions & settings'),
       key: 'actions',
       render: (_: unknown, record: CourtDto) => (
         <Space size="middle" wrap>
@@ -168,30 +202,52 @@ export const CourtsManager: React.FC<CourtsManagerProps> = ({ venueId, courts })
             icon={<EditOutlined />}
             onClick={() => openEditModal(record)}
           >
-            Sửa
+            {tx('Sửa', 'Edit')}
           </Button>
 
-          <Link to={`/owner/courts/${record.id}/pricing?venueId=${encodeURIComponent(venueId)}`}>
-            <Button size="small" icon={<DollarOutlined />}>
-              Bảng giá
-            </Button>
-          </Link>
+          <Button
+            size="small"
+            icon={<DollarOutlined />}
+            onClick={() =>
+              navigate(
+                `/owner/courts/${record.id}/pricing?venueId=${encodeURIComponent(venueId)}`,
+                { viewTransition: true },
+              )
+            }
+          >
+            {tx('Bảng giá', 'Pricing')}
+          </Button>
 
-          <Link to={`/owner/courts/${record.id}/maintenance`}>
-            <Button size="small" icon={<CalendarOutlined />}>
-              Bảo trì
-            </Button>
-          </Link>
+          <Button
+            size="small"
+            icon={<CalendarOutlined />}
+            onClick={() =>
+              navigate(`/owner/courts/${record.id}/maintenance`, { viewTransition: true })
+            }
+          >
+            {tx('Bảo trì', 'Maintenance')}
+          </Button>
 
           <Popconfirm
-            title="Xác nhận xóa sân"
-            description="Nếu sân đã có đơn đặt trước đó, sân sẽ được chuyển sang trạng thái ngưng hoạt động thay vì xóa hoàn toàn."
+            title={tx('Xác nhận xóa sân', 'Confirm court deletion')}
+            description={tx(
+              'Nếu sân đã có đơn đặt trước đó, sân sẽ được chuyển sang trạng thái ngưng hoạt động thay vì xóa hoàn toàn.',
+              'If this court has existing bookings, it will be deactivated instead of permanently deleted.',
+            )}
             onConfirm={() => handleDeleteCourt(record.id)}
-            okText="Xóa"
-            cancelText="Hủy"
+            okText={tx('Xóa', 'Delete')}
+            cancelText={tx('Hủy', 'Cancel')}
             okButtonProps={{ danger: true }}
           >
-            <Button size="small" type="text" danger icon={<DeleteOutlined />} loading={isDeleting} />
+            <Button
+              size="small"
+              type="text"
+              danger
+              icon={<DeleteOutlined />}
+              aria-label={tx(`Xóa ${record.name}`, `Delete ${record.name}`)}
+              loading={isDeleting && deletingCourtId === record.id}
+              disabled={isDeleting && deletingCourtId !== record.id}
+            />
           </Popconfirm>
         </Space>
       ),
@@ -200,11 +256,11 @@ export const CourtsManager: React.FC<CourtsManagerProps> = ({ venueId, courts })
 
   return (
     <Card
-      title="Danh sách sân con"
+      title={tx('Danh sách sân con', 'Courts')}
       variant="borderless"
       extra={
         <Button type="primary" icon={<PlusOutlined />} onClick={openAddModal}>
-          Thêm sân con
+          {tx('Thêm sân con', 'Add court')}
         </Button>
       }
     >
@@ -214,44 +270,70 @@ export const CourtsManager: React.FC<CourtsManagerProps> = ({ venueId, courts })
         rowKey="id"
         pagination={false}
         scroll={{ x: 760 }}
-        locale={{ emptyText: 'Chưa có sân con nào trong cụm này' }}
+        locale={{
+          emptyText: tx('Chưa có sân con nào trong cụm này', 'No courts in this venue yet'),
+        }}
       />
 
       <Modal
-        title={editingCourt ? 'Chỉnh sửa sân con' : 'Thêm sân con mới'}
+        title={
+          editingCourt
+            ? tx('Chỉnh sửa sân con', 'Edit court')
+            : tx('Thêm sân con mới', 'Add new court')
+        }
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         onOk={handleSaveModal}
         confirmLoading={isCreating || isUpdating}
-        okText={editingCourt ? 'Lưu' : 'Tạo sân'}
-        cancelText="Hủy"
+        okText={editingCourt ? tx('Lưu', 'Save') : tx('Tạo sân', 'Create court')}
+        cancelText={tx('Hủy', 'Cancel')}
       >
         <Form layout="vertical" style={{ marginTop: 16 }}>
-          <Form.Item label="Tên sân con" required>
+          <Form.Item
+            label={tx('Tên sân con', 'Court name')}
+            required
+            validateStatus={fieldErrors.name ? 'error' : ''}
+            help={fieldErrors.name}
+          >
             <Input
               value={courtName}
-              onChange={(e) => setCourtName(e.target.value)}
-              placeholder="Ví dụ: Sân 5A, Sân VIP 1..."
+              onChange={(e) => {
+                setCourtName(e.target.value);
+                setFieldErrors((prev) => ({ ...prev, name: undefined }));
+              }}
+              placeholder={tx('Ví dụ: Sân 5A, Sân VIP 1...', 'e.g. Court 5A, VIP Court 1...')}
             />
           </Form.Item>
 
-          <Form.Item label="Môn thể thao" required>
+          <Form.Item label={tx('Môn thể thao', 'Sport')} required>
             <Select
               value={sport}
               onChange={(val) => setSport(val)}
-              options={SPORTS.map((s) => ({ value: s, label: SPORT_LABELS[s] }))}
+              options={SPORTS.map((s) => ({ value: s, label: getSportLabel(s, language) }))}
             />
           </Form.Item>
 
-          <Form.Item label="Giá mặc định / giờ (₫)" required>
+          <Form.Item
+            label={tx('Giá mặc định / giờ (₫)', 'Default price / hour (₫)')}
+            required
+            validateStatus={fieldErrors.basePricePerHour ? 'error' : ''}
+            help={fieldErrors.basePricePerHour}
+          >
             <InputNumber
               value={basePrice}
-              onChange={(val) => setBasePrice(val || 100_000)}
+              onChange={(val) => {
+                setBasePrice(val);
+                setFieldErrors((prev) => ({ ...prev, basePricePerHour: undefined }));
+              }}
               step={10_000}
               min={10_000}
               max={10_000_000}
-              formatter={(val) => `${val}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}
-              parser={(val) => (val ? Number(val.replace(/\./g, '')) : 0)}
+              formatter={(val) =>
+                val === undefined || val === null
+                  ? ''
+                  : `${val}`.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+              }
+              parser={(val) => (val ? Number(val.replace(/\./g, '')) : Number.NaN)}
               style={{ width: '100%' }}
             />
           </Form.Item>

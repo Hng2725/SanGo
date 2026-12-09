@@ -5,6 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { BookingsService } from '../bookings/bookings.service';
 import { SlotLockService } from '../bookings/slot-lock.service';
 import { PricingService } from '../pricing/pricing.service';
+import { PaymentsService } from '../payments/payments.service';
 import { OwnerPaymentSettingsService } from '../stats/owner-payment-settings.service';
 import { AppException } from '../../common/exceptions/app.exception';
 import { Prisma } from '@prisma/client';
@@ -96,6 +97,7 @@ describe('HoldsService', () => {
         { provide: BookingsService, useValue: bookingsService },
         { provide: SlotLockService, useValue: slotLockService },
         { provide: PricingService, useValue: { quote } },
+        { provide: PaymentsService, useValue: { quote: jest.fn(), keepsHold: jest.fn() } },
         { provide: OwnerPaymentSettingsService, useValue: { get: getTransfer } },
       ],
     }).compile();

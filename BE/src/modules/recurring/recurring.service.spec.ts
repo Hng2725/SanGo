@@ -6,6 +6,7 @@ import { BookingLifecycleService } from '../booking-lifecycle/booking-lifecycle.
 import { BookingsService } from '../bookings/bookings.service';
 import { SlotLockService } from '../bookings/slot-lock.service';
 import { PricingService } from '../pricing/pricing.service';
+import { PaymentsService } from '../payments/payments.service';
 import { OwnerPaymentSettingsService } from '../stats/owner-payment-settings.service';
 import { RecurringService } from './recurring.service';
 import { AppEvents } from '../../common/events/app-events';
@@ -59,6 +60,11 @@ describe('RecurringService', () => {
       bookingLifecycleService,
       eventEmitter,
       { get: getTransfer } as unknown as OwnerPaymentSettingsService,
+      {
+        quote: jest.fn(),
+        claim: jest.fn(),
+        requiresVerification: jest.fn(),
+      } as unknown as PaymentsService,
     );
   });
 
@@ -95,7 +101,9 @@ describe('RecurringService', () => {
       getTransfer.mockResolvedValue(transfer);
       slotLockService.findLocked.mockResolvedValueOnce([]).mockResolvedValueOnce([conflict]);
 
-      await expect(service.payment({ ...input, skipConflicts: true })).resolves.toEqual({
+      await expect(
+        service.payment(customer.id, { ...input, skipConflicts: true }),
+      ).resolves.toEqual({
         transfer,
         totalPrice: 150_000,
         courtName: 'Sân 1',
@@ -108,7 +116,7 @@ describe('RecurringService', () => {
     });
 
     it('returns no transfer account when none is configured', async () => {
-      await expect(service.payment(input)).resolves.toMatchObject({
+      await expect(service.payment(customer.id, input)).resolves.toMatchObject({
         transfer: null,
         totalPrice: 300_000,
       });
@@ -178,13 +186,15 @@ describe('RecurringService', () => {
 
     it('blocks transfer details for a conflict without skipping or no available date', async () => {
       slotLockService.findLocked.mockResolvedValueOnce([]).mockResolvedValueOnce([conflict]);
-      await expect(service.payment(input)).rejects.toMatchObject({
+      await expect(service.payment(customer.id, input)).rejects.toMatchObject({
         status: 409,
         response: { code: 'SLOT_ALREADY_BOOKED' },
       });
 
       slotLockService.findLocked.mockResolvedValue([conflict]);
-      await expect(service.payment({ ...input, skipConflicts: true })).rejects.toMatchObject({
+      await expect(
+        service.payment(customer.id, { ...input, skipConflicts: true }),
+      ).rejects.toMatchObject({
         status: 409,
         response: { code: 'SLOT_UNAVAILABLE' },
       });
@@ -193,7 +203,7 @@ describe('RecurringService', () => {
 
     it('blocks transfer details for an inactive court', async () => {
       prisma.court.findUnique.mockResolvedValue({ isActive: false } as never);
-      await expect(service.payment(input)).rejects.toMatchObject({
+      await expect(service.payment(customer.id, input)).rejects.toMatchObject({
         status: 404,
         response: { code: 'NOT_FOUND' },
       });

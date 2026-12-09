@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { MAX_SLOTS_PER_BOOKING } from '../constants/time';
 import { dateStrSchema, idSchema, phoneVnSchema } from './common.schema';
+import { paymentCodeSchema } from './payment.schema';
 
 export const recurringBaseSchema = z.object({
   courtId: idSchema,
@@ -16,7 +17,6 @@ export type RecurringPreviewInput = z.infer<typeof recurringPreviewSchema>;
 export const recurringPaymentSchema = recurringPreviewSchema.extend({
   skipConflicts: z.boolean().default(false),
 });
-export type RecurringPaymentInput = z.infer<typeof recurringPaymentSchema>;
 const recurringDatesSchema = z.array(dateStrSchema).min(1).max(12);
 const recurringTotalSchema = z.number().int().nonnegative();
 export const recurringHoldIdsSchema = z.array(idSchema).min(1).max(12);
@@ -39,5 +39,13 @@ export const createRecurringSchema = recurringPaymentSchema.extend({
   expectedTotalPrice: recurringTotalSchema.optional(),
   expectedDates: recurringDatesSchema.optional(),
   holdIds: recurringHoldIdsSchema.optional(),
+  paymentCode: paymentCodeSchema.optional(),
 });
 export type CreateRecurringInput = z.infer<typeof createRecurringSchema>;
+
+export const recurringCheckoutSchema = recurringPaymentSchema.extend({
+  expectedDates: recurringDatesSchema.optional(),
+  expectedTotalPrice: recurringTotalSchema.optional(),
+  contact: createRecurringSchema.pick({ contactPhone: true, note: true }).optional(),
+});
+export type RecurringPaymentInput = z.infer<typeof recurringCheckoutSchema>;

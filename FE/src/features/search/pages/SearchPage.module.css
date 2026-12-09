@@ -8,6 +8,7 @@
 }
 .results {
   min-width: 0;
+  scroll-margin-top: 84px;
 }
 .toolbar {
   display: flex;
@@ -28,17 +29,17 @@
   color: var(--sg-stone);
   font-size: 13px;
 }
-.sort {
+.toolbar .sort {
   display: flex;
   align-items: center;
   gap: 12px;
 }
-.sort label {
+.toolbar .sort label {
   white-space: nowrap;
   color: var(--sg-stone);
   font-weight: 400;
 }
-.sort :global(.ant-select) {
+.toolbar .sort :global(.ant-select) {
   width: 216px;
 }
 .tabs > :global(.ant-tabs-nav) {
@@ -55,10 +56,10 @@
     align-items: stretch;
     gap: 16px;
   }
-  .sort {
+  .toolbar .sort {
     justify-content: space-between;
   }
-  .sort :global(.ant-select) {
+  .toolbar .sort :global(.ant-select) {
     width: 216px;
     max-width: 100%;
   }

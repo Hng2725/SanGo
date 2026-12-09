@@ -1,5 +1,7 @@
 import { StatusDot } from '@/components/feedback/StatusDot';
-import { BOOKING_STATUS_LABELS, type BookingStatus } from '@sango/shared';
+import { useLanguage } from '@/common/contexts/LanguageContext';
+import { getBookingStatusLabel } from '@/common/i18n/labels';
+import type { BookingStatus } from '@sango/shared';
 
 const tones: Record<BookingStatus, 'warning' | 'success' | 'muted' | 'error'> = {
   PENDING: 'warning',
@@ -14,5 +16,6 @@ interface BookingStatusBadgeProps {
 }
 
 export function BookingStatusBadge({ status }: BookingStatusBadgeProps) {
-  return <StatusDot label={BOOKING_STATUS_LABELS[status]} tone={tones[status]} />;
+  const { language } = useLanguage();
+  return <StatusDot label={getBookingStatusLabel(status, language)} tone={tones[status]} />;
 }

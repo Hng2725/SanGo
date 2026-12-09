@@ -4,6 +4,8 @@ import type {
   CreateRecurringResultDto,
   RecurringHoldDto,
   RecurringHoldInput,
+  RecurringPaymentDto,
+  RecurringPaymentInput,
   RecurringPreviewDto,
   RecurringPreviewInput,
   RecurringSeriesDto,
@@ -13,6 +15,9 @@ import { baseApi } from '@/common/api/baseApi';
 export const recurringApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     previewRecurring: build.mutation<RecurringPreviewDto, RecurringPreviewInput>({ query: (body) => ({ url: '/recurring/preview', method: 'POST', body }) }),
+    getRecurringCheckout: build.mutation<RecurringPaymentDto, RecurringPaymentInput>({
+      query: (body) => ({ url: '/recurring/payment', method: 'POST', body, cache: 'no-store' }),
+    }),
     getRecurringPayment: build.mutation<RecurringHoldDto, RecurringHoldInput>({
       query: (body) => ({ url: '/recurring/hold', method: 'POST', body, cache: 'no-store' }),
       invalidatesTags: ['Availability'],
@@ -29,6 +34,7 @@ export const recurringApi = baseApi.injectEndpoints({
 
 export const {
   usePreviewRecurringMutation,
+  useGetRecurringCheckoutMutation,
   useGetRecurringPaymentMutation,
   useReleaseRecurringHoldsMutation,
   useCreateRecurringMutation,

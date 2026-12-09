@@ -14,7 +14,7 @@ describe('booking integration cache', () => {
   it('refreshes owner bookings, recurring counts and revenue after customer cancellation', async () => {
     const reads = { owner: 0, recurring: 0, stats: 0 };
     server.use(
-      http.get('/api/owner/bookings', () => { reads.owner += 1; return HttpResponse.json({ data: { items: [], total: 0, page: 1, pageSize: 10, totalPages: 0 } }); }),
+      http.get('/api/owner/bookings/grouped', () => { reads.owner += 1; return HttpResponse.json({ data: { items: [], total: 0, page: 1, pageSize: 10, totalPages: 0 } }); }),
       http.get('/api/me/recurring', () => { reads.recurring += 1; return HttpResponse.json({ data: [] }); }),
       http.get('/api/owner/stats/summary', () => { reads.stats += 1; return HttpResponse.json({ data: {} }); }),
       http.patch('/api/bookings/booking-1/cancel', () => HttpResponse.json({ data: {} })),

@@ -1,10 +1,14 @@
-import { SPORT_LABELS, type Sport } from '@sango/shared';
+import type { Sport } from '@sango/shared';
+import { useLanguage } from '@/common/contexts/LanguageContext';
+import { getSportLabel } from '@/common/i18n/labels';
+
 interface SportIconProps {
   sport: Sport;
   size?: number;
   decorative?: boolean;
 }
 export function SportIcon({ sport, size = 24, decorative = false }: SportIconProps) {
+  const { language } = useLanguage();
   const common = {
     fill: 'none',
     stroke: 'currentColor',
@@ -18,7 +22,7 @@ export function SportIcon({ sport, size = 24, decorative = false }: SportIconPro
       height={size}
       viewBox="0 0 24 24"
       role={decorative ? undefined : 'img'}
-      aria-label={decorative ? undefined : SPORT_LABELS[sport]}
+      aria-label={decorative ? undefined : getSportLabel(sport, language)}
       aria-hidden={decorative || undefined}
       {...common}
     >

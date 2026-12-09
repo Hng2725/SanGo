@@ -1,0 +1,53 @@
+.table {
+  width: 100%;
+  min-width: 36rem;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.table thead :global(th),
+.table tbody tr:not(:last-child) > :global(th),
+.table tbody tr:not(:last-child) > :global(td) {
+  border-block-end: 1px solid var(--sg-line);
+}
+
+.courtColumn {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  min-width: 132px;
+  padding: 10px 8px 8px;
+  border-inline-end: 1px solid var(--sg-line);
+  background: var(--sg-base);
+  text-align: center;
+}
+
+.courtColumn:last-child {
+  border-inline-end: 0;
+}
+
+.courtTitle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+  color: var(--sg-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.courtTitle svg {
+  color: var(--sg-primary);
+  flex-shrink: 0;
+}
+
+.courtSub {
+  display: block;
+  margin-top: 2px;
+  color: var(--sg-stone);
+  font-size: 12px;
+  font-weight: 400;
+}

@@ -7,6 +7,7 @@ import {
   type BookingListItemDto,
   type OwnerBookingGroupDto,
 } from '@sango/shared';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useMediaQuery } from '@/common/hooks/useMediaQuery';
 import { formatCurrency, formatDate } from '@/common/utils/format';
 import { EmptyState } from '@/components/feedback/EmptyState';
@@ -42,6 +43,7 @@ export function OwnerBookingsList({
   highlightId,
   loading,
 }: OwnerBookingsListProps) {
+  const { tx } = useLanguage();
   const mobile = useMediaQuery('(max-width: 991px)');
   const [openSeriesId, setOpenSeriesId] = useState<string | null>(null);
   const selectedSeries = items.find((item) => item.recurringSeriesId === openSeriesId);
@@ -53,18 +55,18 @@ export function OwnerBookingsList({
   const groupPending = (booking: OwnerBookingGroupDto) =>
     booking.seriesBookings?.some((item) => item.allowedActions.includes('CONFIRM')) ?? false;
   const actionsFor = (booking: OwnerBookingGroupDto): MenuProps['items'] => [
-    { key: 'details', label: 'Chi tiết', onClick: () => showDetails(booking) },
+    { key: 'details', label: tx('Chi tiết', 'Details'), onClick: () => showDetails(booking) },
     ...(booking.seriesBookings
       ? []
       : [
           ...(booking.allowedActions.includes('CONFIRM')
-            ? [{ key: 'confirm', label: 'Xác nhận', onClick: () => onConfirm(booking.id) }]
+            ? [{ key: 'confirm', label: tx('Xác nhận', 'Confirm'), onClick: () => onConfirm(booking.id) }]
             : []),
           ...(booking.recurringSeriesId && booking.allowedActions.includes('CONFIRM')
             ? [
                 {
                   key: 'series',
-                  label: 'Xác nhận cả chuỗi',
+                  label: tx('Xác nhận cả chuỗi', 'Confirm entire series'),
                   onClick: () => {
                     if (booking.recurringSeriesId) onConfirmSeries(booking.recurringSeriesId);
                   },
@@ -75,21 +77,21 @@ export function OwnerBookingsList({
             ? [
                 {
                   key: 'reject',
-                  label: 'Từ chối',
+                  label: tx('Từ chối', 'Reject'),
                   danger: true,
                   onClick: () => onReject(booking.id),
                 },
               ]
             : []),
           ...(booking.allowedActions.includes('COMPLETE')
-            ? [{ key: 'complete', label: 'Hoàn thành', onClick: () => onComplete(booking.id) }]
+            ? [{ key: 'complete', label: tx('Hoàn thành', 'Complete'), onClick: () => onComplete(booking.id) }]
             : []),
         ]),
     ...(booking.seriesBookings && booking.recurringSeriesId && groupPending(booking)
       ? [
           {
             key: 'series',
-            label: 'Xác nhận cả chuỗi',
+            label: tx('Xác nhận cả chuỗi', 'Confirm entire series'),
             onClick: () => {
               if (booking.recurringSeriesId) onConfirmSeries(booking.recurringSeriesId);
             },
@@ -106,13 +108,17 @@ export function OwnerBookingsList({
     <div className="owner-booking-status">
       {booking.seriesBookings ? (
         <span>
-          {booking.seriesBookings.filter((item) => item.status === 'PENDING').length} chờ xác nhận /{' '}
-          {booking.seriesBookings.length} buổi
+          {tx(
+            `${booking.seriesBookings.filter((item) => item.status === 'PENDING').length} chờ xác nhận / ${booking.seriesBookings.length} buổi`,
+            `${booking.seriesBookings.filter((item) => item.status === 'PENDING').length} pending / ${booking.seriesBookings.length} sessions`,
+          )}
         </span>
       ) : (
         <BookingStatusBadge status={booking.status} />
       )}
-      {booking.recurringSeriesId && <span className="booking-recurring-badge">Cố định</span>}
+      {booking.recurringSeriesId && (
+        <span className="booking-recurring-badge">{tx('Cố định', 'Recurring')}</span>
+      )}
     </div>
   );
   const customer = (booking: BookingListItemDto) => (
@@ -138,11 +144,11 @@ export function OwnerBookingsList({
     </div>
   );
   const columns: TableProps<OwnerBookingGroupDto>['columns'] = [
-    { title: 'Mã đơn', key: 'code', width: 158, render: (_, booking) => code(booking) },
-    { title: 'Khách hàng', key: 'customer', width: 195, render: (_, booking) => customer(booking) },
-    { title: 'Sân và thời gian', key: 'court', width: 250, render: (_, booking) => court(booking) },
+    { title: tx('Mã đơn', 'Booking code'), key: 'code', width: 158, render: (_, booking) => code(booking) },
+    { title: tx('Khách hàng', 'Customer'), key: 'customer', width: 195, render: (_, booking) => customer(booking) },
+    { title: tx('Sân và thời gian', 'Court & time'), key: 'court', width: 250, render: (_, booking) => court(booking) },
     {
-      title: 'Giá trị',
+      title: tx('Giá trị', 'Amount'),
       key: 'price',
       width: 120,
       align: 'right',
@@ -163,30 +169,30 @@ export function OwnerBookingsList({
         </span>
       ),
     },
-    { title: 'Trạng thái', key: 'status', width: 150, render: (_, booking) => status(booking) },
+    { title: tx('Trạng thái', 'Status'), key: 'status', width: 150, render: (_, booking) => status(booking) },
     {
-      title: 'Thao tác',
+      title: tx('Thao tác', 'Actions'),
       key: 'actions',
       width: 220,
       align: 'right',
       render: (_, booking) => (
         <div className="owner-booking-actions">
           <Button size="small" onClick={() => showDetails(booking)}>
-            Chi tiết
+            {tx('Chi tiết', 'Details')}
           </Button>
           {!booking.seriesBookings && booking.allowedActions.includes('CONFIRM') && (
             <Button size="small" type="primary" onClick={() => onConfirm(booking.id)}>
-              Xác nhận
+              {tx('Xác nhận', 'Confirm')}
             </Button>
           )}
           {!booking.seriesBookings && booking.allowedActions.includes('REJECT') && (
             <Button size="small" danger onClick={() => onReject(booking.id)}>
-              Từ chối
+              {tx('Từ chối', 'Reject')}
             </Button>
           )}
           {!booking.seriesBookings && booking.allowedActions.includes('COMPLETE') && (
             <Button size="small" onClick={() => onComplete(booking.id)}>
-              Hoàn thành
+              {tx('Hoàn thành', 'Complete')}
             </Button>
           )}
           {booking.recurringSeriesId &&
@@ -202,7 +208,7 @@ export function OwnerBookingsList({
                   if (booking.recurringSeriesId) onConfirmSeries(booking.recurringSeriesId);
                 }}
               >
-                Xác nhận cả chuỗi
+                {tx('Xác nhận cả chuỗi', 'Confirm entire series')}
               </Button>
             )}
         </div>
@@ -210,15 +216,17 @@ export function OwnerBookingsList({
     },
   ];
 
-  if (!items.length) return <EmptyState description="Chưa có đơn đặt sân phù hợp." />;
+  if (!items.length) {
+    return <EmptyState description={tx('Chưa có đơn đặt sân phù hợp.', 'No matching bookings found.')} />;
+  }
   const seriesDialog = (
     <Modal
-      title="Chi tiết lịch cố định"
+      title={tx('Chi tiết lịch cố định', 'Recurring booking details')}
       open={Boolean(openSeriesId)}
       onCancel={() => setOpenSeriesId(null)}
-      footer={<Button onClick={() => setOpenSeriesId(null)}>Đóng</Button>}
+      footer={<Button onClick={() => setOpenSeriesId(null)}>{tx('Đóng', 'Close')}</Button>}
     >
-      <p>Hiển thị tất cả buổi trong chuỗi, kể cả những buổi không khớp bộ lọc hiện tại.</p>
+      <p>{tx('Hiển thị tất cả buổi trong chuỗi, kể cả những buổi không khớp bộ lọc hiện tại.', 'All sessions in the series are shown, including sessions outside the current filters.')}</p>
       {selectedSeries?.seriesBookings?.map((item) => (
         <div key={item.id} className="owner-series-booking">
           <div>
@@ -234,7 +242,7 @@ export function OwnerBookingsList({
               onSelect(item.id);
             }}
           >
-            Chi tiết đơn
+            {tx('Chi tiết đơn', 'Booking details')}
           </Button>
         </div>
       ))}
@@ -245,7 +253,7 @@ export function OwnerBookingsList({
       <>
         <ul
           className="owner-bookings-mobile"
-          aria-label="Danh sách đơn đặt sân"
+          aria-label={tx('Danh sách đơn đặt sân', 'Bookings list')}
           aria-busy={loading}
         >
           {items.map((booking) => (
@@ -265,7 +273,7 @@ export function OwnerBookingsList({
                   <Button
                     type="text"
                     icon={<MoreOutlined />}
-                    aria-label={`Thao tác đơn ${booking.code}`}
+                    aria-label={tx(`Thao tác đơn ${booking.code}`, `Actions for booking ${booking.code}`)}
                   />
                 </Dropdown>
               </div>
@@ -275,7 +283,7 @@ export function OwnerBookingsList({
                 {court(booking)}
               </div>
               <div className="owner-booking-mobile-total">
-                <span>Giá trị</span>
+                <span>{tx('Giá trị', 'Amount')}</span>
                 <span className="num">
                   {formatCurrency(
                     booking.seriesBookings

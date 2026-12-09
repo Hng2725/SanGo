@@ -40,3 +40,7 @@ export * from './types/owner-payment-settings';
 export * from './schemas/owner-payment-settings.schema';
 export * from './types/recurring';
 export * from './schemas/recurring.schema';
+export * from './schemas/payment.schema';
+export * from './schemas/checkout.schema';
+export * from './types/bank-hub';
+export * from './schemas/bank-hub.schema';
