@@ -15,14 +15,14 @@ import relativeTime from 'dayjs/plugin/relativeTime';
 import { Link } from 'react-router';
 import {
   BOOKING_STATUSES,
-  BOOKING_STATUS_LABELS,
-  SPORT_LABELS,
   type AdminOverviewDto,
   type BookingStatus,
   type UserDto,
 } from '@sango/shared';
 import { getErrorMessage } from '@/common/api/errors';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
+import { getBookingStatusLabel, getSportLabel } from '@/common/i18n/labels';
 import { formatCompactCurrency, formatCurrency } from '@/common/utils/format';
 import { ConfirmAction } from '@/components/feedback/ConfirmAction';
 import { CourtLines } from '@/components/branding/CourtLines';
@@ -44,7 +44,9 @@ const statusTone: Record<BookingStatus, string> = {
 };
 
 export default function AdminDashboardPage() {
-  useDocumentTitle('Tổng quan quản trị');
+  const { language, tx } = useLanguage();
+  const numberLocale = language === 'en' ? 'en-US' : 'vi-VN';
+  useDocumentTitle(tx('Tổng quan quản trị', 'Admin dashboard'));
   const { message } = App.useApp();
   const { data, error, isLoading, refetch, fulfilledTimeStamp } = useOverviewQuery(undefined, {
     pollingInterval: 60000,
@@ -63,7 +65,12 @@ export default function AdminDashboardPage() {
   const submitAction = async () => {
     if (!action) return;
     if (action.decision === 'REJECTED' && note.trim().length < 3) {
-      setActionError('Vui lòng nêu lý do từ chối, ít nhất 3 ký tự.');
+      setActionError(
+        tx(
+          'Vui lòng nêu lý do từ chối, ít nhất 3 ký tự.',
+          'Please provide a rejection reason of at least 3 characters.',
+        ),
+      );
       return;
     }
     try {
@@ -74,12 +81,16 @@ export default function AdminDashboardPage() {
           ...(action.decision === 'REJECTED' ? { note: note.trim() } : {}),
         },
       }).unwrap();
-      message.success(action.decision === 'APPROVED' ? 'Đã duyệt chủ sân' : 'Đã từ chối chủ sân');
+      message.success(
+        action.decision === 'APPROVED'
+          ? tx('Đã duyệt chủ sân', 'Venue owner approved')
+          : tx('Đã từ chối chủ sân', 'Venue owner rejected'),
+      );
       setAction(null);
       setNote('');
       setActionError('');
     } catch (failure) {
-      setActionError(getErrorMessage(failure));
+      setActionError(getErrorMessage(failure, language));
     }
   };
   const openAction = (user: UserDto, decision: PendingAction['decision']) => {
@@ -91,19 +102,25 @@ export default function AdminDashboardPage() {
   if (isLoading)
     return (
       <>
-        <PageHeader title="Tổng quan" description="Hoạt động đặt sân trên toàn hệ thống." />
+        <PageHeader
+          title={tx('Tổng quan', 'Dashboard')}
+          description={tx(
+            'Hoạt động đặt sân trên toàn hệ thống.',
+            'Court booking activity across the platform.',
+          )}
+        />
         <Skeleton active paragraph={{ rows: 12 }} />
       </>
     );
   if (error || !data)
     return (
       <>
-        <PageHeader title="Tổng quan" />
+        <PageHeader title={tx('Tổng quan', 'Dashboard')} />
         <Alert
           type="error"
           showIcon
-          message={getErrorMessage(error)}
-          action={<Button onClick={() => refetch()}>Thử lại</Button>}
+          message={getErrorMessage(error, language)}
+          action={<Button onClick={() => refetch()}>{tx('Thử lại', 'Retry')}</Button>}
         />
       </>
     );
@@ -115,58 +132,69 @@ export default function AdminDashboardPage() {
   );
   const totalSport = data.bySport.reduce((sum, item) => sum + item.bookings, 0);
   const date = new Date(`${data.today.date}T00:00:00Z`);
-  const todayText = new Intl.DateTimeFormat('vi-VN', {
+  const todayText = new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'vi-VN', {
     weekday: 'long',
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
     timeZone: 'UTC',
   }).format(date);
+  const monthNumber = Number(data.today.date.slice(5, 7));
+  const monthLabel =
+    language === 'en'
+      ? new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(date)
+      : `Tháng ${monthNumber}`;
 
   return (
     <>
       <PageHeader
-        title="Tổng quan"
-        description="Hoạt động đặt sân trên toàn hệ thống."
+        title={tx('Tổng quan', 'Dashboard')}
+        description={tx(
+          'Hoạt động đặt sân trên toàn hệ thống.',
+          'Court booking activity across the platform.',
+        )}
         extra={
           <div className="dashboard-refresh">
             <Typography.Text type="secondary">
-              Cập nhật lúc{' '}
+              {tx('Cập nhật lúc', 'Updated at')}{' '}
               {fulfilledTimeStamp
-                ? new Date(fulfilledTimeStamp).toLocaleTimeString('vi-VN', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })
+                ? new Date(fulfilledTimeStamp).toLocaleTimeString(
+                    language === 'en' ? 'en-GB' : 'vi-VN',
+                    {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    },
+                  )
                 : '–'}
             </Typography.Text>
             <Button icon={<ReloadOutlined />} onClick={() => refetch()}>
-              Làm mới
+              {tx('Làm mới', 'Refresh')}
             </Button>
           </div>
         }
       />
-      <section className="scoreboard" aria-label="Số liệu hôm nay">
+      <section className="scoreboard" aria-label={tx('Số liệu hôm nay', "Today's metrics")}>
         <CourtLines className="scoreboard-court" />
         <div className="scoreboard-heading">
           <span>
-            <CalendarOutlined /> Hôm nay, {todayText}
+            <CalendarOutlined /> {tx('Hôm nay', 'Today')}, {todayText}
           </span>
           <span className="live-status">
             <i aria-hidden="true" />
-            Đang cập nhật
+            {tx('Đang cập nhật', 'Live')}
           </span>
         </div>
         <div className="scoreboard-grid">
           <div>
-            <small>Lượt đặt mới</small>
+            <small>{tx('Lượt đặt mới', 'New bookings')}</small>
             <strong>{data.today.newBookings}</strong>
             <span className={data.today.newBookingsDelta < 0 ? 'scoreboard-down' : 'scoreboard-up'}>
               {data.today.newBookingsDelta < 0 ? <CaretDownOutlined /> : <CaretUpOutlined />}
-              {Math.abs(data.today.newBookingsDelta)} so với hôm qua
+              {Math.abs(data.today.newBookingsDelta)} {tx('so với hôm qua', 'vs yesterday')}
             </span>
           </div>
           <div>
-            <small>Tỉ lệ lấp sân</small>
+            <small>{tx('Tỉ lệ lấp sân', 'Occupancy rate')}</small>
             <strong>
               {data.today.occupancyRate === null
                 ? '–'
@@ -179,38 +207,46 @@ export default function AdminDashboardPage() {
             )}
           </div>
           <div>
-            <small>Doanh thu hôm nay</small>
-            <strong>{formatCompactCurrency(data.today.revenue)}</strong>
+            <small>{tx('Doanh thu hôm nay', "Today's revenue")}</small>
+            <strong>{formatCompactCurrency(data.today.revenue, language)}</strong>
             <span className={data.today.revenueDeltaPct < 0 ? 'scoreboard-down' : 'scoreboard-up'}>
               {data.today.revenueDeltaPct < 0 ? <CaretDownOutlined /> : <CaretUpOutlined />}
-              {Math.abs(data.today.revenueDeltaPct)}% so với hôm qua
+              {Math.abs(data.today.revenueDeltaPct)}% {tx('so với hôm qua', 'vs yesterday')}
             </span>
           </div>
           <div>
-            <small>Đơn chờ chủ sân xác nhận</small>
+            <small>{tx('Đơn chờ chủ sân xác nhận', 'Pending owner confirmation')}</small>
             <strong>{data.today.pendingConfirm}</strong>
             <span className="scoreboard-down">
               <ExclamationCircleOutlined />
-              {data.today.startingSoon} đơn sắp tới giờ chơi
+              {tx(
+                `${data.today.startingSoon} đơn sắp tới giờ chơi`,
+                `${data.today.startingSoon} starting soon`,
+              )}
             </span>
           </div>
         </div>
       </section>
       <div className="dashboard-grid">
         <Section
-          title="Lượt đặt 7 ngày qua"
+          title={tx('Lượt đặt 7 ngày qua', 'Bookings (last 7 days)')}
           extra={
-            <span className="section-meta">Tổng {totalBookings.toLocaleString('vi-VN')} lượt</span>
+            <span className="section-meta">
+              {tx(
+                `Tổng ${totalBookings.toLocaleString('vi-VN')} lượt`,
+                `Total ${totalBookings.toLocaleString('en-US')} bookings`,
+              )}
+            </span>
           }
           className="chart-section"
         >
           <BookingChart days={data.last7Days} />
         </Section>
-        <Section title="Việc cần xử lý" className="attention-section">
+        <Section title={tx('Việc cần xử lý', 'Needs attention')} className="attention-section">
           {data.pendingOwners === 0 && data.openComplaints === 0 ? (
             <div className="attention-clear">
               <CheckCircleOutlined />
-              Không có việc nào cần xử lý.
+              {tx('Không có việc nào cần xử lý.', 'Everything is up to date.')}
             </div>
           ) : (
             <>
@@ -218,7 +254,7 @@ export default function AdminDashboardPage() {
                 <span className="attention-icon attention-owner">
                   <UserAddOutlined />
                 </span>
-                <strong>Chủ sân chờ duyệt</strong>
+                <strong>{tx('Chủ sân chờ duyệt', 'Pending venue owners')}</strong>
                 <b>{data.pendingOwners}</b>
               </div>
               <ul className="pending-owner-list">
@@ -229,7 +265,9 @@ export default function AdminDashboardPage() {
                     </Avatar>
                     <span className="pending-owner-name">
                       <strong>{user.fullName}</strong>
-                      <small>Đăng ký {dayjs(user.createdAt).fromNow()}</small>
+                      <small>
+                        {tx('Đăng ký', 'Registered')} {dayjs(user.createdAt).locale(language).fromNow()}
+                      </small>
                     </span>
                     <span className="pending-owner-actions">
                       <Button
@@ -237,10 +275,10 @@ export default function AdminDashboardPage() {
                         type="primary"
                         onClick={() => openAction(user, 'APPROVED')}
                       >
-                        Duyệt
+                        {tx('Duyệt', 'Approve')}
                       </Button>
                       <Button size="small" onClick={() => openAction(user, 'REJECTED')}>
-                        Từ chối
+                        {tx('Từ chối', 'Reject')}
                       </Button>
                     </span>
                   </li>
@@ -248,7 +286,10 @@ export default function AdminDashboardPage() {
               </ul>
               {data.pendingOwners > 0 && (
                 <Link className="attention-more" to="/admin/users?tab=pending" viewTransition>
-                  Xem cả {data.pendingOwners} chủ sân chờ duyệt
+                  {tx(
+                    `Xem cả ${data.pendingOwners} chủ sân chờ duyệt`,
+                    `View all ${data.pendingOwners} pending owners`,
+                  )}
                 </Link>
               )}
               <div className="attention-divider" />
@@ -256,12 +297,12 @@ export default function AdminDashboardPage() {
                 <span className="attention-icon attention-complaint">
                   <ExclamationCircleOutlined />
                 </span>
-                <strong>Khiếu nại đang mở</strong>
+                <strong>{tx('Khiếu nại đang mở', 'Open complaints')}</strong>
                 <b>{data.openComplaints}</b>
               </div>
               {data.openComplaints > 0 && (
                 <Link to="/admin/complaints" className="attention-complaints-link">
-                  Xử lý khiếu nại
+                  {tx('Xử lý khiếu nại', 'Handle complaints')}
                 </Link>
               )}
             </>
@@ -270,8 +311,8 @@ export default function AdminDashboardPage() {
       </div>
       <div className="dashboard-grid dashboard-grid-even">
         <Section
-          title="Lượt đặt theo môn"
-          extra={<span className="section-meta">Tháng {Number(data.today.date.slice(5, 7))}</span>}
+          title={tx('Lượt đặt theo môn', 'Bookings by sport')}
+          extra={<span className="section-meta">{monthLabel}</span>}
         >
           {data.bySport.length ? (
             <div className="sport-list">
@@ -280,10 +321,12 @@ export default function AdminDashboardPage() {
                   <span className="sport-list-icon">
                     <SportIcon sport={item.sport} size={17} decorative />
                   </span>
-                  <strong>{SPORT_LABELS[item.sport]}</strong>
+                  <strong>{getSportLabel(item.sport, language)}</strong>
                   <span className="sport-list-value">
-                    {item.bookings} lượt (
-                    {totalSport ? Math.round((item.bookings / totalSport) * 100) : 0}%)
+                    {tx(
+                      `${item.bookings} lượt (${totalSport ? Math.round((item.bookings / totalSport) * 100) : 0}%)`,
+                      `${item.bookings} bookings (${totalSport ? Math.round((item.bookings / totalSport) * 100) : 0}%)`,
+                    )}
                   </span>
                   <div className="sport-list-track">
                     <span
@@ -294,16 +337,29 @@ export default function AdminDashboardPage() {
               ))}
             </div>
           ) : (
-            <p className="section-empty">Chưa có lượt đặt trong tháng.</p>
+            <p className="section-empty">
+              {tx('Chưa có lượt đặt trong tháng.', 'No bookings this month.')}
+            </p>
           )}
         </Section>
         <Section
-          title="Đơn đặt theo trạng thái"
-          extra={<span className="section-meta">{totalStatuses.toLocaleString('vi-VN')} đơn</span>}
+          title={tx('Đơn đặt theo trạng thái', 'Bookings by status')}
+          extra={
+            <span className="section-meta">
+              {tx(
+                `${totalStatuses.toLocaleString('vi-VN')} đơn`,
+                `${totalStatuses.toLocaleString('en-US')} bookings`,
+              )}
+            </span>
+          }
         >
           {totalStatuses > 0 ? (
             <>
-              <div className="status-stack" role="img" aria-label="Tỉ lệ đơn theo trạng thái">
+              <div
+                className="status-stack"
+                role="img"
+                aria-label={tx('Tỉ lệ đơn theo trạng thái', 'Booking share by status')}
+              >
                 {BOOKING_STATUSES.map((status) => (
                   <span
                     key={status}
@@ -316,20 +372,20 @@ export default function AdminDashboardPage() {
                 {BOOKING_STATUSES.map((status) => (
                   <li key={status}>
                     <span className={`status-legend-dot status-segment-${statusTone[status]}`} />
-                    <span>{BOOKING_STATUS_LABELS[status]}</span>
-                    <strong>{data.bookingsByStatus[status].toLocaleString('vi-VN')}</strong>
+                    <span>{getBookingStatusLabel(status, language)}</span>
+                    <strong>{data.bookingsByStatus[status].toLocaleString(numberLocale)}</strong>
                   </li>
                 ))}
               </ul>
             </>
           ) : (
-            <p className="section-empty">Chưa có đơn đặt sân.</p>
+            <p className="section-empty">{tx('Chưa có đơn đặt sân.', 'No bookings yet.')}</p>
           )}
         </Section>
       </div>
       <Section
-        title="Cụm sân nhiều lượt đặt nhất"
-        extra={<span className="section-meta">Tháng {Number(data.today.date.slice(5, 7))}</span>}
+        title={tx('Cụm sân nhiều lượt đặt nhất', 'Most booked venues')}
+        extra={<span className="section-meta">{monthLabel}</span>}
         className="top-venues-section"
       >
         <Table<AdminOverviewDto['topVenues'][number]>
@@ -341,7 +397,7 @@ export default function AdminDashboardPage() {
           tableLayout="fixed"
           columns={[
             {
-              title: <span className="venue-name-heading">Cụm sân</span>,
+              title: <span className="venue-name-heading">{tx('Cụm sân', 'Venue')}</span>,
               width: 320,
               render: (_, venue) => (
                 <Link className="venue-table-name" to={`/venues/${venue.slug}`} target="_blank">
@@ -362,12 +418,12 @@ export default function AdminDashboardPage() {
               ),
             },
             {
-              title: 'Môn',
+              title: tx('Môn', 'Sports'),
               width: 100,
               render: (_, venue) => (
                 <span className="venue-sports">
                   {venue.sports.map((sport) => (
-                    <Tooltip title={SPORT_LABELS[sport]} key={sport}>
+                    <Tooltip title={getSportLabel(sport, language)} key={sport}>
                       <span>
                         <SportIcon sport={sport} size={16} decorative />
                       </span>
@@ -376,16 +432,16 @@ export default function AdminDashboardPage() {
                 </span>
               ),
             },
-            { title: 'Chủ sân', dataIndex: 'ownerName', width: 180 },
+            { title: tx('Chủ sân', 'Owner'), dataIndex: 'ownerName', width: 180 },
             {
-              title: 'Lượt đặt',
+              title: tx('Lượt đặt', 'Bookings'),
               dataIndex: 'bookings',
               align: 'right',
               width: 100,
               className: 'venue-number',
             },
             {
-              title: 'Doanh thu',
+              title: tx('Doanh thu', 'Revenue'),
               className: 'venue-number',
               width: 180,
               dataIndex: 'revenue',
@@ -393,14 +449,14 @@ export default function AdminDashboardPage() {
               render: (value: number) => formatCurrency(value),
             },
             {
-              title: 'Đánh giá',
+              title: tx('Đánh giá', 'Rating'),
               className: 'venue-number',
               width: 120,
               dataIndex: 'avgRating',
               align: 'right',
               render: (value: number) => (
                 <span className="venue-rating">
-                  <StarFilled /> {value.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}
+                  <StarFilled /> {value.toLocaleString(numberLocale, { maximumFractionDigits: 1 })}
                 </span>
               ),
             },
@@ -409,8 +465,15 @@ export default function AdminDashboardPage() {
       </Section>
       <ConfirmAction
         open={!!action}
-        title={`${action?.decision === 'APPROVED' ? 'Duyệt' : 'Từ chối'} chủ sân ${action?.user.fullName ?? ''}?`}
-        confirmText={action?.decision === 'APPROVED' ? 'Duyệt chủ sân' : 'Từ chối'}
+        title={tx(
+          `${action?.decision === 'APPROVED' ? 'Duyệt' : 'Từ chối'} chủ sân ${action?.user.fullName ?? ''}?`,
+          `${action?.decision === 'APPROVED' ? 'Approve' : 'Reject'} venue owner ${action?.user.fullName ?? ''}?`,
+        )}
+        confirmText={
+          action?.decision === 'APPROVED'
+            ? tx('Duyệt chủ sân', 'Approve venue owner')
+            : tx('Từ chối', 'Reject')
+        }
         danger={action?.decision === 'REJECTED'}
         loading={approvalState.isLoading}
         onCancel={() => setAction(null)}
@@ -419,13 +482,13 @@ export default function AdminDashboardPage() {
         <p>{action?.user.email}</p>
         {action?.decision === 'REJECTED' && (
           <Input.TextArea
-            aria-label="Lý do từ chối"
+            aria-label={tx('Lý do từ chối', 'Rejection reason')}
             value={note}
             onChange={(event) => setNote(event.target.value)}
             rows={3}
             maxLength={300}
             showCount
-            placeholder="Lý do từ chối"
+            placeholder={tx('Lý do từ chối', 'Rejection reason')}
           />
         )}
         {actionError && <Alert type="error" message={actionError} />}

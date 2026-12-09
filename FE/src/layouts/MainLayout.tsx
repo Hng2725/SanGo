@@ -12,7 +12,7 @@ import { loggedOut, selectCurrentUser } from '@/features/auth/model/authSlice';
 
 export default function MainLayout({ children }: { children?: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const { t, language, setLanguage } = useLanguage();
+  const { t, tx, language, setLanguage } = useLanguage();
   const { mode, setMode } = useTheme();
   const user = useAppSelector(selectCurrentUser);
   const dispatch = useAppDispatch();
@@ -23,7 +23,7 @@ export default function MainLayout({ children }: { children?: ReactNode }) {
     dispatch(loggedOut());
     dispatch(baseApi.util.resetApiState());
     closeMenu();
-    message.success('Đã đăng xuất');
+    message.success(tx('Đã đăng xuất', 'Signed out'));
     navigate('/', { viewTransition: true });
   };
   const accountPath =

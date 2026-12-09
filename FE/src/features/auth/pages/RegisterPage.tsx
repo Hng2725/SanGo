@@ -6,13 +6,15 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { registerSchema, type RegisterInput } from '@sango/shared';
 import { useAppDispatch } from '@/app/hooks';
 import { getErrorCode, getErrorMessage } from '@/common/api/errors';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { RHFInput, RHFPassword } from '@/components/forms/RHFFields';
 import { PasswordRequirements } from '@/components/forms/PasswordRequirements';
 import { useRegisterMutation } from '../api/authApi';
 import { credentialsReceived } from '../model/authSlice';
 export default function RegisterPage() {
-  useDocumentTitle('Tạo tài khoản');
+  const { language, tx } = useLanguage();
+  useDocumentTitle(tx('Tạo tài khoản', 'Create account'));
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
@@ -34,7 +36,9 @@ export default function RegisterPage() {
     try {
       const result = await register(values).unwrap();
       dispatch(credentialsReceived(result));
-      if (result.user.role === 'CUSTOMER') message.success('Đã tạo tài khoản');
+      if (result.user.role === 'CUSTOMER') {
+        message.success(tx('Đã tạo tài khoản', 'Account created'));
+      }
       navigate(result.user.role === 'OWNER' ? '/owner/pending' : '/', {
         replace: true,
         viewTransition: true,
@@ -42,17 +46,20 @@ export default function RegisterPage() {
     } catch (failure) {
       if (getErrorCode(failure) === 'EMAIL_TAKEN')
         setError('email', {
-          message: 'Email này đã được đăng ký. Đăng nhập hoặc dùng email khác.',
+          message: tx(
+            'Email này đã được đăng ký. Đăng nhập hoặc dùng email khác.',
+            'This email is already registered. Sign in or use another email.',
+          ),
         });
     }
   });
   return (
     <>
-      <h1>Tạo tài khoản</h1>
+      <h1>{tx('Tạo tài khoản', 'Create account')}</h1>
       <p>
-        Đã có tài khoản?{' '}
+        {tx('Đã có tài khoản?', 'Already have an account?')}{' '}
         <Link to="/login" viewTransition>
-          Đăng nhập
+          {tx('Đăng nhập', 'Sign in')}
         </Link>
       </p>
       <Form
@@ -62,7 +69,7 @@ export default function RegisterPage() {
         onSubmitCapture={submit}
         className="auth-form register-form"
       >
-        <Form.Item label="Bạn dùng SanGo để">
+        <Form.Item label={tx('Bạn dùng SanGo để', 'How will you use SanGo?')}>
           <Radio.Group
             value={role}
             onChange={(event) => setValue('role', event.target.value as RegisterInput['role'])}
@@ -73,16 +80,26 @@ export default function RegisterPage() {
                 <CalendarOutlined />
               </span>
               <CheckCircleOutlined className="role-option-check" />
-              <strong>Đặt sân</strong>
-              <small>Tìm sân trống và đặt theo giờ.</small>
+              <strong>{tx('Đặt sân', 'Book courts')}</strong>
+              <small>
+                {tx(
+                  'Tìm sân trống và đặt theo giờ.',
+                  'Find available courts and book by the hour.',
+                )}
+              </small>
             </Radio.Button>
             <Radio.Button value="OWNER">
               <span className="role-option-icon">
                 <ShopOutlined />
               </span>
               <CheckCircleOutlined className="role-option-check" />
-              <strong>Cho thuê sân</strong>
-              <small>Đăng cụm sân, quản lý lịch và doanh thu.</small>
+              <strong>{tx('Cho thuê sân', 'List a venue')}</strong>
+              <small>
+                {tx(
+                  'Đăng cụm sân, quản lý lịch và doanh thu.',
+                  'Publish your venue, manage schedules and revenue.',
+                )}
+              </small>
             </Radio.Button>
           </Radio.Group>
         </Form.Item>
@@ -90,34 +107,42 @@ export default function RegisterPage() {
           <Alert
             type="info"
             showIcon
-            message="Tài khoản chủ sân cần quản trị viên duyệt trước khi đăng sân."
+            message={tx(
+              'Tài khoản chủ sân cần quản trị viên duyệt trước khi đăng sân.',
+              'Venue owner accounts require administrator approval before listing venues.',
+            )}
           />
         )}
         {error && getErrorCode(error) !== 'EMAIL_TAKEN' && (
-          <Alert type="error" showIcon message={getErrorMessage(error)} />
+          <Alert type="error" showIcon message={getErrorMessage(error, language)} />
         )}
         <div className="form-two-cols">
-          <RHFInput control={control} name="fullName" label="Họ và tên" />
-          <RHFInput control={control} name="phone" label="Số điện thoại" autoComplete="tel" />
+          <RHFInput control={control} name="fullName" label={tx('Họ và tên', 'Full name')} />
+          <RHFInput
+            control={control}
+            name="phone"
+            label={tx('Số điện thoại', 'Phone number')}
+            autoComplete="tel"
+          />
         </div>
         <RHFInput control={control} name="email" label="Email" autoComplete="email" />
         <div className="form-two-cols">
           <RHFPassword
             control={control}
             name="password"
-            label="Mật khẩu"
+            label={tx('Mật khẩu', 'Password')}
             autoComplete="new-password"
           />
           <RHFPassword
             control={control}
             name="confirmPassword"
-            label="Nhập lại mật khẩu"
+            label={tx('Nhập lại mật khẩu', 'Confirm password')}
             autoComplete="new-password"
           />
         </div>
         <PasswordRequirements password={password} />
         <Button type="primary" htmlType="submit" block size="large" loading={isLoading}>
-          Tạo tài khoản
+          {tx('Tạo tài khoản', 'Create account')}
         </Button>
       </Form>
     </>

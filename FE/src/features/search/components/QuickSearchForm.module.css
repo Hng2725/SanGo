@@ -1,23 +1,79 @@
 .form {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 16px;
-  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 24px;
   background: var(--sg-base);
   border: 1px solid var(--sg-line);
   border-radius: 12px;
 }
 
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 16px;
+}
+
 .submit {
   height: var(--sg-control-height-lg, 46px);
   padding-inline: 24px;
+  touch-action: manipulation;
+}
+
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--sg-line);
+}
+
+.presetLabel {
+  color: var(--sg-stone);
+  font-size: 13px;
+}
+
+.presetChip {
+  min-height: 34px;
+  padding: 4px 12px;
+  border: 1px solid var(--sg-line);
+  border-radius: 6px;
+  background: var(--sg-surface);
+  color: var(--sg-ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    border-color var(--motion-fast, 120ms) var(--ease-out, ease-out),
+    background-color var(--motion-fast, 120ms) var(--ease-out, ease-out);
+}
+
+.presetChip:hover {
+  border-color: var(--sg-primary);
+  color: var(--sg-primary);
+}
+
+.presetChip[aria-pressed='true'] {
+  border-color: var(--sg-primary);
+  background: var(--sg-selected);
+  color: var(--sg-primary);
+  font-weight: 500;
+}
+
+.presetChip:focus-visible {
+  outline: 2px solid var(--sg-primary);
+  outline-offset: 2px;
 }
 
 @media (max-width: 991px) {
   .form {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     padding: 16px;
+  }
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .submit {
     width: 100%;
@@ -25,7 +81,13 @@
 }
 
 @media (max-width: 575px) {
-  .form {
+  .fields {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .form :global(input) {
+    font-size: 16px;
+  }
+  .presetChip {
+    min-height: 40px;
   }
 }

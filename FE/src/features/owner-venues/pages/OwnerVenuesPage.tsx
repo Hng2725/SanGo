@@ -21,6 +21,7 @@ import {
   StopOutlined,
 } from '@ant-design/icons';
 import type { VenueDto } from '@sango/shared';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { EmptyState } from '@/components/feedback/EmptyState';
@@ -32,7 +33,8 @@ import {
 } from '../api/ownerVenueApi';
 
 export const OwnerVenuesPage: React.FC = () => {
-  useDocumentTitle('Quản lý cụm sân – SanGo');
+  const { tx } = useLanguage();
+  useDocumentTitle(tx('Quản lý cụm sân – SanGo', 'Manage venues – SanGo'));
   const { message } = App.useApp();
   const { token } = theme.useToken();
 
@@ -48,31 +50,39 @@ export const OwnerVenuesPage: React.FC = () => {
   const handleHideVenue = async (venueId: string) => {
     try {
       await hideVenue(venueId).unwrap();
-      message.success('Đã ẩn cụm sân khỏi kết quả tìm kiếm công khai');
+      message.success(
+        tx(
+          'Đã ẩn cụm sân khỏi kết quả tìm kiếm công khai',
+          'Venue hidden from public search results',
+        ),
+      );
       refetch();
     } catch {
-      message.error('Không thể ẩn cụm sân');
+      message.error(tx('Không thể ẩn cụm sân', 'Could not hide venue'));
     }
   };
 
   const handleReopenVenue = async (venueId: string) => {
     try {
       await reopenVenue(venueId).unwrap();
-      message.success('Đã mở lại cụm sân');
+      message.success(tx('Đã mở lại cụm sân', 'Venue reopened'));
     } catch {
-      message.error('Không thể mở lại cụm sân');
+      message.error(tx('Không thể mở lại cụm sân', 'Could not reopen venue'));
     }
   };
 
   return (
     <div style={{ maxWidth: 1200, margin: '0 auto', paddingBottom: 48 }}>
       <PageHeader
-        title="Quản lý cụm sân"
-        description="Danh sách các cụm sân thể thao bạn đang làm chủ sở hữu"
+        title={tx('Quản lý cụm sân', 'Manage venues')}
+        description={tx(
+          'Danh sách các cụm sân thể thao bạn đang làm chủ sở hữu',
+          'Sports venues that you own and manage',
+        )}
         extra={
           <Link to="/owner/venues/new">
             <Button type="primary" icon={<PlusOutlined />}>
-              Thêm cụm sân mới
+              {tx('Thêm cụm sân mới', 'Add new venue')}
             </Button>
           </Link>
         }
@@ -80,10 +90,13 @@ export const OwnerVenuesPage: React.FC = () => {
 
       {venues.length === 0 ? (
         <EmptyState
-          description="Bạn chưa có cụm sân nào. Đăng ký cụm sân đầu tiên để bắt đầu quản lý sân con, bảng giá và nhận đơn đặt sân."
+          description={tx(
+            'Bạn chưa có cụm sân nào. Đăng ký cụm sân đầu tiên để bắt đầu quản lý sân con, bảng giá và nhận đơn đặt sân.',
+            'You have no venues yet. Register your first venue to start managing courts, pricing, and bookings.',
+          )}
           action={
             <Link to="/owner/venues/new">
-              <Button type="primary">Tạo cụm sân ngay</Button>
+              <Button type="primary">{tx('Tạo cụm sân ngay', 'Create a venue now')}</Button>
             </Link>
           }
         />
@@ -108,26 +121,29 @@ export const OwnerVenuesPage: React.FC = () => {
                 actions={[
                   <Link to={`/owner/venues/${venue.id}`} key="edit">
                     <Button type="link" icon={<EditOutlined />}>
-                      Quản lý
+                      {tx('Quản lý', 'Manage')}
                     </Button>
                   </Link>,
                   <Link to={`/venues/${venue.slug}`} key="view" target="_blank">
                     <Button type="link" icon={<EyeOutlined />}>
-                      Xem trang
+                      {tx('Xem trang', 'View page')}
                     </Button>
                   </Link>,
                   venue.status === 'ACTIVE' ? (
                     <Popconfirm
                       key="hide"
-                      title="Xác nhận ẩn cụm sân"
-                      description="Cụm sân sẽ tạm thời không xuất hiện trên trang tìm kiếm công khai của khách hàng."
+                      title={tx('Xác nhận ẩn cụm sân', 'Confirm hiding venue')}
+                      description={tx(
+                        'Cụm sân sẽ tạm thời không xuất hiện trên trang tìm kiếm công khai của khách hàng.',
+                        'This venue will temporarily not appear in public customer search results.',
+                      )}
                       onConfirm={() => handleHideVenue(venue.id)}
-                      okText="Ẩn sân"
-                      cancelText="Hủy"
+                      okText={tx('Ẩn sân', 'Hide venue')}
+                      cancelText={tx('Hủy', 'Cancel')}
                       okButtonProps={{ danger: true }}
                     >
                       <Button type="link" danger icon={<StopOutlined />} loading={isHiding}>
-                        Ẩn sân
+                        {tx('Ẩn sân', 'Hide venue')}
                       </Button>
                     </Popconfirm>
                   ) : (
@@ -144,7 +160,7 @@ export const OwnerVenuesPage: React.FC = () => {
                         loading={isReopening && reopeningVenueId === venue.id}
                         disabled={isReopening && reopeningVenueId !== venue.id}
                       >
-                        Mở lại
+                        {tx('Mở lại', 'Reopen')}
                       </Button>
                     </ConfigProvider>
                   ),
@@ -155,7 +171,7 @@ export const OwnerVenuesPage: React.FC = () => {
                     {venue.name}
                   </Typography.Title>
                   <Tag color={venue.status === 'ACTIVE' ? 'green' : 'default'}>
-                    {venue.status === 'ACTIVE' ? 'Đang hoạt động' : 'Tạm ẩn'}
+                    {venue.status === 'ACTIVE' ? tx('Đang hoạt động', 'Active') : tx('Tạm ẩn', 'Hidden')}
                   </Tag>
                 </div>
 
@@ -165,10 +181,11 @@ export const OwnerVenuesPage: React.FC = () => {
 
                 <Space style={{ marginTop: 12 }} size="middle">
                   <Typography.Text style={{ fontSize: 13 }}>
-                    ⭐ {venue.avgRating.toFixed(1)} ({venue.reviewCount} đánh giá)
+                    ⭐ {venue.avgRating.toFixed(1)} ({venue.reviewCount}{' '}
+                    {tx('đánh giá', venue.reviewCount === 1 ? 'review' : 'reviews')})
                   </Typography.Text>
                   <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                    Hủy trước: {venue.cancelBeforeHours}h
+                    {tx('Hủy trước:', 'Cancel before:')} {venue.cancelBeforeHours}h
                   </Typography.Text>
                 </Space>
               </Card>

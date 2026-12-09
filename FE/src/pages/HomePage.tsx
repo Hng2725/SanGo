@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Alert, Button, Skeleton } from 'antd';
+import { Alert, Button } from 'antd';
 import {
   CalendarOutlined,
   CheckCircleOutlined,
@@ -9,13 +9,21 @@ import {
 } from '@ant-design/icons';
 import { SPORTS, toVnParts, type SearchVenuesQuery } from '@sango/shared';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { useGetLocationsQuery } from '@/features/owner-venues';
-import { QuickSearchForm, SportShortcuts, VenueCard, useGetVenuesQuery } from '@/features/search';
+import {
+  QuickSearchForm,
+  SportShortcuts,
+  VenueCard,
+  VenueCardSkeleton,
+  useGetVenuesQuery,
+} from '@/features/search';
 import styles from './HomePage.module.css';
 
 export default function HomePage() {
-  useDocumentTitle('Trang chủ');
+  const { tx } = useLanguage();
+  useDocumentTitle(tx('Trang chủ', 'Home'));
   const navigate = useNavigate();
   const [date, setDate] = useState(() => toVnParts(new Date()).dateStr);
   const locations = useGetLocationsQuery();
@@ -35,22 +43,28 @@ export default function HomePage() {
         <div className={styles.intro}>
           <div className={styles.copy}>
             <h1 id="home-title">
-              Tìm sân trống, <br />
-              đặt giờ chơi.
+              {tx('Tìm sân trống,', 'Find open courts,')} <br />
+              {tx('đặt giờ chơi.', 'book your game.')}
             </h1>
             <p>
-              Chọn môn thể thao, khu vực và ngày chơi. Xem lịch trống rồi chọn khung giờ phù hợp với
-              bạn.
+              {tx(
+                'Chọn môn thể thao, khu vực và ngày chơi. Xem lịch trống rồi chọn khung giờ phù hợp với bạn.',
+                'Choose a sport, area, and date. Check live availability and book the time slots that suit you.',
+              )}
             </p>
           </div>
-          <div className={styles.summary} aria-label="Khám phá sân trên SanGo">
+          <div className={styles.summary} aria-label={tx('Khám phá sân trên SanGo', 'Explore venues on SanGo')}>
             <div>
-              <strong>{featured.isError ? '—' : (featured.data?.total ?? '—')}</strong>
-              <span>Cụm sân</span>
+              {featured.isLoading ? (
+                <span className={styles.summaryPending} aria-busy="true" aria-label={tx('Đang tải số cụm sân', 'Loading venue count')} />
+              ) : (
+                <strong>{featured.isError ? '—' : (featured.data?.total ?? 0)}</strong>
+              )}
+              <span>{tx('Cụm sân', 'Venues')}</span>
             </div>
             <div>
               <strong>{SPORTS.length}</strong>
-              <span>Môn thể thao</span>
+              <span>{tx('Môn thể thao', 'Sports')}</span>
             </div>
           </div>
         </div>
@@ -65,10 +79,13 @@ export default function HomePage() {
           <Alert
             type="warning"
             showIcon
-            title="Chưa tải được khu vực. Bạn vẫn có thể tìm theo môn và ngày."
+            title={tx(
+              'Chưa tải được khu vực. Bạn vẫn có thể tìm theo môn và ngày.',
+              'Could not load locations. You can still search by sport and date.',
+            )}
             action={
-              <Button size="small" onClick={() => void locations.refetch()}>
-                Tải lại khu vực
+              <Button onClick={() => void locations.refetch()}>
+                {tx('Tải lại khu vực', 'Reload areas')}
               </Button>
             }
           />
@@ -76,15 +93,15 @@ export default function HomePage() {
         <div className={styles.benefits}>
           <span>
             <CalendarOutlined aria-hidden="true" />
-            Lịch trống theo giờ
+            {tx('Lịch trống theo giờ', 'Hourly availability')}
           </span>
           <span>
             <WalletOutlined aria-hidden="true" />
-            Giá thuê rõ ràng
+            {tx('Giá thuê rõ ràng', 'Transparent hourly rates')}
           </span>
           <span>
             <CheckCircleOutlined aria-hidden="true" />
-            Chọn nhiều khung liên tiếp
+            {tx('Chọn nhiều khung liên tiếp', 'Book consecutive slots')}
           </span>
         </div>
       </section>
@@ -92,8 +109,13 @@ export default function HomePage() {
       <section className={styles.section} aria-labelledby="home-sports-title">
         <div className={styles.sectionHeading}>
           <div>
-            <h2 id="home-sports-title">Tìm theo môn thể thao</h2>
-            <p>Chọn môn bạn muốn chơi để khám phá các sân phù hợp.</p>
+            <h2 id="home-sports-title">{tx('Tìm theo môn thể thao', 'Browse by sport')}</h2>
+            <p>
+              {tx(
+                'Chọn môn bạn muốn chơi để khám phá các sân phù hợp.',
+                'Pick your sport to discover nearby courts.',
+              )}
+            </p>
           </div>
         </div>
         <SportShortcuts />
@@ -102,46 +124,51 @@ export default function HomePage() {
       <section className={styles.section} aria-labelledby="home-featured-title">
         <div className={styles.sectionHeading}>
           <div>
-            <h2 id="home-featured-title">Sân nổi bật</h2>
-            <p>Khám phá những cụm sân được đánh giá cao trên SanGo.</p>
+            <h2 id="home-featured-title">{tx('Sân nổi bật', 'Featured venues')}</h2>
+            <p>
+              {tx(
+                'Khám phá những cụm sân được đánh giá cao trên SanGo.',
+                'Discover top-rated sports venues on SanGo.',
+              )}
+            </p>
           </div>
           <Link to="/venues?sort=rating" viewTransition>
-            Xem tất cả
+            {tx('Xem tất cả', 'View all')}
           </Link>
         </div>
         {featured.isLoading ? (
-          <div className={styles.venueGrid} role="status" aria-label="Đang tải sân nổi bật">
+          <div className={styles.venueGrid} role="status" aria-label={tx('Đang tải sân nổi bật', 'Loading featured venues')}>
             {Array.from({ length: 6 }, (_, index) => (
-              <div className={styles.skeletonCard} key={index}>
-                <Skeleton.Node className={styles.skeletonImage} active />
-                <Skeleton active title paragraph={{ rows: 2 }} />
-              </div>
+              <VenueCardSkeleton key={index} />
             ))}
           </div>
         ) : featured.isError ? (
           <Alert
             type="error"
             showIcon
-            title="Chưa tải được sân nổi bật"
-            description="Kiểm tra kết nối và thử lại."
+            title={tx('Chưa tải được sân nổi bật', 'Could not load featured venues')}
+            description={tx('Kiểm tra kết nối và thử lại.', 'Check your connection and try again.')}
             action={
               <Button
                 icon={<ReloadOutlined aria-hidden="true" />}
                 onClick={() => void featured.refetch()}
                 loading={featured.isFetching}
               >
-                Thử lại
+                {tx('Thử lại', 'Try again')}
               </Button>
             }
           />
         ) : !featured.data?.items.length ? (
           <div className={styles.empty}>
             <EmptyState
-              description="Chưa có cụm sân nổi bật nào."
+              description={tx('Chưa có cụm sân nổi bật nào.', 'No featured venues available yet.')}
               action={
-                <Link to="/venues" viewTransition>
-                  Tìm các sân khác
-                </Link>
+                <Button
+                  type="primary"
+                  onClick={() => navigate('/venues', { viewTransition: true })}
+                >
+                  {tx('Tìm các sân khác', 'Browse all venues')}
+                </Button>
               }
             />
           </div>

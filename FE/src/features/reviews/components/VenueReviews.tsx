@@ -2,6 +2,7 @@ import { Button, Empty, List, Progress, Skeleton, Space, Typography } from 'antd
 import { useState } from 'react';
 import type { ReviewDto, ReviewSummaryDto } from '@sango/shared';
 import { getErrorMessage } from '@/common/api/errors';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { Section } from '@/components/layout/Section';
 import { RatingStars } from './RatingStars';
@@ -15,24 +16,47 @@ export function VenueReviews({ venueId }: VenueReviewsProps) {
 }
 
 function ReviewItems({ items }: { items: ReviewDto[] }) {
-  return <List className={styles.reviewList} dataSource={items} renderItem={(review) => <List.Item><Space orientation="vertical"><Space><strong>{review.user.fullName}</strong><RatingStars value={review.rating} readOnly /></Space><Typography.Text>{review.comment}</Typography.Text>{review.ownerReply && <Typography.Text type="secondary">Phản hồi chủ sân: {review.ownerReply}</Typography.Text>}</Space></List.Item>} />;
+  const { tx } = useLanguage();
+  return (
+    <List
+      className={styles.reviewList}
+      dataSource={items}
+      renderItem={(review) => (
+        <List.Item>
+          <Space orientation="vertical">
+            <Space>
+              <strong>{review.user.fullName}</strong>
+              <RatingStars value={review.rating} readOnly />
+            </Space>
+            <Typography.Text>{review.comment}</Typography.Text>
+            {review.ownerReply && (
+              <Typography.Text type="secondary">
+                {tx('Phản hồi chủ sân:', 'Owner reply:')} {review.ownerReply}
+              </Typography.Text>
+            )}
+          </Space>
+        </List.Item>
+      )}
+    />
+  );
 }
 
 function VenueRatingSummary({ avgRating, count, distribution }: ReviewSummaryDto) {
+  const { tx } = useLanguage();
   return (
     <div className={styles.summary}>
-      <div className={styles.score} role="group" aria-label="Điểm đánh giá trung bình">
+      <div className={styles.score} role="group" aria-label={tx('Điểm đánh giá trung bình', 'Average rating')}>
         <span className={styles.average}>{avgRating.toFixed(1)}</span>
         <div aria-hidden="true">
           <RatingStars value={Math.round(avgRating)} readOnly />
         </div>
       </div>
-      <ul className={styles.distribution} role="list" aria-label="Phân bố đánh giá">
+      <ul className={styles.distribution} role="list" aria-label={tx('Phân bố đánh giá', 'Rating distribution')}>
         {([5, 4, 3, 2, 1] as const).map((rating) => (
           <li className={styles.distributionRow} key={rating}>
-            <span>{rating} sao</span>
+            <span>{tx(`${rating} sao`, `${rating} ${rating === 1 ? 'star' : 'stars'}`)}</span>
             <Progress
-              aria-label={`Tỷ lệ đánh giá ${rating} sao`}
+              aria-label={tx(`Tỷ lệ đánh giá ${rating} sao`, `Percentage of ${rating}-star reviews`)}
               percent={count ? (distribution[rating] / count) * 100 : 0}
               showInfo={false}
               size="small"
@@ -48,18 +72,36 @@ function VenueRatingSummary({ avgRating, count, distribution }: ReviewSummaryDto
 }
 
 function ReviewPage({ venueId, page }: VenueReviewsProps & { page: number }) {
+  const { language, tx } = useLanguage();
   const result = useGetVenueReviewsQuery({ venueId, query: { page, pageSize: 10 } });
   if (result.isLoading) return <Skeleton active />;
-  if (result.isError) return <EmptyState description={getErrorMessage(result.error)} action={<Button onClick={() => result.refetch()}>Thử lại</Button>} />;
+  if (result.isError) {
+    return (
+      <EmptyState
+        description={getErrorMessage(result.error, language)}
+        action={<Button onClick={() => result.refetch()}>{tx('Thử lại', 'Retry')}</Button>}
+      />
+    );
+  }
   return <ReviewItems items={result.currentData?.items ?? []} />;
 }
 
 function VenueReviewPages({ venueId }: VenueReviewsProps) {
+  const { language, tx } = useLanguage();
   const [pageCount, setPageCount] = useState(1);
   const result = useGetVenueReviewsQuery({ venueId, query: { page: 1, pageSize: 10 } });
   if (result.isLoading) return <Skeleton active />;
-  if (result.isError) return <EmptyState description={getErrorMessage(result.error)} action={<Button onClick={() => result.refetch()}>Thử lại</Button>} />;
-  if (!result.data || result.data.items.length === 0) return <Empty description="Chưa có đánh giá." />;
+  if (result.isError) {
+    return (
+      <EmptyState
+        description={getErrorMessage(result.error, language)}
+        action={<Button onClick={() => result.refetch()}>{tx('Thử lại', 'Retry')}</Button>}
+      />
+    );
+  }
+  if (!result.data || result.data.items.length === 0) {
+    return <Empty description={tx('Chưa có đánh giá.', 'No reviews yet.')} />;
+  }
   return (
     <Section className={styles.reviews}>
       <VenueRatingSummary {...result.data.summary} />
@@ -71,7 +113,7 @@ function VenueReviewPages({ venueId }: VenueReviewsProps) {
           loading={result.isFetching}
           onClick={() => setPageCount((value) => value + 1)}
         >
-          Xem thêm
+          {tx('Xem thêm', 'Load more')}
         </Button>
       )}
     </Section>

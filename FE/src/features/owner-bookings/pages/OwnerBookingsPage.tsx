@@ -16,14 +16,15 @@ import { useSearchParams } from 'react-router';
 import dayjs from 'dayjs';
 import {
   BOOKING_STATUSES,
-  BOOKING_STATUS_LABELS,
   isBookingStatus,
   rejectBookingSchema,
   type OwnerBookingsQuery,
 } from '@sango/shared';
 import { getErrorMessage } from '@/common/api/errors';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useDebounce } from '@/common/hooks/useDebounce';
 import { useMediaQuery } from '@/common/hooks/useMediaQuery';
+import { getBookingStatusLabel } from '@/common/i18n/labels';
 import { useGetOwnerVenueQuery, useListOwnerVenuesQuery } from '@/features/owner-venues';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { EmptyState } from '@/components/feedback/EmptyState';
@@ -40,7 +41,8 @@ import {
 import '../components/OwnerBookingsList.css';
 
 export default function OwnerBookingsPage() {
-  useDocumentTitle('Đơn đặt sân');
+  const { language, tx } = useLanguage();
+  useDocumentTitle(tx('Đơn đặt sân', 'Bookings'));
   const { message } = App.useApp();
   const [params, setParams] = useSearchParams();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -84,7 +86,7 @@ export default function OwnerBookingsPage() {
       await action();
       void message.success(success);
     } catch (error) {
-      void message.error(getErrorMessage(error));
+      void message.error(getErrorMessage(error, language));
     }
   };
   const openReject = (id: string) => {
@@ -96,16 +98,23 @@ export default function OwnerBookingsPage() {
     if (!rejectId) return;
     const parsed = rejectBookingSchema.safeParse({ reason: rejectReason });
     if (!parsed.success) {
-      setRejectError(parsed.error.issues[0].message);
+      const issue = parsed.error.issues[0];
+      const enMessage =
+        issue?.code === 'too_big'
+          ? 'Rejection reason must be at most 300 characters'
+          : issue?.code === 'too_small'
+            ? 'Rejection reason must be at least 3 characters'
+            : 'Please enter a rejection reason';
+      setRejectError(language === 'en' ? enMessage : issue.message);
       return;
     }
     setRejectError('');
     try {
       await reject({ id: rejectId, input: parsed.data }).unwrap();
-      void message.success('Đã từ chối đơn');
+      void message.success(tx('Đã từ chối đơn', 'Booking rejected'));
       setRejectId(null);
     } catch (error) {
-      setRejectError(getErrorMessage(error));
+      setRejectError(getErrorMessage(error, language));
     }
   };
   const data = bookings.data;
@@ -115,15 +124,18 @@ export default function OwnerBookingsPage() {
   return (
     <div className="owner-bookings-page">
       <PageHeader
-        title="Đơn đặt sân"
-        description="Theo dõi và xử lý các đơn thuộc sân của bạn."
+        title={tx('Đơn đặt sân', 'Bookings')}
+        description={tx(
+          'Theo dõi và xử lý các đơn thuộc sân của bạn.',
+          'Track and manage bookings across your venues.',
+        )}
         extra={
           <Button
             icon={<ReloadOutlined />}
             loading={bookings.isFetching}
             onClick={() => void bookings.refetch()}
           >
-            Làm mới
+            {tx('Làm mới', 'Refresh')}
           </Button>
         }
       />
@@ -132,24 +144,27 @@ export default function OwnerBookingsPage() {
         activeKey={status ?? 'ALL'}
         onChange={(value) => update({ status: value === 'ALL' ? undefined : value })}
         items={[
-          { key: 'ALL', label: 'Tất cả' },
-          ...BOOKING_STATUSES.map((value) => ({ key: value, label: BOOKING_STATUS_LABELS[value] })),
+          { key: 'ALL', label: tx('Tất cả', 'All') },
+          ...BOOKING_STATUSES.map((value) => ({
+            key: value,
+            label: getBookingStatusLabel(value, language),
+          })),
         ]}
       />
-      <div className="owner-bookings-toolbar" role="search" aria-label="Lọc đơn đặt sân">
+      <div className="owner-bookings-toolbar" role="search" aria-label={tx('Lọc đơn đặt sân', 'Filter bookings')}>
         <Input
           allowClear
           prefix={<SearchOutlined />}
-          aria-label="Tìm đơn đặt sân"
-          placeholder="Tìm mã đơn, tên hoặc số điện thoại"
+          aria-label={tx('Tìm đơn đặt sân', 'Search bookings')}
+          placeholder={tx('Tìm mã đơn, tên hoặc số điện thoại', 'Search booking code, name, or phone')}
           maxLength={100}
           value={params.get('q') ?? ''}
           onChange={(event) => update({ q: event.target.value || undefined })}
         />
         <Select
           allowClear
-          aria-label="Cụm sân"
-          placeholder="Tất cả cụm sân"
+          aria-label={tx('Cụm sân', 'Venue')}
+          placeholder={tx('Tất cả cụm sân', 'All venues')}
           loading={venues.isLoading}
           value={venueId}
           options={venues.data?.map((item) => ({ value: item.id, label: item.name }))}
@@ -157,8 +172,8 @@ export default function OwnerBookingsPage() {
         />
         <Select
           allowClear
-          aria-label="Sân con"
-          placeholder={venueId ? 'Tất cả sân con' : 'Chọn cụm sân trước'}
+          aria-label={tx('Sân con', 'Court')}
+          placeholder={venueId ? tx('Tất cả sân con', 'All courts') : tx('Chọn cụm sân trước', 'Select a venue first')}
           disabled={!venueId || venue.isFetching || !venue.currentData}
           loading={venue.isFetching}
           value={params.get('courtId') ?? undefined}
@@ -170,7 +185,7 @@ export default function OwnerBookingsPage() {
             from && dayjs(from).isValid() ? dayjs(from) : null,
             to && dayjs(to).isValid() ? dayjs(to) : null,
           ]}
-          placeholder={['Từ ngày', 'Đến ngày']}
+          placeholder={[tx('Từ ngày', 'Start date'), tx('Đến ngày', 'End date')]}
           onChange={(_, dateStrings) =>
             update({ from: dateStrings[0] || undefined, to: dateStrings[1] || undefined })
           }
@@ -182,8 +197,8 @@ export default function OwnerBookingsPage() {
         <Alert
           type="error"
           showIcon
-          title={getErrorMessage(bookings.error)}
-          action={<Button onClick={() => void bookings.refetch()}>Thử lại</Button>}
+          title={getErrorMessage(bookings.error, language)}
+          action={<Button onClick={() => void bookings.refetch()}>{tx('Thử lại', 'Retry')}</Button>}
         />
       ) : (
         data && (
@@ -196,21 +211,30 @@ export default function OwnerBookingsPage() {
                 hasNextPage={false}
                 onLoadMore={() => undefined}
                 onSelect={setSelectedId}
-                onConfirm={(id) => void run(() => confirm(id).unwrap(), 'Đã xác nhận đơn')}
-                onComplete={(id) => void run(() => complete(id).unwrap(), 'Đã hoàn thành đơn')}
+                onConfirm={(id) =>
+                  void run(() => confirm(id).unwrap(), tx('Đã xác nhận đơn', 'Booking confirmed'))
+                }
+                onComplete={(id) =>
+                  void run(() => complete(id).unwrap(), tx('Đã hoàn thành đơn', 'Booking completed'))
+                }
                 onReject={openReject}
                 onConfirmSeries={(id) =>
-                  void run(() => confirmSeries(id).unwrap(), 'Đã xác nhận cả chuỗi')
+                  void run(
+                    () => confirmSeries(id).unwrap(),
+                    tx('Đã xác nhận cả chuỗi', 'Entire series confirmed'),
+                  )
                 }
               />
             ) : (
-              <EmptyState description="Chưa có đơn đặt sân phù hợp." />
+              <EmptyState description={tx('Chưa có đơn đặt sân phù hợp.', 'No matching bookings found.')} />
             )}
             {data.total > 0 && (
               <div className="owner-bookings-pagination">
                 <span>
-                  Hiển thị {(data.page - 1) * query.pageSize + 1}–
-                  {Math.min(data.page * query.pageSize, data.total)} trong {data.total} đơn
+                  {tx(
+                    `Hiển thị ${(data.page - 1) * query.pageSize + 1}–${Math.min(data.page * query.pageSize, data.total)} trong ${data.total} đơn`,
+                    `Showing ${(data.page - 1) * query.pageSize + 1}–${Math.min(data.page * query.pageSize, data.total)} of ${data.total} bookings`,
+                  )}
                 </span>
                 <Pagination
                   current={data.page}
@@ -227,23 +251,23 @@ export default function OwnerBookingsPage() {
       )}
       <BookingDetailDrawer bookingId={selectedId} onClose={() => setSelectedId(null)} />
       <Modal
-        title="Từ chối đơn"
+        title={tx('Từ chối đơn', 'Reject booking')}
         open={Boolean(rejectId)}
         confirmLoading={rejectState.isLoading}
-        okText="Từ chối"
-        cancelText="Đóng"
+        okText={tx('Từ chối', 'Reject')}
+        cancelText={tx('Đóng', 'Close')}
         onCancel={() => setRejectId(null)}
         onOk={() => void submitReject()}
         destroyOnHidden
       >
         {rejectError && <Alert type="error" showIcon title={rejectError} />}
         <Input.TextArea
-          aria-label="Lý do từ chối"
+          aria-label={tx('Lý do từ chối', 'Rejection reason')}
           value={rejectReason}
           onChange={(event) => setRejectReason(event.target.value)}
           maxLength={300}
           showCount
-          placeholder="Lý do từ chối, tối thiểu 3 ký tự"
+          placeholder={tx('Lý do từ chối, tối thiểu 3 ký tự', 'Rejection reason, at least 3 characters')}
         />
       </Modal>
     </div>

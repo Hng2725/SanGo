@@ -1,6 +1,7 @@
 import { Avatar, Button, Dropdown, Table, type MenuProps, type TableProps } from 'antd';
 import { MoreOutlined } from '@ant-design/icons';
 import { formatMinute, toVnParts, type BookingListItemDto } from '@sango/shared';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useMediaQuery } from '@/common/hooks/useMediaQuery';
 import { formatCurrency, formatDate } from '@/common/utils/format';
 import { EmptyState } from '@/components/feedback/EmptyState';
@@ -36,17 +37,18 @@ export function OwnerBookingsList({
   highlightId,
   loading,
 }: OwnerBookingsListProps) {
+  const { tx } = useLanguage();
   const mobile = useMediaQuery('(max-width: 991px)');
   const actionsFor = (booking: BookingListItemDto): MenuProps['items'] => [
-    { key: 'details', label: 'Chi tiết', onClick: () => onSelect(booking.id) },
+    { key: 'details', label: tx('Chi tiết', 'Details'), onClick: () => onSelect(booking.id) },
     ...(booking.allowedActions.includes('CONFIRM')
-      ? [{ key: 'confirm', label: 'Xác nhận', onClick: () => onConfirm(booking.id) }]
+      ? [{ key: 'confirm', label: tx('Xác nhận', 'Confirm'), onClick: () => onConfirm(booking.id) }]
       : []),
     ...(booking.recurringSeriesId && booking.allowedActions.includes('CONFIRM')
       ? [
           {
             key: 'series',
-            label: 'Xác nhận cả chuỗi',
+            label: tx('Xác nhận cả chuỗi', 'Confirm entire series'),
             onClick: () => {
               if (booking.recurringSeriesId) onConfirmSeries(booking.recurringSeriesId);
             },
@@ -54,10 +56,10 @@ export function OwnerBookingsList({
         ]
       : []),
     ...(booking.allowedActions.includes('REJECT')
-      ? [{ key: 'reject', label: 'Từ chối', danger: true, onClick: () => onReject(booking.id) }]
+      ? [{ key: 'reject', label: tx('Từ chối', 'Reject'), danger: true, onClick: () => onReject(booking.id) }]
       : []),
     ...(booking.allowedActions.includes('COMPLETE')
-      ? [{ key: 'complete', label: 'Hoàn thành', onClick: () => onComplete(booking.id) }]
+      ? [{ key: 'complete', label: tx('Hoàn thành', 'Complete'), onClick: () => onComplete(booking.id) }]
       : []),
   ];
   const code = (booking: BookingListItemDto) => (
@@ -68,7 +70,9 @@ export function OwnerBookingsList({
   const status = (booking: BookingListItemDto) => (
     <div className="owner-booking-status">
       <BookingStatusBadge status={booking.status} />
-      {booking.recurringSeriesId && <span className="booking-recurring-badge">Cố định</span>}
+      {booking.recurringSeriesId && (
+        <span className="booking-recurring-badge">{tx('Cố định', 'Recurring')}</span>
+      )}
     </div>
   );
   const customer = (booking: BookingListItemDto) => (
@@ -90,11 +94,11 @@ export function OwnerBookingsList({
     </div>
   );
   const columns: TableProps<BookingListItemDto>['columns'] = [
-    { title: 'Mã đơn', key: 'code', width: 158, render: (_, booking) => code(booking) },
-    { title: 'Khách hàng', key: 'customer', width: 195, render: (_, booking) => customer(booking) },
-    { title: 'Sân và thời gian', key: 'court', width: 250, render: (_, booking) => court(booking) },
+    { title: tx('Mã đơn', 'Booking code'), key: 'code', width: 158, render: (_, booking) => code(booking) },
+    { title: tx('Khách hàng', 'Customer'), key: 'customer', width: 195, render: (_, booking) => customer(booking) },
+    { title: tx('Sân và thời gian', 'Court & time'), key: 'court', width: 250, render: (_, booking) => court(booking) },
     {
-      title: 'Giá trị',
+      title: tx('Giá trị', 'Amount'),
       key: 'price',
       width: 120,
       align: 'right',
@@ -102,30 +106,30 @@ export function OwnerBookingsList({
         <span className="num owner-booking-price">{formatCurrency(booking.totalPrice)}</span>
       ),
     },
-    { title: 'Trạng thái', key: 'status', width: 150, render: (_, booking) => status(booking) },
+    { title: tx('Trạng thái', 'Status'), key: 'status', width: 150, render: (_, booking) => status(booking) },
     {
-      title: 'Thao tác',
+      title: tx('Thao tác', 'Actions'),
       key: 'actions',
       width: 220,
       align: 'right',
       render: (_, booking) => (
         <div className="owner-booking-actions">
           <Button size="small" onClick={() => onSelect(booking.id)}>
-            Chi tiết
+            {tx('Chi tiết', 'Details')}
           </Button>
           {booking.allowedActions.includes('CONFIRM') && (
             <Button size="small" type="primary" onClick={() => onConfirm(booking.id)}>
-              Xác nhận
+              {tx('Xác nhận', 'Confirm')}
             </Button>
           )}
           {booking.allowedActions.includes('REJECT') && (
             <Button size="small" danger onClick={() => onReject(booking.id)}>
-              Từ chối
+              {tx('Từ chối', 'Reject')}
             </Button>
           )}
           {booking.allowedActions.includes('COMPLETE') && (
             <Button size="small" onClick={() => onComplete(booking.id)}>
-              Hoàn thành
+              {tx('Hoàn thành', 'Complete')}
             </Button>
           )}
           {booking.recurringSeriesId && booking.allowedActions.includes('CONFIRM') && (
@@ -135,7 +139,7 @@ export function OwnerBookingsList({
                 if (booking.recurringSeriesId) onConfirmSeries(booking.recurringSeriesId);
               }}
             >
-              Xác nhận cả chuỗi
+              {tx('Xác nhận cả chuỗi', 'Confirm entire series')}
             </Button>
           )}
         </div>
@@ -143,10 +147,16 @@ export function OwnerBookingsList({
     },
   ];
 
-  if (!items.length) return <EmptyState description="Chưa có đơn đặt sân phù hợp." />;
+  if (!items.length) {
+    return <EmptyState description={tx('Chưa có đơn đặt sân phù hợp.', 'No matching bookings found.')} />;
+  }
   if (mobile)
     return (
-      <ul className="owner-bookings-mobile" aria-label="Danh sách đơn đặt sân" aria-busy={loading}>
+      <ul
+        className="owner-bookings-mobile"
+        aria-label={tx('Danh sách đơn đặt sân', 'Bookings list')}
+        aria-busy={loading}
+      >
         {items.map((booking) => (
           <li
             className={highlightId === booking.id ? 'is-highlighted' : ''}
@@ -159,7 +169,7 @@ export function OwnerBookingsList({
                 <Button
                   type="text"
                   icon={<MoreOutlined />}
-                  aria-label={`Thao tác đơn ${booking.code}`}
+                  aria-label={tx(`Thao tác đơn ${booking.code}`, `Actions for booking ${booking.code}`)}
                 />
               </Dropdown>
             </div>
@@ -169,7 +179,7 @@ export function OwnerBookingsList({
               {court(booking)}
             </div>
             <div className="owner-booking-mobile-total">
-              <span>Giá trị</span>
+              <span>{tx('Giá trị', 'Amount')}</span>
               <span className="num">{formatCurrency(booking.totalPrice)}</span>
             </div>
           </li>
@@ -194,7 +204,7 @@ export function OwnerBookingsList({
             : ''
       }
       onRow={(booking) => ({
-        'aria-label': `Đơn ${booking.code}`,
+        'aria-label': tx(`Đơn ${booking.code}`, `Booking ${booking.code}`),
         'data-testid': `owner-booking-${booking.id}`,
       })}
     />

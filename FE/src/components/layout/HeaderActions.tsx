@@ -7,16 +7,16 @@ import {
   SunOutlined,
 } from '@ant-design/icons';
 import { Link, useNavigate } from 'react-router';
-import { ROLE_LABELS } from '@sango/shared';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { useTheme } from '@/common/contexts/ThemeContext';
 import { useLanguage } from '@/common/contexts/LanguageContext';
+import { getRoleLabel } from '@/common/i18n/labels';
 import { baseApi } from '@/common/api/baseApi';
 import { loggedOut, selectCurrentUser } from '@/features/auth/model/authSlice';
 
 export function HeaderActions({ dashboard = false }: { dashboard?: boolean }) {
   const { mode, toggle } = useTheme();
-  const { language, setLanguage, t } = useLanguage();
+  const { language, setLanguage, t, tx } = useLanguage();
   const user = useAppSelector(selectCurrentUser);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
@@ -24,14 +24,14 @@ export function HeaderActions({ dashboard = false }: { dashboard?: boolean }) {
   const logout = () => {
     dispatch(loggedOut());
     dispatch(baseApi.util.resetApiState());
-    message.success('Đã đăng xuất');
+    message.success(tx('Đã đăng xuất', 'Signed out'));
     navigate('/', { viewTransition: true });
   };
   const rolePath =
     user?.role === 'ADMIN' ? '/admin' : user?.role === 'OWNER' ? '/owner' : '/me/bookings';
   const roleLabel =
     user?.role === 'ADMIN'
-      ? 'Trang quản trị'
+      ? tx('Trang quản trị', 'Admin portal')
       : user?.role === 'OWNER'
         ? t('owner')
         : t('bookingHistory');
@@ -101,7 +101,11 @@ export function HeaderActions({ dashboard = false }: { dashboard?: boolean }) {
         <Button type="text" shape="circle" icon={<GlobalOutlined />} aria-label={t('language')} />
       </Dropdown>
       <Tooltip
-        title={mode === 'light' ? 'Chuyển sang giao diện tối' : 'Chuyển sang giao diện sáng'}
+        title={
+          mode === 'light'
+            ? tx('Chuyển sang giao diện tối', 'Switch to dark mode')
+            : tx('Chuyển sang giao diện sáng', 'Switch to light mode')
+        }
       >
         <Button
           type="text"
@@ -116,14 +120,14 @@ export function HeaderActions({ dashboard = false }: { dashboard?: boolean }) {
           <Button
             type="text"
             className="header-user-button"
-            aria-label={`Tài khoản ${user.fullName}`}
+            aria-label={tx(`Tài khoản ${user.fullName}`, `${user.fullName}'s account`)}
           >
             <Avatar size={34} className={`role-avatar role-avatar-${user.role.toLowerCase()}`}>
               {user.fullName.trim().slice(0, 1)}
             </Avatar>
             <span className="header-user-meta">
               <span>{user.fullName}</span>
-              {dashboard && <small>{ROLE_LABELS[user.role]}</small>}
+              {dashboard && <small>{getRoleLabel(user.role, language)}</small>}
             </span>
             <DownOutlined className="header-user-chevron" />
           </Button>

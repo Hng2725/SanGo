@@ -15,6 +15,7 @@ import {
 } from '@sango/shared';
 import { useAppSelector } from '@/app/hooks';
 import { getErrorMessage } from '@/common/api/errors';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { Section } from '@/components/layout/Section';
 import { selectCurrentUser } from '@/features/auth/model/authSlice';
 import {
@@ -31,6 +32,7 @@ interface PaymentSettingsFormProps {
 
 function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
   const { message } = App.useApp();
+  const { language, tx } = useLanguage();
   const {
     control,
     handleSubmit,
@@ -68,7 +70,7 @@ function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
       file.size > MAX_PAYMENT_QR_BYTES ||
       (file.type && !isOneOf(PAYMENT_QR_MIME_TYPES, file.type))
     ) {
-      setImageError(PAYMENT_QR_FILE_ERROR);
+      setImageError(tx(PAYMENT_QR_FILE_ERROR, 'Choose a JPG, PNG, or WebP image up to 1 MB.'));
       return;
     }
     setImageError('');
@@ -94,9 +96,9 @@ function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
       setSelectedImage(undefined);
       setRemoveImage(false);
       setImageError('');
-      void message.success('Đã lưu thông tin chuyển khoản');
+      void message.success(tx('Đã lưu thông tin chuyển khoản', 'Bank transfer details saved'));
     } catch (error) {
-      setSaveError(getErrorMessage(error));
+      setSaveError(getErrorMessage(error, language));
     }
   };
 
@@ -113,7 +115,7 @@ function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
           name="accountNumber"
           render={({ field, fieldState }) => (
             <Form.Item
-              label="Số tài khoản"
+              label={tx('Số tài khoản', 'Account number')}
               htmlFor="owner-account-number"
               required
               validateStatus={fieldState.error ? 'error' : ''}
@@ -128,7 +130,7 @@ function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
           name="bankName"
           render={({ field, fieldState }) => (
             <Form.Item
-              label="Tên ngân hàng"
+              label={tx('Tên ngân hàng', 'Bank name')}
               htmlFor="owner-bank-name"
               required
               validateStatus={fieldState.error ? 'error' : ''}
@@ -138,41 +140,47 @@ function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
                 {...field}
                 id="owner-bank-name"
                 value={field.value || undefined}
-                placeholder="Chọn ngân hàng"
+                placeholder={tx('Chọn ngân hàng', 'Select a bank')}
                 optionLabelProp="value"
                 options={bankOptions}
                 showSearch={{
                   filterOption: (search, option) =>
                     option?.searchText.includes(normalizeBankSearch(search)) ?? false,
                 }}
-                notFoundContent="Không tìm thấy ngân hàng"
+                notFoundContent={tx('Không tìm thấy ngân hàng', 'No bank found')}
               />
             </Form.Item>
           )}
         />
       </div>
       <div className={styles.qrPanel}>
-        {qrPreview && <img className={styles.preview} src={qrPreview} alt="Mã QR chuyển khoản" />}
+        {qrPreview && (
+          <img
+            className={styles.preview}
+            src={qrPreview}
+            alt={tx('Mã QR chuyển khoản', 'Bank transfer QR code')}
+          />
+        )}
         <div className={styles.qrControls}>
-          <strong>Ảnh mã QR chuyển khoản</strong>
-          <p>JPG, PNG hoặc WebP, tối đa 1 MB.</p>
+          <strong>{tx('Ảnh mã QR chuyển khoản', 'Bank transfer QR image')}</strong>
+          <p>{tx('JPG, PNG hoặc WebP, tối đa 1 MB.', 'JPG, PNG, or WebP, up to 1 MB.')}</p>
           <input
             ref={fileInput}
             className={styles.fileInput}
             type="file"
             accept={PAYMENT_QR_MIME_TYPES.join(',')}
-            aria-label="Ảnh mã QR"
+            aria-label={tx('Ảnh mã QR', 'QR image')}
             hidden
             disabled={isSubmitting}
             onChange={chooseQr}
           />
           <div className={styles.qrActions}>
             <Button icon={<UploadOutlined />} onClick={() => fileInput.current?.click()}>
-              {qrPreview ? 'Đổi ảnh QR' : 'Tải ảnh QR lên'}
+              {qrPreview ? tx('Đổi ảnh QR', 'Change QR image') : tx('Tải ảnh QR lên', 'Upload QR image')}
             </Button>
             {qrPreview && (
               <Button icon={<DeleteOutlined />} danger type="text" onClick={clearQr}>
-                Xóa ảnh QR
+                {tx('Xóa ảnh QR', 'Remove QR image')}
               </Button>
             )}
           </div>
@@ -181,7 +189,7 @@ function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
       </div>
       <div className={styles.footer}>
         <Button type="primary" htmlType="submit" loading={isSubmitting}>
-          Lưu thông tin chuyển khoản
+          {tx('Lưu thông tin chuyển khoản', 'Save bank transfer details')}
         </Button>
         {saveError && <Alert type="error" title={saveError} showIcon />}
       </div>
@@ -190,17 +198,18 @@ function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
 }
 
 export default function OwnerPaymentSettings() {
+  const { language, tx } = useLanguage();
   const ownerId = useAppSelector(selectCurrentUser)?.id;
   const settings = useGetOwnerPaymentSettingsQuery(ownerId ?? skipToken);
   if (!ownerId) return null;
 
   return (
-    <Section title="Thông tin chuyển khoản">
+    <Section title={tx('Thông tin chuyển khoản', 'Bank transfer details')}>
       {settings.isError ? (
         <Alert
           type="error"
-          title={getErrorMessage(settings.error)}
-          action={<Button onClick={() => void settings.refetch()}>Thử lại</Button>}
+          title={getErrorMessage(settings.error, language)}
+          action={<Button onClick={() => void settings.refetch()}>{tx('Thử lại', 'Retry')}</Button>}
           showIcon
         />
       ) : settings.currentData === undefined ? (

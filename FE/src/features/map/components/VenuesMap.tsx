@@ -4,6 +4,7 @@ import { MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet';
 import { Typography, theme } from 'antd';
 import L from 'leaflet';
 import type { VenueCardDto } from '@sango/shared';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { formatCurrency } from '@/common/utils/format';
 import {
   DEFAULT_VN_CENTER,
@@ -37,6 +38,7 @@ function FitBounds({
 
 export const VenuesMap: React.FC<VenuesMapProps> = ({ venues, height = 500 }) => {
   const { token } = theme.useToken();
+  const { tx } = useLanguage();
 
   const validVenues = venues.filter(
     (v): v is typeof v & { latitude: number; longitude: number } =>
@@ -72,7 +74,10 @@ export const VenuesMap: React.FC<VenuesMapProps> = ({ venues, height = 500 }) =>
                 </Link>
                 {venue.minPricePerHour != null && (
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    Từ {formatCurrency(venue.minPricePerHour)}/giờ
+                    {tx(
+                      `Từ ${formatCurrency(venue.minPricePerHour)}/giờ`,
+                      `From ${formatCurrency(venue.minPricePerHour)}/hr`,
+                    )}
                   </Typography.Text>
                 )}
               </div>

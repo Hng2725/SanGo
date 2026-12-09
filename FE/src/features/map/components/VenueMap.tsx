@@ -1,6 +1,7 @@
 import React from 'react';
 import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
 import { Typography, theme } from 'antd';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import {
   DEFAULT_VN_CENTER,
   MAP_ATTRIBUTION,
@@ -24,6 +25,7 @@ export const VenueMap: React.FC<VenueMapProps> = ({
   height = 300,
 }) => {
   const { token } = theme.useToken();
+  const { tx } = useLanguage();
 
   const hasCoords = typeof latitude === 'number' && typeof longitude === 'number';
   const position: [number, number] = hasCoords ? [latitude, longitude] : DEFAULT_VN_CENTER;
@@ -44,7 +46,10 @@ export const VenueMap: React.FC<VenueMapProps> = ({
           textAlign: 'center',
         }}
       >
-        Chưa có thông tin tọa độ bản đồ cho cụm sân này.
+        {tx(
+          'Chưa có thông tin tọa độ bản đồ cho cụm sân này.',
+          'Map coordinates are not available for this venue yet.',
+        )}
       </div>
     );
   }

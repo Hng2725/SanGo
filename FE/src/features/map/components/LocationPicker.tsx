@@ -3,6 +3,7 @@ import { Button, Space, Typography, message, theme } from 'antd';
 import { AimOutlined } from '@ant-design/icons';
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import type { Marker as LeafletMarker } from 'leaflet';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import {
   DEFAULT_VN_CENTER,
   MAP_ATTRIBUTION,
@@ -41,6 +42,7 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
   height = 360,
 }) => {
   const { token } = theme.useToken();
+  const { tx } = useLanguage();
   const markerRef = useRef<LeafletMarker>(null);
 
   const markerPosition: [number, number] | null = useMemo(() => {
@@ -52,7 +54,9 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
 
   const handleGetCurrentLocation = () => {
     if (!navigator.geolocation) {
-      message.error('Trình duyệt không hỗ trợ định vị');
+      message.error(
+        tx('Trình duyệt không hỗ trợ định vị', 'Your browser does not support geolocation'),
+      );
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -62,10 +66,15 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
           lng: pos.coords.longitude,
         };
         onChange?.(next);
-        message.success('Đã lấy vị trí hiện tại');
+        message.success(tx('Đã lấy vị trí hiện tại', 'Current location retrieved'));
       },
       () => {
-        message.error('Không thể lấy vị trí hiện tại. Vui lòng cấp quyền vị trí.');
+        message.error(
+          tx(
+            'Không thể lấy vị trí hiện tại. Vui lòng cấp quyền vị trí.',
+            'Could not get your current location. Please allow location access.',
+          ),
+        );
       },
     );
   };
@@ -88,15 +97,21 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
       <Space orientation="horizontal" style={{ justifyContent: 'space-between', width: '100%' }}>
         <Typography.Text type="secondary" style={{ fontSize: 13 }}>
           {markerPosition
-            ? `Tọa độ: ${markerPosition[0].toFixed(5)}, ${markerPosition[1].toFixed(5)}`
-            : 'Click trên bản đồ hoặc bấm nút để chọn vị trí'}
+            ? tx(
+                `Tọa độ: ${markerPosition[0].toFixed(5)}, ${markerPosition[1].toFixed(5)}`,
+                `Coordinates: ${markerPosition[0].toFixed(5)}, ${markerPosition[1].toFixed(5)}`,
+              )
+            : tx(
+                'Click trên bản đồ hoặc bấm nút để chọn vị trí',
+                'Click on the map or press the button to select a location',
+              )}
         </Typography.Text>
         <Button
           size="small"
           icon={<AimOutlined />}
           onClick={handleGetCurrentLocation}
         >
-          Dùng vị trí hiện tại
+          {tx('Dùng vị trí hiện tại', 'Use current location')}
         </Button>
       </Space>
 
