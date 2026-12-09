@@ -242,6 +242,9 @@ export function OwnerBookingsList({
               : booking.allowedActions.includes('CONFIRM')) && (
               <Button
                 size="small"
+                type={booking.seriesBookings ? 'primary' : 'default'}
+                color="primary"
+                variant={booking.seriesBookings ? 'solid' : 'outlined'}
                 onClick={() => {
                   if (booking.recurringSeriesId) onConfirmSeries(booking.recurringSeriesId);
                 }}

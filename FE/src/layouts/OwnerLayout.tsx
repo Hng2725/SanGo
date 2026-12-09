@@ -3,8 +3,8 @@ import {
   BarChartOutlined,
   CalendarOutlined,
   EnvironmentOutlined,
+  ExclamationCircleOutlined,
   LineChartOutlined,
-  MessageOutlined,
   ScheduleOutlined,
   StarOutlined,
 } from '@ant-design/icons';
@@ -13,6 +13,7 @@ import { HeaderActions } from '@/components/layout/HeaderActions';
 import { withAuthGuard } from '@/common/hoc/withAuthGuard';
 import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useGetOwnerBookingsQuery } from '@/features/owner-bookings/api/ownerBookingsApi';
+import { ComplaintNotifications } from '@/features/complaints';
 
 function OwnerLayoutBase({ children }: { children?: ReactNode }) {
   const { t, tx } = useLanguage();
@@ -27,14 +28,14 @@ function OwnerLayoutBase({ children }: { children?: ReactNode }) {
     { key: 'bookings', label: t('bookings'), href: '/owner/bookings', icon: <ScheduleOutlined />, badge: { count: pending.data?.total ?? 0, tone: 'warning' } },
     { key: 'revenue', label: t('revenue'), href: '/owner/revenue', icon: <BarChartOutlined /> },
     { key: 'reviews', label: t('reviews'), href: '/owner/reviews', icon: <StarOutlined /> },
-    { key: 'complaints', label: t('complaints'), href: '/owner/complaints', icon: <MessageOutlined /> },
+    { key: 'complaints', label: t('complaints'), href: '/owner/complaints', icon: <ExclamationCircleOutlined /> },
   ];
   return (
     <DashboardShell
       title={t('owner')}
       rootLabel={tx('Chủ sân', 'Owner')}
       items={items}
-      actions={<HeaderActions dashboard />}
+      actions={<><ComplaintNotifications role="owner" /><HeaderActions dashboard /></>}
     >
       {children}
     </DashboardShell>

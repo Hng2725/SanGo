@@ -256,5 +256,14 @@ export const createRecurringSchema = recurringBaseSchema.extend({
 
 ## 8. Gợi ý nhánh & commit
 
+### Nâng cấp khiếu nại
+
+- [x] Form khiếu nại theo đơn, loại, yêu cầu xử lý, minh chứng và kiểm tra điều kiện; hiển thị tình trạng tại đơn.
+- [x] Danh sách và trang xử lý cho chủ sân/quản trị, SLA, lịch sử, phản đối, bản nháp và thông báo.
+- [x] Kiểm tra quyền xem minh chứng, giới hạn tệp và test quy tắc trạng thái/điều kiện.
+- [x] Áp dụng migration cho cơ sở dữ liệu local.
+- [ ] Kiểm thử tích hợp toàn bộ luồng trên cơ sở dữ liệu đang chạy.
+- [ ] Kết nối hoàn tiền tự động: dự án chưa có hệ thống xử lý giao dịch hoàn tiền; hiện chỉ ghi nhận yêu cầu chờ xử lý.
+
 `feat/duong-status-machine` → `feat/duong-cancellation-policy` → `feat/duong-booking-lifecycle` → `feat/duong-my-bookings` → `feat/duong-owner-bookings` → `feat/duong-seed-bookings` → `feat/duong-reviews` → `feat/duong-complaints` → `feat/duong-revenue` → `feat/duong-recurring`.
 Ví dụ commit: `feat(booking): add booking status machine with union types`, `feat(lifecycle): reject invalid status transitions with 409`, `feat(owner-bookings): virtualize long booking list`.

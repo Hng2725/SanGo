@@ -76,8 +76,44 @@ enum RecurringStatus {
 enum ComplaintStatus {
   OPEN
   IN_PROGRESS
+  WAITING_CUSTOMER
   RESOLVED
   REJECTED
+}
+
+enum ComplaintType {
+  COURT_QUALITY
+  SERVICE_ATTITUDE
+  WRONG_TIME_OR_COURT
+  PAYMENT_REFUND
+  OWNER_CANCELLED
+  OTHER
+}
+
+enum ComplaintDesiredResolution {
+  FULL_REFUND
+  PARTIAL_REFUND
+  RESCHEDULE
+  NOTE_ONLY
+}
+
+enum ComplaintResolutionType {
+  FULL_REFUND
+  PARTIAL_REFUND
+  RESCHEDULE
+  APOLOGY_OR_EXPLANATION
+  NO_ACTION
+}
+
+enum ComplaintRefundStatus {
+  NONE
+  PENDING
+  COMPLETED
+}
+
+enum ComplaintAttachmentType {
+  IMAGE
+  VIDEO
 }
 
 // ================= [OWNER: Hưng] =================
@@ -97,15 +133,17 @@ model User {
   createdAt              DateTime    @default(now())
   updatedAt              DateTime    @updatedAt
 
-  venues             Venue[]
-  bookings           Booking[]
-  holds              BookingHold[]
-  recurringSeries    RecurringSeries[]
-  reviews            Review[]
-  complaints         Complaint[]          @relation("ComplaintAuthor")
-  handledComplaints  Complaint[]          @relation("ComplaintHandler")
-  maintenanceBlocks  MaintenanceBlock[]
-  paymentSettings    OwnerPaymentSettings?
+  venues                 Venue[]
+  bookings               Booking[]
+  holds                  BookingHold[]
+  recurringSeries        RecurringSeries[]
+  reviews                Review[]
+  complaints             Complaint[]             @relation("ComplaintAuthor")
+  handledComplaints      Complaint[]             @relation("ComplaintHandler")
+  complaintEvents        ComplaintEvent[]        @relation("ComplaintEventActor")
+  complaintNotifications ComplaintNotification[]
+  maintenanceBlocks      MaintenanceBlock[]
+  paymentSettings        OwnerPaymentSettings?
   bankHubConnections BankHubConnection[]
   bookingPayments    BookingPayment[]     @relation("PaymentCustomer")
   auditLogs          AuditLog[]           @relation("AuditActor")
@@ -425,22 +463,89 @@ model Review {
 }
 
 model Complaint {
-  id            String          @id @default(cuid())
-  authorId      String
-  author        User            @relation("ComplaintAuthor", fields: [authorId], references: [id])
-  venueId       String
-  venue         Venue           @relation(fields: [venueId], references: [id])
-  bookingId     String?
-  booking       Booking?        @relation(fields: [bookingId], references: [id])
-  title         String
-  content       String
-  status        ComplaintStatus @default(OPEN)
-  adminResponse String?
-  handledById   String?
-  handledBy     User?           @relation("ComplaintHandler", fields: [handledById], references: [id])
-  resolvedAt    DateTime?
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
+  id                 String                     @id @default(cuid())
+  code               String                     @unique
+  authorId           String
+  author             User                       @relation("ComplaintAuthor", fields: [authorId], references: [id])
+  venueId            String
+  venue              Venue                      @relation(fields: [venueId], references: [id])
+  bookingId          String?
+  booking            Booking?                   @relation(fields: [bookingId], references: [id])
+  type               ComplaintType              @default(OTHER)
+  title              String?
+  content            String
+  desiredResolution  ComplaintDesiredResolution @default(NOTE_ONLY)
+  requestedAmount    Int?
+  contactPhone       String?
+  status             ComplaintStatus            @default(OPEN)
+  adminResponse      String?
+  draftResponse      String?
+  draftRejectReason  String?
+  draftStatus        ComplaintStatus?
+  handledById        String?
+  handledBy          User?                      @relation("ComplaintHandler", fields: [handledById], references: [id])
+  resolutionType     ComplaintResolutionType?
+  refundAmount       Int?
+  refundStatus       ComplaintRefundStatus      @default(NONE)
+  rejectReason       String?
+  internalNote       String?
+  firstRespondedAt   DateTime?
+  firstResponseDueAt DateTime                   @default(now())
+  dueAt              DateTime                   @default(now())
+  resolvedAt         DateTime?
+  appealCount        Int                        @default(0)
+  appealedAt         DateTime?
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+
+  attachments ComplaintAttachment[]
+  events      ComplaintEvent[]
+  notifications ComplaintNotification[]
 
   @@index([status, createdAt])
+  @@index([venueId, status, createdAt])
+  @@index([bookingId, status])
+  @@index([dueAt])
+}
+
+model ComplaintAttachment {
+  id          String                  @id @default(cuid())
+  complaintId String
+  complaint   Complaint               @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  url         String
+  type        ComplaintAttachmentType
+  size        Int
+  mimeType    String
+  fileName    String
+  createdAt   DateTime                @default(now())
+
+  @@index([complaintId])
+}
+
+model ComplaintEvent {
+  id          String           @id @default(cuid())
+  complaintId String
+  complaint   Complaint        @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  actorId     String?
+  actor       User?            @relation("ComplaintEventActor", fields: [actorId], references: [id])
+  fromStatus  ComplaintStatus?
+  toStatus    ComplaintStatus
+  message     String
+  isInternal  Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+
+  @@index([complaintId, createdAt])
+}
+
+model ComplaintNotification {
+  id          String    @id @default(cuid())
+  complaintId String
+  complaint   Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message     String
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId, readAt, createdAt])
 }

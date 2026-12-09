@@ -13,6 +13,7 @@ import { withAuthGuard } from '@/common/hoc/withAuthGuard';
 import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useAppSelector } from '@/app/hooks';
 import { selectCurrentUser } from '@/features/auth/model/authSlice';
+import { ComplaintNotifications } from '@/features/complaints';
 
 function CustomerLayoutBase({ children }: { children?: ReactNode }) {
   const { t } = useLanguage();
@@ -48,7 +49,7 @@ function CustomerLayoutBase({ children }: { children?: ReactNode }) {
         ...accountNavItems,
         { key: 'search', href: '/venues', label: t('search'), icon: <SearchOutlined /> },
       ]}
-      actions={<HeaderActions dashboard />}
+      actions={<>{user?.role === 'CUSTOMER' && <ComplaintNotifications role="customer" />}<HeaderActions dashboard /></>}
     >
       {children}
     </DashboardShell>

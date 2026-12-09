@@ -1,6 +1,11 @@
 import { ArrowLeftOutlined } from '@ant-design/icons';
-import { Alert, App, Button, Input, Modal, Skeleton, Timeline } from 'antd';
-import { formatMinute, toVnParts } from '@sango/shared';
+import { Alert, App, Button, Input, Modal, Skeleton, Timeline, Tooltip } from 'antd';
+import {
+  COMPLAINT_STATUS_LABELS,
+  canAppealComplaint,
+  formatMinute,
+  toVnParts,
+} from '@sango/shared';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { getErrorMessage } from '@/common/api/errors';
@@ -16,18 +21,25 @@ import { useCancelBookingMutation, useGetBookingQuery } from '../api/myBookingsA
 import { CustomerPaymentStatus } from '@/features/booking';
 import { RatingStars, ReviewForm } from '@/features/reviews';
 import { ComplaintForm } from '@/features/complaints';
+import {
+  useAppealComplaintMutation,
+  useSupplementComplaintMutation,
+} from '@/features/complaints/api/complaintsApi';
 import styles from './BookingDetailPage.module.css';
 
 function BookingTimeRange({ startAt, endAt }: { startAt: string; endAt: string }) {
-  const { tx } = useLanguage();
   const start = toVnParts(new Date(startAt));
   const end = toVnParts(new Date(endAt));
 
   if (start.dateStr !== end.dateStr) {
     return (
       <span className={styles.timeRange}>
-        <span>{tx('Từ', 'From')} <time dateTime={startAt}>{formatDateTime(startAt)}</time></span>
-        <span>{tx('Đến', 'To')} <time dateTime={endAt}>{formatDateTime(endAt)}</time></span>
+        <span>
+          Từ <time dateTime={startAt}>{formatDateTime(startAt)}</time>
+        </span>
+        <span>
+          Đến <time dateTime={endAt}>{formatDateTime(endAt)}</time>
+        </span>
       </span>
     );
   }
@@ -56,6 +68,9 @@ export default function BookingDetailPage() {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [complaintOpen, setComplaintOpen] = useState(false);
   const [renderedAt] = useState(() => Date.now());
+  const [complaintText, setComplaintText] = useState('');
+  const [appeal] = useAppealComplaintMutation();
+  const [supplement] = useSupplementComplaintMutation();
   const booking = useGetBookingQuery(id, { skip: !id });
   const [cancel, cancelState] = useCancelBookingMutation();
   useDocumentTitle(
@@ -65,9 +80,8 @@ export default function BookingDetailPage() {
   );
 
   if (booking.isLoading) return <Skeleton active />;
-  if (booking.isError || !booking.data) {
-    return <Alert type="error" title={getErrorMessage(booking.error, language)} />;
-  }
+  if (booking.isError || !booking.data)
+    return <Alert type="error" title={getErrorMessage(booking.error)} />;
   const detail = booking.data;
   const isPaidOrConfirmed =
     detail.status === 'CONFIRMED' || detail.payment?.status === 'PAID';
@@ -81,7 +95,9 @@ export default function BookingDetailPage() {
     !pastCancelDeadline;
   const canCancel = detail.allowedActions.includes('CANCEL');
   const canReview = detail.allowedActions.includes('REVIEW');
-  const canComplain = detail.allowedActions.includes('COMPLAIN');
+  const canComplain =
+    detail.complaintEligibility?.allowed ?? detail.allowedActions.includes('COMPLAIN');
+  const complaint = detail.activeComplaint;
 
   const submitCancel = async () => {
     try {
@@ -103,7 +119,11 @@ export default function BookingDetailPage() {
       </Link>
       <PageHeader
         title={tx(`Đơn ${detail.code}`, `Booking ${detail.code}`)}
-        extra={<div className={styles.status}><BookingStatusBadge status={detail.status} /></div>}
+        extra={
+          <div className={styles.status}>
+            <BookingStatusBadge status={detail.status} />
+          </div>
+        }
       />
       <div className={styles.details}>
         <Section title={tx('Lịch đặt sân', 'Booking schedule')}>
@@ -111,13 +131,17 @@ export default function BookingDetailPage() {
             <div>
               <dt>{tx('Cụm sân', 'Venue')}</dt>
               <dd>
-                <Link className={styles.venueLink} to={`/venues/${detail.venue.slug}`}>{detail.venue.name}</Link>
+                <Link className={styles.venueLink} to={`/venues/${detail.venue.slug}`}>
+                  {detail.venue.name}
+                </Link>
                 <span className={styles.secondary}>{detail.court.name}</span>
               </dd>
             </div>
             <div>
               <dt>{tx('Thời gian', 'Time')}</dt>
-              <dd><BookingTimeRange startAt={detail.startAt} endAt={detail.endAt} /></dd>
+              <dd>
+                <BookingTimeRange startAt={detail.startAt} endAt={detail.endAt} />
+              </dd>
             </div>
             <div className={styles.total}>
               <dt>{tx('Tổng tiền', 'Total')}</dt>
@@ -169,11 +193,28 @@ export default function BookingDetailPage() {
             )}
             <div>
               <dt>{tx('Số điện thoại liên hệ', 'Contact phone')}</dt>
-              <dd><a href={`tel:${detail.contactPhone}`}>{detail.contactPhone}</a></dd>
+              <dd>
+                <a href={`tel:${detail.contactPhone}`}>{detail.contactPhone}</a>
+              </dd>
             </div>
-            {detail.note && <div><dt>{tx('Ghi chú', 'Note')}</dt><dd>{detail.note}</dd></div>}
-            {detail.cancelReason && <div><dt>{tx('Lý do hủy', 'Cancellation reason')}</dt><dd>{detail.cancelReason}</dd></div>}
-            {detail.rejectReason && <div><dt>{tx('Lý do từ chối', 'Rejection reason')}</dt><dd>{detail.rejectReason}</dd></div>}
+            {detail.note && (
+              <div>
+                <dt>{tx('Ghi chú', 'Note')}</dt>
+                <dd>{detail.note}</dd>
+              </div>
+            )}
+            {detail.cancelReason && (
+              <div>
+                <dt>{tx('Lý do hủy', 'Cancellation reason')}</dt>
+                <dd>{detail.cancelReason}</dd>
+              </div>
+            )}
+            {detail.rejectReason && (
+              <div>
+                <dt>{tx('Lý do từ chối', 'Rejection reason')}</dt>
+                <dd>{detail.rejectReason}</dd>
+              </div>
+            )}
           </dl>
           {detail.cancelDeadline && (
             <Alert
@@ -186,32 +227,95 @@ export default function BookingDetailPage() {
               )}
             />
           )}
-          {(canReschedule || canCancel || canReview || canComplain || detail.recurringSeriesId) && (
+          {(canReschedule || canCancel || canReview || !complaint || detail.recurringSeriesId) && (
             <div className={styles.actions}>
               {canReschedule && (
                 <Button onClick={() => setRescheduleOpen(true)}>
                   {tx('Đổi giờ', 'Reschedule')}
                 </Button>
               )}
-              {canCancel && <Button danger onClick={() => setCancelOpen(true)}>{tx('Hủy đơn', 'Cancel booking')}</Button>}
-              {canReview && <Button type="primary" onClick={() => setReviewOpen(true)}>{tx('Đánh giá', 'Write a review')}</Button>}
-              {canComplain && <Button onClick={() => setComplaintOpen(true)}>{tx('Khiếu nại', 'File a complaint')}</Button>}
+              {canCancel && (
+                <Button danger onClick={() => setCancelOpen(true)}>
+                  {tx('Hủy đơn', 'Cancel booking')}
+                </Button>
+              )}
+              {canReview && (
+                <Button type="primary" onClick={() => setReviewOpen(true)}>
+                  {tx('Đánh giá', 'Write a review')}
+                </Button>
+              )}
+              {!complaint && (
+                <Tooltip title={!canComplain ? detail.complaintEligibility?.message : undefined}>
+                  <span>
+                    <Button disabled={!canComplain} onClick={() => setComplaintOpen(true)}>
+                      {tx('Khiếu nại', 'File a complaint')}
+                    </Button>
+                  </span>
+                </Tooltip>
+              )}
               {detail.recurringSeriesId && (
-                <Link to="/me/recurring">
-                  {tx('Đơn trong chuỗi lịch cố định', 'Part of a recurring booking series')}
-                </Link>
+                <Link to="/me/recurring">Đơn trong chuỗi lịch cố định</Link>
               )}
             </div>
           )}
         </Section>
+        {complaint && (
+          <Section title="Khiếu nại của bạn">
+            <p>
+              <strong>{complaint.code}</strong> · {COMPLAINT_STATUS_LABELS[complaint.status]}
+            </p>
+            {complaint.latestResponse && <p>Phản hồi mới nhất: {complaint.latestResponse}</p>}
+            {(complaint.status === 'WAITING_CUSTOMER' ||
+              canAppealComplaint({
+                status: complaint.status,
+                resolvedAt: complaint.resolvedAt ? new Date(complaint.resolvedAt) : null,
+                appealCount: complaint.appealCount,
+                now: new Date(),
+              })) && (
+              <>
+                <Input.TextArea
+                  aria-label={
+                    complaint.status === 'WAITING_CUSTOMER' ? 'Thông tin bổ sung' : 'Lý do phản đối'
+                  }
+                  value={complaintText}
+                  onChange={(event) => setComplaintText(event.target.value)}
+                  maxLength={1000}
+                  showCount
+                />
+                <Button
+                  onClick={() => {
+                    const action =
+                      complaint.status === 'WAITING_CUSTOMER'
+                        ? supplement({
+                            id: complaint.id,
+                            input: { content: complaintText, attachments: [] },
+                          })
+                        : appeal({ id: complaint.id, input: { reason: complaintText } });
+                    void action
+                      .unwrap()
+                      .then(() => {
+                        setComplaintText('');
+                        void message.success('Đã gửi thông tin');
+                      })
+                      .catch((error: unknown) => {
+                        void message.error(getErrorMessage(error));
+                      });
+                  }}
+                >
+                  {complaint.status === 'WAITING_CUSTOMER' ? 'Gửi bổ sung' : 'Phản đối kết quả'}
+                </Button>
+              </>
+            )}
+          </Section>
+        )}
         <div className={styles.supporting}>
           <Section title={tx('Chi tiết giá', 'Price breakdown')} className={styles.pricing}>
             {detail.priceBreakdown.length ? (
               <table className={styles.priceTable} aria-label={tx('Chi tiết giá', 'Price breakdown')}>
                 <thead>
                   <tr>
-                    <th scope="col">{tx('Khung giờ', 'Time slot')}</th>
-                    <th scope="col">{tx('Số tiền', 'Amount')}</th>
+                    <th scope="col">Khung giờ</th>
+                    <th scope="col">Số tiền</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -226,7 +330,9 @@ export default function BookingDetailPage() {
                   ))}
                 </tbody>
               </table>
-            ) : <p className={styles.empty}>{tx('Chưa có chi tiết giá.', 'No price breakdown available.')}</p>}
+            ) : (
+              <p className={styles.empty}>Chưa có chi tiết giá.</p>
+            )}
           </Section>
           <Section title={tx('Lịch sử trạng thái', 'Status history')}>
             {detail.timeline.length ? (
@@ -246,7 +352,9 @@ export default function BookingDetailPage() {
                   ),
                 }))}
               />
-            ) : <p className={styles.empty}>{tx('Chưa có cập nhật trạng thái.', 'No status updates yet.')}</p>}
+            ) : (
+              <p className={styles.empty}>Chưa có cập nhật trạng thái.</p>
+            )}
           </Section>
         </div>
         {detail.review && (
@@ -264,24 +372,24 @@ export default function BookingDetailPage() {
         )}
       </div>
       <Modal
-        title={tx('Hủy đơn', 'Cancel booking')}
+        title="Hủy đơn"
         open={cancelOpen}
         confirmLoading={cancelState.isLoading}
-        okText={tx('Xác nhận hủy', 'Confirm cancellation')}
-        cancelText={tx('Đóng', 'Close')}
+        okText="Xác nhận hủy"
+        cancelText="Đóng"
         onCancel={() => setCancelOpen(false)}
         onOk={() => void submitCancel()}
       >
         {(cancelError || cancelState.isError) && (
-          <Alert type="error" title={cancelError ?? getErrorMessage(cancelState.error, language)} />
+          <Alert type="error" title={cancelError ?? getErrorMessage(cancelState.error)} />
         )}
         <Input.TextArea
-          aria-label={tx('Lý do hủy (không bắt buộc)', 'Cancellation reason (optional)')}
+          aria-label="Lý do hủy (không bắt buộc)"
           maxLength={300}
           showCount
           value={reason}
           onChange={(event) => setReason(event.target.value)}
-          placeholder={tx('Lý do hủy (không bắt buộc)', 'Cancellation reason (optional)')}
+          placeholder="Lý do hủy (không bắt buộc)"
         />
       </Modal>
       <RescheduleBookingModal
@@ -290,7 +398,7 @@ export default function BookingDetailPage() {
         onClose={() => setRescheduleOpen(false)}
       />
       <Modal
-        title={tx('Đánh giá sân', 'Review venue')}
+        title={tx('Đánh giá sân', 'Write a review')}
         open={reviewOpen}
         footer={null}
         onCancel={() => setReviewOpen(false)}
@@ -299,13 +407,19 @@ export default function BookingDetailPage() {
         <ReviewForm bookingId={detail.id} onSuccess={() => setReviewOpen(false)} />
       </Modal>
       <Modal
-        title={tx('Gửi khiếu nại', 'Submit complaint')}
+        className="complaint-create-modal"
+        title={tx('Gửi khiếu nại', 'File a complaint')}
         open={complaintOpen}
         footer={null}
         onCancel={() => setComplaintOpen(false)}
         destroyOnHidden
       >
-        <ComplaintForm venueId={detail.venue.id} bookingId={detail.id} onSuccess={() => setComplaintOpen(false)} />
+        <ComplaintForm
+          venueId={detail.venue.id}
+          bookingId={detail.id}
+          totalPrice={detail.totalPrice}
+          onSuccess={() => setComplaintOpen(false)}
+        />
       </Modal>
     </>
   );

@@ -12,7 +12,10 @@ export const AppEvents = {
   PaymentNeedsReview: 'payment.needs_review',
   PasswordResetRequested: 'auth.password_reset_requested',
   AccountStatusChanged: 'admin.account_status_changed',
+  ComplaintCreated: 'complaint.created',
   ComplaintUpdated: 'complaint.updated',
+  ComplaintAppealed: 'complaint.appealed',
+  ComplaintSupplemented: 'complaint.supplemented',
 } as const;
 export interface BookingEventPayload {
   bookingId: string;
@@ -39,6 +42,7 @@ export interface AccountStatusChangedPayload {
   status: 'ACTIVE' | 'LOCKED';
   reason?: string;
 }
-export interface ComplaintUpdatedPayload {
+export interface ComplaintEventPayload {
   complaintId: string;
 }
+export type ComplaintUpdatedPayload = ComplaintEventPayload;

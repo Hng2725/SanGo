@@ -4,7 +4,7 @@ import { LockOutlined, MailOutlined } from '@ant-design/icons';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { loginSchema, type LoginInput, type Role } from '@sango/shared';
+import { loginSchema, type LoginInput, type OwnerStatus, type Role } from '@sango/shared';
 import { useAppDispatch } from '@/app/hooks';
 import { getErrorCode, getErrorMessage } from '@/common/api/errors';
 import { useLanguage } from '@/common/contexts/LanguageContext';
@@ -14,15 +14,25 @@ import { useLoginMutation } from '../api/authApi';
 import { ForgotPasswordModal } from '../components/ForgotPasswordModal';
 import { credentialsReceived } from '../model/authSlice';
 
-function returnPath(redirect: string | null, role: Role) {
-  if (!redirect?.startsWith('/') || redirect.startsWith('//')) return '/';
+function defaultHomePath(role: Role, ownerStatus?: OwnerStatus) {
+  if (role === 'ADMIN') return '/admin';
+  if (role === 'OWNER') return ownerStatus === 'APPROVED' ? '/owner' : '/owner/pending';
+  return '/';
+}
+
+function returnPath(redirect: string | null, role: Role, ownerStatus?: OwnerStatus) {
+  const fallback = defaultHomePath(role, ownerStatus);
+  if (role === 'OWNER' && ownerStatus !== 'APPROVED') return '/owner/pending';
+  if (!redirect?.startsWith('/') || redirect.startsWith('//')) return fallback;
   const target = new URL(redirect, window.location.origin);
-  if (target.origin !== window.location.origin) return '/';
+  if (target.origin !== window.location.origin) return fallback;
 
   const [, area, section] = target.pathname.toLowerCase().split('/');
-  if (area === 'admin' && role !== 'ADMIN') return '/';
-  if (area === 'owner' && role !== 'OWNER') return '/';
-  if ((area === 'booking' || (area === 'me' && section !== 'profile')) && role !== 'CUSTOMER') return '/';
+  if (area === 'admin' && role !== 'ADMIN') return fallback;
+  if (area === 'owner' && role !== 'OWNER') return fallback;
+  if ((area === 'booking' || (area === 'me' && section !== 'profile')) && role !== 'CUSTOMER') {
+    return fallback;
+  }
   return target.pathname + target.search + target.hash;
 }
 export default function LoginPage() {
@@ -41,7 +51,11 @@ export default function LoginPage() {
     try {
       const result = await login(values).unwrap();
       dispatch(credentialsReceived(result));
-      const destination = returnPath(params.get('redirect'), result.user.role);
+      const destination = returnPath(
+        params.get('redirect'),
+        result.user.role,
+        result.user.ownerStatus,
+      );
       navigate(destination, { replace: true, viewTransition: true });
     } catch {
       /* error rendered below */

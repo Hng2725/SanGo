@@ -1,13 +1,17 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OnEvent } from '@nestjs/event-emitter';
-import type { ComplaintStatus } from '@prisma/client';
-import { formatMinute, toVnParts } from '@sango/shared';
+import {
+  COMPLAINT_STATUS_LABELS,
+  COMPLAINT_TYPE_LABELS,
+  formatMinute,
+  toVnParts,
+} from '@sango/shared';
 import {
   AppEvents,
   type AccountStatusChangedPayload,
   type BookingEventPayload,
-  type ComplaintUpdatedPayload,
+  type ComplaintEventPayload,
   type OwnerEventPayload,
   type PasswordResetEventPayload,
   type PaymentReviewEventPayload,
@@ -23,13 +27,6 @@ import {
   type EmailCardOptions,
   type EmailDetailRow,
 } from './templates/mail.templates';
-
-const COMPLAINT_STATUS_LABELS: Record<ComplaintStatus, string> = {
-  OPEN: 'Mới tiếp nhận',
-  IN_PROGRESS: 'Đang xử lý',
-  RESOLVED: 'Đã giải quyết',
-  REJECTED: 'Từ chối',
-};
 
 function formatVnDate(dateStr: string): string {
   const [year, month, day] = dateStr.split('-');
@@ -486,34 +483,6 @@ export class MailListener {
     });
   }
 
-  @OnEvent(AppEvents.ComplaintUpdated, { async: true })
-  async complaintUpdated({ complaintId }: ComplaintUpdatedPayload): Promise<void> {
-    await this.runSafe(AppEvents.ComplaintUpdated, async () => {
-      const complaint = await this.prisma.complaint.findUnique({
-        where: { id: complaintId },
-        include: {
-          author: { select: { email: true, fullName: true } },
-          venue: { select: { name: true } },
-        },
-      });
-      if (!complaint) return;
-      const details: EmailDetailRow[] = [
-        { label: 'Tiêu đề', value: complaint.title },
-        { label: 'Cụm sân', value: complaint.venue.name },
-        { label: 'Trạng thái mới', value: COMPLAINT_STATUS_LABELS[complaint.status] },
-      ];
-      if (complaint.adminResponse) {
-        details.push({ label: 'Phản hồi từ quản trị viên', value: complaint.adminResponse });
-      }
-      await this.safeSendCard(complaint.author.email, 'Cập nhật trạng thái khiếu nại trên SanGo', {
-        title: 'Khiếu nại của bạn đã được cập nhật',
-        intro: `Xin chào ${complaint.author.fullName}, quản trị viên đã cập nhật khiếu nại của bạn về ${complaint.venue.name}.`,
-        details,
-        cta: { label: 'Xem khiếu nại của tôi', url: this.appUrl('/my-bookings') },
-      });
-    });
-  }
-
   @OnEvent(AppEvents.OwnerApproved, { async: true })
   async ownerApproved({ userId }: OwnerEventPayload): Promise<void> {
     await this.runSafe(AppEvents.OwnerApproved, async () => {
@@ -538,5 +507,69 @@ export class MailListener {
         details: [{ label: 'Lý do', value: note ?? user.ownerNote ?? 'Không được cung cấp' }],
       });
     });
+  }
+  @OnEvent(AppEvents.ComplaintCreated, { async: true })
+  async complaintCreated({ complaintId }: ComplaintEventPayload): Promise<void> {
+    const complaint = await this.prisma.complaint.findUnique({
+      where: { id: complaintId },
+      include: {
+        author: { select: { fullName: true } },
+        venue: { select: { name: true, owner: { select: { email: true } } } },
+      },
+    });
+    if (!complaint) return;
+    await this.safeSend(
+      complaint.venue.owner.email,
+      `Khiếu nại mới ${complaint.code}`,
+      `Khách ${complaint.author.fullName} vừa gửi khiếu nại ${complaint.code} (${COMPLAINT_TYPE_LABELS[complaint.type]}) tại ${complaint.venue.name}. Vui lòng phản hồi trong vòng 24 giờ.`,
+    );
+  }
+  @OnEvent(AppEvents.ComplaintUpdated, { async: true })
+  async complaintUpdated({ complaintId }: ComplaintEventPayload): Promise<void> {
+    const complaint = await this.prisma.complaint.findUnique({
+      where: { id: complaintId },
+      include: {
+        author: { select: { email: true } },
+        venue: { select: { name: true } },
+      },
+    });
+    if (!complaint) return;
+    const statusLabel = COMPLAINT_STATUS_LABELS[complaint.status];
+    const message = complaint.adminResponse || complaint.rejectReason || '';
+    await this.safeSend(
+      complaint.author.email,
+      `Cập nhật khiếu nại ${complaint.code}: ${statusLabel}`,
+      `Khiếu nại ${complaint.code} tại ${complaint.venue.name} đã chuyển sang trạng thái ${statusLabel}.${message ? ` Phản hồi: ${message}` : ''}`,
+    );
+  }
+  @OnEvent(AppEvents.ComplaintAppealed, { async: true })
+  async complaintAppealed({ complaintId }: ComplaintEventPayload): Promise<void> {
+    const complaint = await this.prisma.complaint.findUnique({
+      where: { id: complaintId },
+      include: {
+        author: { select: { fullName: true } },
+        venue: { select: { name: true, owner: { select: { email: true } } } },
+      },
+    });
+    if (!complaint) return;
+    await this.safeSend(
+      complaint.venue.owner.email,
+      `Khách hàng phản đối kết quả khiếu nại ${complaint.code}`,
+      `Khách ${complaint.author.fullName} đã gửi phản đối để mở lại khiếu nại ${complaint.code} tại ${complaint.venue.name}.`,
+    );
+  }
+
+  @OnEvent(AppEvents.ComplaintSupplemented, { async: true })
+  async complaintSupplemented({ complaintId }: ComplaintEventPayload): Promise<void> {
+    const complaint = await this.prisma.complaint.findUnique({
+      where: { id: complaintId },
+      include: { venue: { select: { owner: { select: { email: true } } } } },
+    });
+    if (complaint)
+      await this.safeSend(
+        complaint.venue.owner.email,
+        `Khách bổ sung khiếu nại ${complaint.code}`,
+        `Khách đã bổ sung thông tin cho khiếu nại ${complaint.code}.`,
+      );
   }
 }

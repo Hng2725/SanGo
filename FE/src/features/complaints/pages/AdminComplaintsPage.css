@@ -1,9 +1,89 @@
-.admin-complaints-page { width: 100%; }
-.admin-complaints-toolbar, .admin-complaints-list { margin-bottom: 16px; border: 1px solid var(--sg-line); border-radius: 14px; background: var(--sg-surface); }
-.admin-complaints-items { display: grid; gap: 0; margin-bottom: 16px; }
-.admin-complaint-item { display: flex; justify-content: space-between; gap: 20px; align-items: center; padding: 18px 4px; border-bottom: 1px solid var(--sg-line); }
-.admin-complaint-item:last-child { border-bottom: 0; }
-.admin-complaint-main { min-width: 0; }
-.admin-complaint-heading { display: flex; align-items: center; gap: 10px; }
-.admin-complaint-heading h5 { margin: 0; }
-@media (max-width: 600px) { .admin-complaint-item { align-items: flex-start; flex-direction: column; gap: 10px; } }
+.admin-complaints-page {
+  width: 100%;
+}
+.admin-complaints-toolbar,
+.admin-complaints-list {
+  margin-bottom: 16px;
+  border: 1px solid var(--sg-line);
+  border-radius: 14px;
+  background: var(--sg-surface);
+}
+.admin-complaints-items {
+  display: grid;
+  gap: 0;
+  margin-bottom: 16px;
+}
+.admin-complaint-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  align-items: center;
+  padding: 18px 4px;
+  border-bottom: 1px solid var(--sg-line);
+}
+.admin-complaint-item:last-child {
+  border-bottom: 0;
+}
+.admin-complaint-main {
+  min-width: 0;
+}
+.admin-complaint-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.admin-complaint-heading h5 {
+  margin: 0;
+}
+@media (max-width: 600px) {
+  .admin-complaint-item {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+}
+.complaint-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.complaint-filters .ant-input-search {
+  width: min(100%, 320px);
+}
+.complaint-filters .ant-select {
+  min-width: 170px;
+}
+.complaint-overdue {
+  color: var(--sg-logout);
+  font-weight: 600;
+}
+.complaint-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 20px;
+  margin-top: 24px;
+}
+.complaint-detail-column {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+}
+.complaint-attachments,
+.complaint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.complaint-actions {
+  justify-content: flex-end;
+}
+@media (max-width: 767px) {
+  .complaint-detail-grid {
+    grid-template-columns: 1fr;
+  }
+  .complaint-filters > * {
+    width: 100% !important;
+  }
+}

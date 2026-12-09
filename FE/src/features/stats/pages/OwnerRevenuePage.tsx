@@ -7,7 +7,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { getErrorMessage } from '@/common/api/errors';
 import { useAppSelector } from '@/app/hooks';
-import { useLanguage, type Language } from '@/common/contexts/LanguageContext';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { formatCurrency, formatDate } from '@/common/utils/format';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -20,23 +20,22 @@ import {
   useGetOwnerPaymentSettingsQuery,
 } from '../api/paymentSettingsApi';
 import OwnerPaymentSettings from '../components/OwnerPaymentSettings';
+import { createRevenueWorkbook } from '../utils/revenueWorkbook';
 import styles from './OwnerRevenuePage.module.css';
 
 const RevenueChart = lazy(() => import('../components/RevenueChart'));
 type Preset = 'week' | '30days' | 'month' | 'previous' | 'custom';
 
-function downloadReport(points: RevenuePoint[], from: string, to: string, language: Language) {
-  const header =
-    language === 'en' ? ['Play date', 'Bookings', 'Revenue'] : ['Ngày chơi', 'Số đơn', 'Doanh thu'];
-  const rows = [
-    header,
-    ...points.map((p) => [p.period, String(p.bookingCount), String(p.revenue)]),
-  ];
-  const csv = '\ufeff' + rows.map((row) => row.join(',')).join('\r\n');
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+function downloadReport(points: RevenuePoint[], from: string, to: string) {
+  const workbook = createRevenueWorkbook(points);
+  const url = URL.createObjectURL(
+    new Blob([workbook], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    }),
+  );
   const link = document.createElement('a');
   link.href = url;
-  link.download = language === 'en' ? `revenue-${from}-${to}.csv` : `doanh-thu-${from}-${to}.csv`;
+  link.download = `doanh-thu-${from}-${to}.xlsx`;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -197,9 +196,9 @@ export default function OwnerRevenuePage() {
             <Button
               icon={<DownloadOutlined />}
               disabled={!currentData || isError}
-              onClick={() => downloadReport(points, from, to, language)}
+              onClick={() => downloadReport(points, from, to)}
             >
-              {tx('Xuất CSV', 'Export CSV')}
+              {tx('Xuất Excel', 'Export Excel')}
             </Button>
           </Space>
         }

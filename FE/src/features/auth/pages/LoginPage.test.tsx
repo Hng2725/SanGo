@@ -26,7 +26,7 @@ describe('LoginPage', () => {
     expect(await screen.findAllByText(/Required|Invalid|không hợp lệ|String must contain/i)).not.toHaveLength(0);
   });
 
-  it('opens the public homepage for a normal admin login', async () => {
+  it('opens the admin dashboard directly for a normal admin login', async () => {
     server.use(
       http.post('/api/auth/login', () =>
         HttpResponse.json({
@@ -53,7 +53,7 @@ describe('LoginPage', () => {
             <Routes>
               <Route path="/login" element={<LoginPage />} />
               <Route path="/" element={<h1>Tìm sân trống, đặt giờ chơi.</h1>} />
-              <Route path="/admin" element={<div>Admin dashboard</div>} />
+              <Route path="/admin" element={<h1>Admin dashboard</h1>} />
             </Routes>
           </MemoryRouter>
         </App>
@@ -62,11 +62,88 @@ describe('LoginPage', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Email' }), 'admin@sango.vn');
     await userEvent.type(screen.getByLabelText('Mật khẩu'), 'Admin@123');
     await userEvent.click(screen.getByRole('button', { name: 'Đăng nhập' }));
-    expect(await screen.findByRole('heading', { name: 'Tìm sân trống, đặt giờ chơi.' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Admin dashboard' })).toBeInTheDocument();
+  });
+
+  it('opens the owner dashboard for approved owner and pending page for unapproved owner', async () => {
+    server.use(
+      http.post('/api/auth/login', () =>
+        HttpResponse.json({
+          data: {
+            user: {
+              id: 'o1',
+              email: 'owner@sango.vn',
+              fullName: 'Owner',
+              phone: null,
+              role: 'OWNER',
+              status: 'ACTIVE',
+              ownerStatus: 'APPROVED',
+              createdAt: '2026-11-20T00:00:00Z',
+            },
+            accessToken: 'demo',
+          },
+        }),
+      ),
+    );
+    const { unmount } = render(
+      <Provider store={makeStore()}>
+        <App>
+          <MemoryRouter initialEntries={['/login']}>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/owner" element={<h1>Owner dashboard</h1>} />
+              <Route path="/owner/pending" element={<h1>Owner pending</h1>} />
+            </Routes>
+          </MemoryRouter>
+        </App>
+      </Provider>,
+    );
+    await userEvent.type(screen.getByRole('textbox', { name: 'Email' }), 'owner@sango.vn');
+    await userEvent.type(screen.getByLabelText('Mật khẩu'), 'Owner@123');
+    await userEvent.click(screen.getByRole('button', { name: 'Đăng nhập' }));
+    expect(await screen.findByRole('heading', { name: 'Owner dashboard' })).toBeInTheDocument();
+    unmount();
+
+    server.use(
+      http.post('/api/auth/login', () =>
+        HttpResponse.json({
+          data: {
+            user: {
+              id: 'o2',
+              email: 'owner.pending@sango.vn',
+              fullName: 'Pending Owner',
+              phone: null,
+              role: 'OWNER',
+              status: 'ACTIVE',
+              ownerStatus: 'PENDING',
+              createdAt: '2026-11-20T00:00:00Z',
+            },
+            accessToken: 'demo',
+          },
+        }),
+      ),
+    );
+    render(
+      <Provider store={makeStore()}>
+        <App>
+          <MemoryRouter initialEntries={['/login']}>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/owner" element={<h1>Owner dashboard</h1>} />
+              <Route path="/owner/pending" element={<h1>Owner pending</h1>} />
+            </Routes>
+          </MemoryRouter>
+        </App>
+      </Provider>,
+    );
+    await userEvent.type(screen.getByRole('textbox', { name: 'Email' }), 'owner.pending@sango.vn');
+    await userEvent.type(screen.getByLabelText('Mật khẩu'), 'Owner@123');
+    await userEvent.click(screen.getByRole('button', { name: 'Đăng nhập' }));
+    expect(await screen.findByRole('heading', { name: 'Owner pending' })).toBeInTheDocument();
   });
 
   it.each([
-    ['OWNER', false, '/'],
+    ['OWNER', false, '/owner'],
     ['CUSTOMER', true, '/me/bookings'],
     ['CUSTOMER', false, '/me/bookings'],
   ] as const)(
@@ -99,7 +176,7 @@ describe('LoginPage', () => {
             <MemoryRouter initialEntries={['/login?redirect=%2Fme%2Fbookings']}>
               <Routes>
                 <Route path="/login" element={<LoginPage />} />
-                <Route path="/" element={<h1>Trang chủ</h1>} />
+                <Route path="/owner" element={<h1>Trang chủ sân</h1>} />
                 <Route path="/me/bookings" element={<h1>Lịch đặt sân</h1>} />
               </Routes>
             </MemoryRouter>
@@ -111,7 +188,9 @@ describe('LoginPage', () => {
       await user.type(screen.getByLabelText('Mật khẩu'), 'Testing@123');
       await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
       expect(
-        await screen.findByRole('heading', { name: destination === '/' ? 'Trang chủ' : 'Lịch đặt sân' }),
+        await screen.findByRole('heading', {
+          name: destination === '/owner' ? 'Trang chủ sân' : 'Lịch đặt sân',
+        }),
       ).toBeInTheDocument();
     },
   );
