@@ -160,7 +160,7 @@ export type CreateBookingInput = z.infer<typeof createBookingSchema>;
 ### K5 – Trang Checkout & `bookingDraftSlice`
 
 - [ ] `features/booking/model/bookingDraftSlice.ts` (**Redux Toolkit – createSlice**): `{ venue: { id; slug; name } | null; court: CourtSummaryDto | null; slots: { startAt; endAt; price; label }[]; holdId: string | null; holdExpiresAt: string | null }`; actions `draftStarted`, `holdAttached`, `draftCleared`; selectors `selectDraftTotal` (createSelector), `selectDraftRange` (start đầu – end cuối). Lưu `sessionStorage` để F5 không mất (listener middleware hoặc hydrate trong `makeStore`).
-- [x] `features/booking/pages/CheckoutPage.tsx` (`/booking/checkout`, CUSTOMER): hiển thị sân, khung giờ, bảng giá và form liên hệ dùng schema chung. Bấm "Xác nhận đặt sân" mở bước chuyển khoản và giữ nguyên dữ liệu khi quay lại. Bấm "Xác nhận thanh toán" mới gọi `POST /bookings`, tạo đơn chờ chủ sân và mở `/me/bookings/:id`. Khi chủ sân chưa cấu hình tài khoản, khách có thể gửi đơn để thanh toán trực tiếp.
+- [x] `features/booking/pages/CheckoutPage.tsx` (`/booking/checkout`, CUSTOMER): hiển thị sân, khung giờ, bảng giá và form liên hệ. Với tài khoản SePay, backend lưu yêu cầu lúc mở QR. Webhook hợp lệ tạo đơn và trang tự mở `/me/bookings/:id`. Với sân chưa liên kết, khách gửi đơn rồi thanh toán trực tiếp.
 - [ ] Sau khi có K7: hiện **đồng hồ đếm ngược** `mm:ss` tới `holdExpiresAt`; hết giờ → khóa nút, thông báo, nút quay lại.
 
 ### K6 – Tìm sân & Trang chủ
@@ -184,7 +184,8 @@ export type CreateBookingInput = z.infer<typeof createBookingSchema>;
 **BE `modules/holds`:**
 - [ ] `POST /holds` `@Roles('CUSTOMER')`: transaction: xóa hold cũ của user (lock cascade) → kiểm tra giờ mở cửa/bảo trì/khung đã qua (dùng lại hàm kiểm tra của BookingsService – tách thành method public `assertSlotsBookable(txOrPrisma, court, startAt, endAt, now)` ngay từ K4, Dương cũng dùng) → purge lock hold hết hạn → tạo `BookingHold` + `SlotLock` (`holdId`, `expiresAt = now + HOLD_TTL_MINUTES`) → P2002 → 409 `SLOT_ALREADY_BOOKED`.
 - [ ] `DELETE /holds/:id` (chỉ chủ hold, không phải → 403).
-- [x] `GET /holds/:id/payment`: chủ giữ chỗ hợp lệ xem giá và thông tin chuyển khoản của chủ sân, gồm QR nếu đã lưu. Khi tạo đơn, giá đã hiển thị được so với giá server tính lại.
+- [x] `GET /holds/:id/payment` trả thông tin chuyển khoản. `POST /holds/:id/payment` nhận thông tin liên hệ để lưu yêu cầu đặt sân trước khi hiển thị mã QR xác nhận tự động.
+- [x] Tạo VietQR động từ tổng giá server và mã giao dịch riêng của giữ chỗ. Đơn lưu mã giao dịch để hiển thị trạng thái thanh toán trên trang chi tiết.
 - [ ] Cron `@Cron(CronExpression.EVERY_MINUTE)` xóa `BookingHold` hết hạn.
 - [ ] Tạo đơn với `holdId` (đã mô tả ở K4): chuyển lock `holdId → bookingId`, `expiresAt = null`, xóa hold.
 - [ ] Test: hold trùng → 409; hold hết hạn bị coi là trống (người khác giữ được); đặt đơn bằng hold hợp lệ chuyển lock đúng.

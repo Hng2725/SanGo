@@ -12,6 +12,7 @@ async function main(): Promise<void> {
     await tx.slotLock.deleteMany();
     await tx.bookingHold.deleteMany();
     await tx.booking.deleteMany();
+    await tx.bookingPayment.deleteMany();
     await tx.recurringSeries.deleteMany();
     await tx.maintenanceBlock.deleteMany();
     await tx.priceRule.deleteMany();

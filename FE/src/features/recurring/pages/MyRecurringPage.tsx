@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { formatMinute } from '@sango/shared';
 import { getErrorMessage } from '@/common/api/errors';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
+import { CustomerPaymentStatus } from '@/features/booking';
 import { useCancelRecurringMutation, useGetMyRecurringQuery } from '../api/recurringApi';
 
 export default function MyRecurringPage() {
@@ -31,6 +32,12 @@ export default function MyRecurringPage() {
           <p>{series.court.name} · {series.weeks} tuần · {series.bookingStats.total} đơn</p>
           <p>{weekdays[series.dayOfWeek]} · {formatMinute(series.startMinute)} – {formatMinute(series.startMinute + series.slotCount * 60)}</p>
           <p>Chờ xác nhận: {series.bookingStats.pending} · Đã xác nhận: {series.bookingStats.confirmed} · Hoàn thành: {series.bookingStats.completed} · Đã hủy: {series.bookingStats.cancelled} · Từ chối: {series.bookingStats.rejected}</p>
+          {series.payment && (
+            <p>
+              <CustomerPaymentStatus payment={series.payment} />
+              {' · '}{series.payment.code}
+            </p>
+          )}
           {series.status === 'ACTIVE' && <Button danger onClick={() => { state.reset(); setSelected(series.id); }}>Hủy chuỗi</Button>}
         </Card>)}
       </Space>}

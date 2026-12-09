@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { HttpStatus } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { PaymentsService } from '../payments/payments.service';
 import { BookingsService } from './bookings.service';
 import { SlotLockService } from './slot-lock.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -129,6 +130,10 @@ describe('BookingsService', () => {
         { provide: PricingService, useValue: pricingService },
         { provide: MaintenanceService, useValue: maintenanceService },
         { provide: EventEmitter2, useValue: eventEmitter },
+        {
+          provide: PaymentsService,
+          useValue: { claim: jest.fn(), requiresVerification: jest.fn() },
+        },
       ],
     }).compile();
 

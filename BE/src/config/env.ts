@@ -22,5 +22,20 @@ export const envSchema = z.object({
   SMTP_USER: z.string().default(''),
   SMTP_PASS: z.string().default(''),
   BREVO_API_KEY: z.string().default(''),
+  SEPAY_WEBHOOK_SECRET: z.string().optional(),
+  SEPAY_BANK_HUB_MODE: z.enum(['sandbox', 'production']).optional(),
+  SEPAY_BANK_HUB_CLIENT_ID: z.string().trim().min(1).optional(),
+  SEPAY_BANK_HUB_CLIENT_SECRET: z.string().trim().min(1).optional(),
+  SEPAY_BANK_HUB_IPN_KEY: z.string().trim().min(1).optional(),
+  SEPAY_BANK_HUB_EVENT_SECRET: z.string().trim().min(1).optional(),
+  SEPAY_OWNER_ID: z.string().optional(),
+  SEPAY_ACCOUNT_NUMBER: z
+    .string()
+    .regex(/^\d{1,34}$/)
+    .optional(),
+  SEPAY_BANK_BIN: z
+    .string()
+    .regex(/^\d{6}$/)
+    .optional(),
 });
 export type Env = z.infer<typeof envSchema>;

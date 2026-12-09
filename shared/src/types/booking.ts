@@ -20,6 +20,7 @@ export interface BookingDto {
   rejectReason: string | null;
   recurringSeriesId: string | null;
   createdAt: string;
+  payment?: PaymentStatusDto;
 }
 
 export interface HoldDto {
@@ -33,4 +34,20 @@ export interface HoldDto {
 export interface CheckoutPaymentDto {
   transfer: OwnerPaymentSettingsDto | null;
   totalPrice: number;
+  vietQr?: VietQrPaymentDto;
+}
+
+export interface PaymentStatusDto {
+  code: string;
+  status: 'MANUAL' | 'PENDING' | 'PAID' | 'REVIEW' | 'EXPIRED';
+  expiresAt: string;
+  bookingId?: string;
+  recurringSeriesId?: string;
+}
+
+export interface VietQrPaymentDto extends PaymentStatusDto {
+  payload: string;
+  automatic?: boolean;
+  transferContent?: string;
+  sandbox?: boolean;
 }

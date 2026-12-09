@@ -6,6 +6,7 @@ interface AuthState {
   user: UserDto | null;
   accessToken: string | null;
   status: 'idle' | 'loading' | 'authenticated' | 'unauthenticated';
+  signedOutManually?: boolean;
 }
 const initialState: AuthState = { user: null, accessToken: null, status: 'idle' };
 export const bootstrapAuth = createAsyncThunk<AuthResponse | null, void, { state: { auth: AuthState } }>(
@@ -36,11 +37,13 @@ const slice = createSlice({
       state.user = action.payload.user;
       state.accessToken = action.payload.accessToken;
       state.status = 'authenticated';
+      delete state.signedOutManually;
     },
-    loggedOut(state) {
+    loggedOut(state, action: PayloadAction<'manual' | undefined>) {
       state.user = null;
       state.accessToken = null;
       state.status = 'unauthenticated';
+      if (action.payload === 'manual') state.signedOutManually = true;
     },
     userUpdated(state, action: PayloadAction<UserDto>) {
       if (state.status === 'authenticated' && state.user?.id === action.payload.id) {
@@ -77,4 +80,5 @@ export const { credentialsReceived, loggedOut, userUpdated } = slice.actions;
 export const selectCurrentUser = (state: RootState) => state.auth.user;
 export const selectIsAuthenticated = (state: RootState) => state.auth.status === 'authenticated';
 export const selectAuthStatus = (state: RootState) => state.auth.status;
+export const selectSignedOutManually = (state: RootState) => Boolean(state.auth.signedOutManually);
 export default slice.reducer;

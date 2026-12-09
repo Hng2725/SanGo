@@ -1,4 +1,5 @@
-import { createBrowserRouter, type RouteObject } from 'react-router';
+import { createBrowserRouter, Outlet, type RouteObject } from 'react-router';
+import { withAuthGuard } from '@/common/hoc/withAuthGuard';
 import MainLayout from '@/layouts/MainLayout';
 import AuthLayout from '@/layouts/AuthLayout';
 import CustomerLayout from '@/layouts/CustomerLayout';
@@ -49,6 +50,7 @@ const publicError = (
     </ErrorNavigation>
   </MainLayout>
 );
+const CustomerOnlyOutlet = withAuthGuard(Outlet, { roles: ['CUSTOMER'] });
 
 export const router = createBrowserRouter([
   {
@@ -73,7 +75,7 @@ export const router = createBrowserRouter([
       ownerPendingRoute,
       ...searchRoutes,
       ...venueDetailRoutes,
-      ...bookingRoutes,
+      { element: <CustomerOnlyOutlet />, children: bookingRoutes },
       notFoundRoute(true),
     ],
   },
@@ -87,9 +89,10 @@ export const router = createBrowserRouter([
     ),
     children: [
       ...profileRoutes,
-      ...myBookingsRoutes,
-      ...complaintRoutes,
-      ...recurringRoutes,
+      {
+        element: <CustomerOnlyOutlet />,
+        children: [...myBookingsRoutes, ...complaintRoutes, ...recurringRoutes],
+      },
       notFoundRoute(),
     ],
   },
