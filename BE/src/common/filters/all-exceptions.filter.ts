@@ -37,13 +37,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
       if (typeof body === 'object' && body !== null) {
         const value = body as Record<string, unknown>;
         if (typeof value.message === 'string') message = value.message;
+        else if (Array.isArray(value.message) && value.message.length > 0) {
+          message = value.message.map((item) => String(item)).join('; ');
+        }
         if (value.details !== undefined) details = value.details;
         if (exception instanceof AppException && typeof value.code === 'string')
           code = value.code as ErrorCode;
       }
       if (!(exception instanceof AppException))
         code =
-          status === HttpStatus.BAD_REQUEST
+          status === HttpStatus.BAD_REQUEST || status === HttpStatus.PAYLOAD_TOO_LARGE
             ? 'VALIDATION_ERROR'
             : status === HttpStatus.UNAUTHORIZED
               ? 'UNAUTHORIZED'
@@ -53,12 +56,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
                   ? 'NOT_FOUND'
                   : status === HttpStatus.CONFLICT
                     ? 'CONFLICT'
-                    : 'INTERNAL_ERROR';
-    } else
+                    : status === HttpStatus.TOO_MANY_REQUESTS
+                      ? 'TOO_MANY_REQUESTS'
+                      : 'INTERNAL_ERROR';
+    }
+    if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
       this.logger.error(
-        'Unhandled exception',
+        `Unhandled exception [${request.method} ${request.url}]`,
         exception instanceof Error ? exception.stack : String(exception),
       );
+    }
     response.status(status).json({
       statusCode: status,
       error: (HttpStatus[status] ?? 'Error')

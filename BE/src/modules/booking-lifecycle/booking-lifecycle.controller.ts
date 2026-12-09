@@ -1,12 +1,14 @@
-import { Controller, Get, Param, Patch } from '@nestjs/common';
+import { Controller, Get, Patch } from '@nestjs/common';
 import {
   cancelBookingSchema,
   idSchema,
+  markRefundCompletedSchema,
   myBookingsQuerySchema,
   ownerBookingsQuerySchema,
   rejectBookingSchema,
   type AuthUser,
   type CancelBookingInput,
+  type MarkRefundCompletedInput,
   type MyBookingsQuery,
   type OwnerBookingsQuery,
   type RejectBookingInput,
@@ -31,12 +33,12 @@ export class BookingActionsController {
   constructor(private readonly bookingLifecycleService: BookingLifecycleService) {}
 
   @Get(':id')
-  getDetail(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+  getDetail(@ZodParam('id', idSchema) id: string, @CurrentUser() user: AuthUser) {
     return this.bookingLifecycleService.getDetail(id, user);
   }
 
   @Patch(':id/cancel')
-  @Roles('CUSTOMER', 'ADMIN')
+  @Roles('CUSTOMER', 'OWNER', 'ADMIN')
   cancel(
     @ZodParam('id', idSchema) id: string,
     @CurrentUser() user: AuthUser,
@@ -81,8 +83,31 @@ export class OwnerBookingsController {
     return this.bookingLifecycleService.reject(id, user, body.reason);
   }
 
+  @Patch(':id/cancel')
+  cancel(
+    @ZodParam('id', idSchema) id: string,
+    @CurrentUser() user: AuthUser,
+    @ZodBody(cancelBookingSchema) body: CancelBookingInput,
+  ) {
+    return this.bookingLifecycleService.cancel(id, user, body.reason);
+  }
+
   @Patch(':id/complete')
   complete(@ZodParam('id', idSchema) id: string, @CurrentUser() user: AuthUser) {
     return this.bookingLifecycleService.complete(id, user);
+  }
+
+  @Patch(':id/no-show')
+  markNoShow(@ZodParam('id', idSchema) id: string, @CurrentUser() user: AuthUser) {
+    return this.bookingLifecycleService.markNoShow(id, user);
+  }
+
+  @Patch(':id/refund-completed')
+  markRefundCompleted(
+    @ZodParam('id', idSchema) id: string,
+    @CurrentUser() user: AuthUser,
+    @ZodBody(markRefundCompletedSchema) body: MarkRefundCompletedInput,
+  ) {
+    return this.bookingLifecycleService.markRefundCompleted(id, user, body);
   }
 }

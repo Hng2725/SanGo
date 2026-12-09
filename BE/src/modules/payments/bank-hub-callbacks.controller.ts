@@ -2,6 +2,7 @@ import { Body, Controller, Headers, HttpCode, HttpStatus, Post } from '@nestjs/c
 import { bankHubEventSchema, bankHubIpnSchema } from '@sango/shared';
 import { Public } from '../../common/decorators/auth.decorators';
 import { AppException } from '../../common/exceptions/app.exception';
+import { RateLimit } from '../../common/guards/rate-limit.guard';
 import { RawResponse } from '../../common/interceptors/transform.interceptor';
 import { BankHubService } from '../bank-hub/bank-hub.service';
 import { PaymentFinalizationService } from './payment-finalization.service';
@@ -17,6 +18,7 @@ export class BankHubCallbacksController {
   ) {}
 
   @Post('ipn')
+  @RateLimit(60, 60)
   @RawResponse()
   @HttpCode(HttpStatus.OK)
   async receiveIpn(
@@ -38,9 +40,11 @@ export class BankHubCallbacksController {
   }
 
   @Post('events')
+  @RateLimit(60, 60)
   @RawResponse()
   @HttpCode(HttpStatus.OK)
   async receiveEvent(@Headers('x-secret-key') secret: string | undefined, @Body() body: unknown) {
+    this.payments.assertBankHubEventSecret(secret);
     const parsed = bankHubEventSchema.safeParse(body);
     if (!parsed.success) {
       throw new AppException(

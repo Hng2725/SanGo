@@ -41,7 +41,7 @@ export class SlotLockService {
         courtId,
         startAt: { in: startAts },
         holdId: { not: null },
-        expiresAt: { lt: now },
+        expiresAt: { lte: now },
       },
     });
   }

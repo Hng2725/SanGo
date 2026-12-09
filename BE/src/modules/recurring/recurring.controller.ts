@@ -6,14 +6,17 @@ import {
   recurringHoldSchema,
   recurringCheckoutSchema,
   recurringPreviewSchema,
+  rejectBookingSchema,
   type AuthUser,
   type CreateRecurringInput,
   type RecurringPaymentInput,
   type RecurringHoldInput,
   type RecurringPreviewInput,
+  type RejectBookingInput,
 } from '@sango/shared';
 import { CurrentUser, Roles } from '../../common/decorators/auth.decorators';
 import { ZodBody, ZodParam } from '../../common/decorators/zod.decorators';
+import { RateLimit } from '../../common/guards/rate-limit.guard';
 import { RecurringService } from './recurring.service';
 
 @Controller()
@@ -43,6 +46,7 @@ export class RecurringController {
 
   @Post('recurring/hold')
   @Roles('CUSTOMER')
+  @RateLimit(10, 60)
   @Header('Cache-Control', 'no-store')
   hold(@CurrentUser() user: AuthUser, @ZodBody(recurringHoldSchema) body: RecurringHoldInput) {
     return this.recurringService.holdPayment(user.id, body);
@@ -57,6 +61,7 @@ export class RecurringController {
 
   @Post('recurring')
   @Roles('CUSTOMER')
+  @RateLimit(5, 60)
   @HttpCode(HttpStatus.CREATED)
   create(
     @CurrentUser() user: AuthUser,
@@ -77,9 +82,25 @@ export class RecurringController {
     return this.recurringService.cancelSeries(id, user);
   }
 
+  @Get('owner/recurring')
+  @Roles('OWNER')
+  listForOwner(@CurrentUser() user: AuthUser) {
+    return this.recurringService.listForOwner(user.id);
+  }
+
   @Patch('owner/recurring/:id/confirm')
   @Roles('OWNER')
   confirmSeries(@ZodParam('id', idSchema) id: string, @CurrentUser() user: AuthUser) {
     return this.recurringService.confirmSeries(id, user);
+  }
+
+  @Patch('owner/recurring/:id/reject')
+  @Roles('OWNER')
+  rejectSeries(
+    @ZodParam('id', idSchema) id: string,
+    @CurrentUser() user: AuthUser,
+    @ZodBody(rejectBookingSchema) body: RejectBookingInput,
+  ) {
+    return this.recurringService.rejectSeries(id, user, body.reason);
   }
 }

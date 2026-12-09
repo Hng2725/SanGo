@@ -354,7 +354,7 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
               {previewUrl && (
                 <Image
                   src={previewUrl}
-                  alt={`Xem trước ${file.name}`}
+                  alt={tx(`Xem trước ${file.name}`, `Preview ${file.name}`)}
                   width={36}
                   height={36}
                   style={{ objectFit: 'cover', borderRadius: 4 }}

@@ -7,6 +7,7 @@ const tones: Record<BookingStatus, 'warning' | 'success' | 'muted' | 'error'> = 
   PENDING: 'warning',
   CONFIRMED: 'success',
   COMPLETED: 'success',
+  NO_SHOW: 'error',
   CANCELLED: 'muted',
   REJECTED: 'error',
 };
@@ -16,6 +17,10 @@ interface BookingStatusBadgeProps {
 }
 
 export function BookingStatusBadge({ status }: BookingStatusBadgeProps) {
-  const { language } = useLanguage();
-  return <StatusDot label={getBookingStatusLabel(status, language)} tone={tones[status]} />;
+  const { language, tx } = useLanguage();
+  const label =
+    status === 'NO_SHOW'
+      ? tx('Không đến sân', 'No-show')
+      : getBookingStatusLabel(status, language);
+  return <StatusDot label={label} tone={tones[status]} />;
 }

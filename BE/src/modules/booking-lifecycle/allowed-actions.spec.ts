@@ -22,13 +22,20 @@ describe('allowed-actions', () => {
     expect(actions).toEqual(['REJECT']);
   });
 
-  it('OWNER với đơn CONFIRMED sau endAt được COMPLETE', () => {
-    const actions = getAllowedActions({ status: 'CONFIRMED', startAt, endAt }, 'OWNER', {
+  it('OWNER với đơn CONFIRMED trước giờ chơi được CANCEL; sau endAt được COMPLETE và NO_SHOW', () => {
+    const beforeStart = getAllowedActions({ status: 'CONFIRMED', startAt, endAt }, 'OWNER', {
+      now: new Date('2026-11-20T10:30:00.000Z'),
+      cancelBeforeHours: 2,
+      hasReview: false,
+    });
+    expect(beforeStart).toEqual(['CANCEL']);
+
+    const afterEnd = getAllowedActions({ status: 'CONFIRMED', startAt, endAt }, 'OWNER', {
       now: endAt,
       cancelBeforeHours: 2,
       hasReview: false,
     });
-    expect(actions).toEqual(['COMPLETE']);
+    expect(afterEnd).toEqual(['COMPLETE', 'NO_SHOW']);
   });
 
   it('CUSTOMER với đơn CONFIRMED trước hạn được CANCEL + COMPLAIN; quá hạn chỉ còn COMPLAIN', () => {

@@ -9,12 +9,19 @@ export interface DraftSlot {
   label: string | null;
 }
 
+export interface DraftContact {
+  contactPhone: string;
+  note?: string;
+}
+
 export interface BookingDraftState {
   venue: { id: string; slug: string; name: string } | null;
   court: CourtSummaryDto | null;
   slots: DraftSlot[];
   holdId: string | null;
   holdExpiresAt: string | null;
+  contact?: DraftContact;
+  paymentCode?: string | null;
 }
 
 const SESSION_KEY = 'sango.bookingDraft';
@@ -37,6 +44,8 @@ const initialState: BookingDraftState = {
   slots: persisted.slots ?? [],
   holdId: persisted.holdId ?? null,
   holdExpiresAt: persisted.holdExpiresAt ?? null,
+  contact: persisted.contact,
+  paymentCode: persisted.paymentCode ?? null,
 };
 
 const slice = createSlice({
@@ -56,6 +65,8 @@ const slice = createSlice({
       state.slots = action.payload.slots;
       state.holdId = null;
       state.holdExpiresAt = null;
+      state.contact = undefined;
+      state.paymentCode = null;
     },
     holdAttached(
       state,
@@ -64,17 +75,43 @@ const slice = createSlice({
       state.holdId = action.payload.holdId;
       state.holdExpiresAt = action.payload.holdExpiresAt;
     },
+    holdCleared(state) {
+      state.holdId = null;
+      state.holdExpiresAt = null;
+    },
+    paymentSessionSaved(
+      state,
+      action: PayloadAction<{
+        contact?: DraftContact;
+        paymentCode?: string | null;
+      }>,
+    ) {
+      if (action.payload.contact !== undefined) {
+        state.contact = action.payload.contact;
+      }
+      if (action.payload.paymentCode !== undefined) {
+        state.paymentCode = action.payload.paymentCode;
+      }
+    },
     draftCleared(state) {
       state.venue = null;
       state.court = null;
       state.slots = [];
       state.holdId = null;
       state.holdExpiresAt = null;
+      state.contact = undefined;
+      state.paymentCode = null;
     },
   },
 });
 
-export const { draftStarted, holdAttached, draftCleared } = slice.actions;
+export const {
+  draftStarted,
+  holdAttached,
+  holdCleared,
+  paymentSessionSaved,
+  draftCleared,
+} = slice.actions;
 
 // Selectors
 export const selectDraft = (state: RootState) => state.bookingDraft;
@@ -84,6 +121,9 @@ export const selectDraftSlots = (state: RootState) => state.bookingDraft.slots;
 export const selectDraftHoldId = (state: RootState) => state.bookingDraft.holdId;
 export const selectDraftHoldExpiresAt = (state: RootState) =>
   state.bookingDraft.holdExpiresAt;
+export const selectDraftContact = (state: RootState) => state.bookingDraft.contact;
+export const selectDraftPaymentCode = (state: RootState) =>
+  state.bookingDraft.paymentCode ?? null;
 
 export const selectDraftTotal = createSelector(
   selectDraftSlots,

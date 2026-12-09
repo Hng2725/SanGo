@@ -2,14 +2,23 @@ import type { Prisma } from '@prisma/client';
 import type { SearchVenuesQuery } from '@sango/shared';
 import { vnDateMinuteToUtc } from '@sango/shared';
 
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+function parseTimeToMinute(time: string): number {
+  if (time === '24:00') return 1440;
+  const [h, m] = time.split(':').map(Number);
+  return h * 60 + m;
+}
+
 /**
  * Hàm thuần (không phụ thuộc IO) xây dựng Prisma.VenueWhereInput từ query params.
  * @param query - Đã được validate bởi searchVenuesQuerySchema
- * @param now  - Thời điểm hiện tại (dùng để kiểm tra hold chưa hết hạn)
+ * @param now  - Thời điểm hiện tại (dùng để kiểm tra hold chưa hết hạn và chặn khung quá khứ)
  */
 export function buildSearchWhere(query: SearchVenuesQuery, now: Date): Prisma.VenueWhereInput {
   const where: Prisma.VenueWhereInput = {
     status: 'ACTIVE',
+    owner: { status: 'ACTIVE', ownerStatus: 'APPROVED' },
   };
 
   // Tìm kiếm theo tên hoặc địa chỉ
@@ -36,17 +45,19 @@ export function buildSearchWhere(query: SearchVenuesQuery, now: Date): Prisma.Ve
 
   // Nếu có date/from/to → thêm điều kiện khả dụng
   if (query.date && query.from && query.to) {
-    const [fh, fm] = query.from.split(':').map(Number);
-    const [th, tm] = query.to.split(':').map(Number);
-    const fromMinute = fh * 60 + fm;
-    const toMinute = th * 60 + tm;
+    const fromMinute = parseTimeToMinute(query.from);
+    const toMinute = parseTimeToMinute(query.to);
 
     const fromUtc = vnDateMinuteToUtc(query.date, fromMinute);
     const toUtc = vnDateMinuteToUtc(query.date, toMinute);
 
+    // Không bao giờ trả về khung giờ đã qua như là còn trống
+    if (fromUtc.getTime() <= now.getTime()) {
+      return { id: { in: [] } };
+    }
+
     // Tính dayOfWeek theo giờ VN: dùng fromUtc rồi shift về VN
-    const vnOffsetMs = 7 * 60 * 60 * 1000;
-    const dayOfWeek = new Date(fromUtc.getTime() + vnOffsetMs).getUTCDay();
+    const dayOfWeek = new Date(fromUtc.getTime() + VN_OFFSET_MS).getUTCDay();
 
     // Lọc không có slotLock chồng [fromUtc, toUtc)
     const noSlotLock: Prisma.SlotLockWhereInput = {
@@ -75,6 +86,15 @@ export function buildSearchWhere(query: SearchVenuesQuery, now: Date): Prisma.Ve
             closeMinute: { gte: toMinute + 1440 },
           },
         ],
+      },
+    };
+  } else if (query.date) {
+    const dayStartUtc = vnDateMinuteToUtc(query.date, 0);
+    const dayOfWeek = new Date(dayStartUtc.getTime() + VN_OFFSET_MS).getUTCDay();
+    where.openingHours = {
+      some: {
+        dayOfWeek,
+        isClosed: false,
       },
     };
   }

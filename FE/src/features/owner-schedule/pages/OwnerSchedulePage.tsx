@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Alert, Button, Segmented, Select, Skeleton, Tabs, Tooltip } from 'antd';
+import { Alert, Button, Input, Segmented, Select, Skeleton, Tabs, Tooltip } from 'antd';
 import {
   AppstoreOutlined,
   CalendarOutlined,
@@ -8,14 +8,16 @@ import {
   DollarOutlined,
   ExpandOutlined,
   FilterOutlined,
+  SearchOutlined,
   ToolOutlined,
 } from '@ant-design/icons';
-import { toVnParts, type AvailabilitySlot } from '@sango/shared';
+import { toVnParts, type AvailabilitySlot, type CourtSummaryDto } from '@sango/shared';
 import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useMediaQuery } from '@/common/hooks/useMediaQuery';
 import { getSportLabel } from '@/common/i18n/labels';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { getErrorMessage } from '@/common/api/errors';
+import { formatCurrency } from '@/common/utils/format';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { FullPageSpinner } from '@/components/feedback/FullPageSpinner';
 import { StatusDot } from '@/components/feedback/StatusDot';
@@ -34,27 +36,17 @@ import {
   useListOwnerVenuesQuery,
 } from '@/features/owner-venues/api/ownerVenueApi';
 import { VenueDayScheduleGrid } from '../components/VenueDayScheduleGrid';
+import { WalkInBookingModal, type WalkInTarget } from '../components/WalkInBookingModal';
+import {
+  collectConsecutiveAvailableSlots,
+  computeScheduleMetrics,
+  countMatchedBookings,
+  matchesBookingSearch,
+  normalizeSearchText,
+} from '../utils/scheduleMetrics';
 import styles from './OwnerSchedulePage.module.css';
 
 type ScheduleViewMode = 'week' | 'day';
-
-function countBookingsFromSlots(slots: readonly AvailabilitySlot[]) {
-  const seen = new Map<string, string>();
-  for (const slot of slots) {
-    if (slot.status === 'BOOKED' && slot.booking) {
-      seen.set(slot.booking.id, slot.booking.status);
-    }
-  }
-  let pending = 0;
-  let confirmed = 0;
-  let completed = 0;
-  for (const status of seen.values()) {
-    if (status === 'PENDING') pending += 1;
-    if (status === 'CONFIRMED') confirmed += 1;
-    if (status === 'COMPLETED') completed += 1;
-  }
-  return { total: seen.size, pending, confirmed, completed };
-}
 
 export function OwnerSchedulePage() {
   const { language, tx } = useLanguage();
@@ -71,7 +63,9 @@ export function OwnerSchedulePage() {
   const [viewMode, setViewMode] = useState<ScheduleViewMode>('week');
   const [selectedDate, setSelectedDate] = useState(() => toVnParts(new Date()).dateStr);
   const [pendingOnly, setPendingOnly] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [isExpanded, setIsExpanded] = useState(false);
+  const [walkInTarget, setWalkInTarget] = useState<WalkInTarget | null>(null);
   const expandButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const venueQuery = useGetOwnerVenueQuery(venueId, { skip: !venueId });
@@ -82,6 +76,10 @@ export function OwnerSchedulePage() {
   const courtId = activeCourts.some((court) => court.id === chosenCourtId)
     ? chosenCourtId
     : (activeCourts[0]?.id ?? '');
+  const activeCourt = useMemo(
+    () => activeCourts.find((court) => court.id === courtId) ?? null,
+    [activeCourts, courtId],
+  );
 
   const week = useCourtWeekAvailability({ courtId: viewMode === 'week' ? courtId : '' });
   const dayQuery = useGetVenueDayQuery(
@@ -94,8 +92,8 @@ export function OwnerSchedulePage() {
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (event: KeyboardEvent) => {
-      // Nếu BookingDetailDrawer đang mở, để Escape chỉ đóng Drawer thay vì đóng cả chế độ phóng to
-      if (event.key === 'Escape' && !bookingId) {
+      // Nếu BookingDetailDrawer hoặc WalkInBookingModal đang mở, để Escape chỉ đóng overlay đó
+      if (event.key === 'Escape' && !bookingId && !walkInTarget) {
         setIsExpanded(false);
         expandButtonRef.current?.focus();
       }
@@ -105,26 +103,79 @@ export function OwnerSchedulePage() {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isExpanded, bookingId]);
+  }, [isExpanded, bookingId, walkInTarget]);
 
-  const activeStats = useMemo(() => {
+  const loadedSlots = useMemo(() => {
     if (viewMode === 'day') {
       if (!dayQuery.currentData) return null;
-      const allSlots = dayQuery.currentData.courts.flatMap((item) => item.slots);
-      return countBookingsFromSlots(allSlots);
+      return dayQuery.currentData.courts.flatMap((item) => item.slots);
     }
     if (!week.data) return null;
-    const allSlots = week.data.days.flatMap((day) => day.slots);
-    return countBookingsFromSlots(allSlots);
+    return week.data.days.flatMap((day) => day.slots);
   }, [viewMode, week.data, dayQuery.currentData]);
+
+  const activeStats = useMemo(
+    () => (loadedSlots ? computeScheduleMetrics(loadedSlots) : null),
+    [loadedSlots],
+  );
+
+  const normalizedSearch = useMemo(() => normalizeSearchText(searchQuery), [searchQuery]);
+  const hasSearch = normalizedSearch.length > 0;
+  const matchedBookingCount = useMemo(
+    () => (loadedSlots && hasSearch ? countMatchedBookings(loadedSlots, normalizedSearch) : 0),
+    [loadedSlots, hasSearch, normalizedSearch],
+  );
 
   const highlightPendingOnly = pendingOnly && (activeStats?.pending ?? 0) > 0;
   const statsFetching = viewMode === 'day' ? dayQuery.isFetching : week.isFetching;
 
+  const openWalkInFromWeekSlot = useCallback(
+    (slot: AvailabilitySlot) => {
+      if (!activeCourt || Date.parse(slot.startAt) <= Date.now()) return;
+      const daySlots =
+        week.data?.days.find((day) => day.slots.some((item) => item.startAt === slot.startAt))
+          ?.slots ?? [slot];
+      setWalkInTarget({
+        court: { id: activeCourt.id, name: activeCourt.name, sport: activeCourt.sport },
+        slots: collectConsecutiveAvailableSlots(daySlots, slot),
+      });
+    },
+    [activeCourt, week.data],
+  );
+
+  const openWalkInFromDaySlot = useCallback(
+    (slot: AvailabilitySlot, court: CourtSummaryDto) => {
+      if (Date.parse(slot.startAt) <= Date.now()) return;
+      const courtSlots =
+        dayQuery.currentData?.courts.find((entry) => entry.court.id === court.id)?.slots ?? [slot];
+      setWalkInTarget({
+        court: { id: court.id, name: court.name, sport: court.sport },
+        slots: collectConsecutiveAvailableSlots(courtSlots, slot),
+      });
+    },
+    [dayQuery.currentData],
+  );
+
   // Bọc useCallback để giữ tham chiếu ổn định cho OwnerSlotCell (React.memo)
-  const handleSlotClick = useCallback((slot: AvailabilitySlot) => {
-    if (slot.status === 'BOOKED' && slot.booking) setBookingId(slot.booking.id);
-  }, []);
+  const handleSlotClick = useCallback(
+    (slot: AvailabilitySlot) => {
+      if (slot.status === 'BOOKED' && slot.booking) {
+        setBookingId(slot.booking.id);
+        return;
+      }
+      if (slot.status === 'AVAILABLE') {
+        openWalkInFromWeekSlot(slot);
+      }
+    },
+    [openWalkInFromWeekSlot],
+  );
+
+  const openMaintenanceForCourt = useCallback(
+    (targetCourtId: string) => {
+      navigate(`/owner/courts/${targetCourtId}/maintenance`, { viewTransition: true });
+    },
+    [navigate],
+  );
 
   if (venuesQuery.isLoading) return <FullPageSpinner />;
   return (
@@ -203,6 +254,30 @@ export function OwnerSchedulePage() {
                     ]}
                   />
                 </div>
+                <div className={styles.searchField}>
+                  <label htmlFor="owner-schedule-search" className={styles.fieldLabel}>
+                    {tx('Tìm khách / mã đơn', 'Search customer / code')}
+                  </label>
+                  <Input
+                    id="owner-schedule-search"
+                    size="large"
+                    allowClear
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                    prefix={<SearchOutlined aria-hidden="true" />}
+                    placeholder={tx('Tên khách hoặc mã đơn…', 'Customer name or booking code…')}
+                  />
+                  {hasSearch && activeStats && (
+                    <span className={styles.searchMeta} role="status" aria-live="polite">
+                      {tx(
+                        `${matchedBookingCount} đơn khớp`,
+                        matchedBookingCount === 1
+                          ? '1 matching booking'
+                          : `${matchedBookingCount} matching bookings`,
+                      )}
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div
@@ -260,6 +335,69 @@ export function OwnerSchedulePage() {
                 )}
               </div>
             </div>
+            {activeStats && (
+              <div
+                className={styles.kpiStrip}
+                aria-label={tx('Chỉ số nhanh lịch sân', 'Schedule quick metrics')}
+              >
+                <div className={styles.kpiCard}>
+                  <span className={styles.kpiLabel}>{tx('Tỷ lệ lấp đầy', 'Occupancy')}</span>
+                  <strong className={`${styles.kpiValue} num`}>
+                    {activeStats.occupancyPercent}%
+                  </strong>
+                  <span className={styles.kpiSub}>
+                    {tx(
+                      `${activeStats.bookedSlots}/${activeStats.operatingSlots} khung đã đặt`,
+                      `${activeStats.bookedSlots}/${activeStats.operatingSlots} slots booked`,
+                    )}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className={`${styles.kpiCard} ${styles.kpiCardInteractive}`}
+                  disabled={activeStats.pending === 0}
+                  aria-pressed={highlightPendingOnly}
+                  onClick={() => setPendingOnly((v) => !v)}
+                >
+                  <span className={styles.kpiLabel}>{tx('Đơn chờ duyệt', 'Pending bookings')}</span>
+                  <strong
+                    className={`${styles.kpiValue} ${activeStats.pending > 0 ? styles.kpiValueWarning : ''} num`}
+                  >
+                    {activeStats.pending}
+                  </strong>
+                  <span className={styles.kpiSub}>
+                    {activeStats.pending > 0
+                      ? highlightPendingOnly
+                        ? tx('Đang nổi bật · Bấm để bỏ lọc', 'Highlighted · Click to clear')
+                        : tx('Bấm để làm nổi bật trên lịch', 'Click to highlight on grid')
+                      : tx('Không có đơn chờ duyệt', 'No pending bookings')}
+                  </span>
+                </button>
+                <div className={styles.kpiCard}>
+                  <span className={styles.kpiLabel}>
+                    {tx('Doanh thu ước tính', 'Estimated revenue')}
+                  </span>
+                  <strong className={`${styles.kpiValue} ${styles.kpiValuePrimary} num`}>
+                    {formatCurrency(activeStats.estimatedRevenue)}
+                  </strong>
+                  <span className={styles.kpiSub}>
+                    {viewMode === 'day'
+                      ? tx(
+                          `${activeStats.total} đơn trong ngày`,
+                          activeStats.total === 1
+                            ? '1 booking today'
+                            : `${activeStats.total} bookings today`,
+                        )
+                      : tx(
+                          `${activeStats.total} đơn trong tuần`,
+                          activeStats.total === 1
+                            ? '1 booking this week'
+                            : `${activeStats.total} bookings this week`,
+                        )}
+                  </span>
+                </div>
+              </div>
+            )}
             {isExpanded && (
               <div
                 className={styles.sectionBackdrop}
@@ -358,8 +496,10 @@ export function OwnerSchedulePage() {
                       isFetching={dayQuery.isFetching}
                       hasError={dayQuery.isError}
                       highlightPendingOnly={highlightPendingOnly}
+                      normalizedSearch={normalizedSearch}
                       onDateChange={setSelectedDate}
                       onSlotClick={handleSlotClick}
+                      onAvailableSlotClick={openWalkInFromDaySlot}
                     />
                   </>
                 ) : (
@@ -375,9 +515,12 @@ export function OwnerSchedulePage() {
                               size="small"
                               icon={<DollarOutlined aria-hidden="true" />}
                               onClick={() =>
-                                navigate(`/owner/courts/${courtId}/pricing`, {
-                                  viewTransition: true,
-                                })
+                                navigate(
+                                  `/owner/courts/${courtId}/pricing?venueId=${encodeURIComponent(venueId)}`,
+                                  {
+                                    viewTransition: true,
+                                  },
+                                )
                               }
                             >
                               {tx('Bảng giá', 'Pricing')}
@@ -386,11 +529,7 @@ export function OwnerSchedulePage() {
                               type="text"
                               size="small"
                               icon={<ToolOutlined aria-hidden="true" />}
-                              onClick={() =>
-                                navigate(`/owner/courts/${courtId}/maintenance`, {
-                                  viewTransition: true,
-                                })
-                              }
+                              onClick={() => openMaintenanceForCourt(courtId)}
                             >
                               {tx('Khóa bảo trì', 'Maintenance')}
                             </Button>
@@ -439,13 +578,19 @@ export function OwnerSchedulePage() {
                         renderCell={(slot, { day, bookingSpan }) => {
                           const isPending =
                             slot.status === 'BOOKED' && slot.booking?.status === 'PENDING';
+                          const matchesSearch =
+                            hasSearch && matchesBookingSearch(slot, normalizedSearch);
+                          const dimmed =
+                            (highlightPendingOnly && !isPending) || (hasSearch && !matchesSearch);
                           return (
                             <OwnerSlotCell
                               slot={slot}
                               dayLabel={`${day.dayLabel} ${day.shortDateLabel}`}
                               spanPosition={bookingSpan?.position}
                               spanHours={bookingSpan?.hours}
-                              dimmed={highlightPendingOnly && !isPending}
+                              dimmed={dimmed}
+                              highlighted={matchesSearch}
+                              allowAvailableClick
                               onClick={handleSlotClick}
                             />
                           );
@@ -460,6 +605,11 @@ export function OwnerSchedulePage() {
         )}
       </div>
       <BookingDetailDrawer bookingId={bookingId} onClose={() => setBookingId(null)} />
+      <WalkInBookingModal
+        target={walkInTarget}
+        onClose={() => setWalkInTarget(null)}
+        onOpenMaintenance={openMaintenanceForCourt}
+      />
     </>
   );
 }

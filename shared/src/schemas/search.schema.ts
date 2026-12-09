@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { SPORTS } from '../constants/sports';
 import { dateStrSchema, timeStrSchema, paginationQuerySchema } from './common.schema';
 
+const searchToTimeSchema = z.string().regex(/^(([01]\d|2[0-3]):[0-5]\d|24:00)$/);
+
 export const searchVenuesQuerySchema = paginationQuerySchema
   .extend({
     q: z.string().min(1).max(200).optional(),
@@ -10,7 +12,7 @@ export const searchVenuesQuerySchema = paginationQuerySchema
     district: z.string().min(1).max(100).optional(),
     date: dateStrSchema.optional(),
     from: timeStrSchema.optional(),
-    to: timeStrSchema.optional(),
+    to: searchToTimeSchema.optional(),
     sort: z.enum(['rating', 'newest', 'name']).default('rating'),
   })
   .refine(

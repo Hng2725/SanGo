@@ -30,12 +30,12 @@ export default function MyComplaintsPage() {
         description={tx('Theo dõi phản hồi từ quản trị viên.', 'Track responses from administrators.')}
       />
       {result.isLoading && <Skeleton active />}
-      {result.isError && <Alert type="error" message={getErrorMessage(result.error, language)} />}
+      {result.isError && <Alert type="error" title={getErrorMessage(result.error, language)} />}
       {result.data?.items.length === 0 && (
         <Empty description={tx('Bạn chưa có khiếu nại.', 'You have no complaints yet.')} />
       )}
       {result.data && result.data.items.length > 0 && (
-        <Space direction="vertical" style={{ width: '100%' }}>
+        <Space orientation="vertical" style={{ width: '100%' }}>
           {result.data.items.map((complaint) => (
             <Card
               key={complaint.id}
@@ -47,7 +47,7 @@ export default function MyComplaintsPage() {
               {complaint.adminResponse && (
                 <Alert
                   type="info"
-                  message={tx('Phản hồi quản trị viên', 'Administrator response')}
+                  title={tx('Phản hồi quản trị viên', 'Administrator response')}
                   description={complaint.adminResponse}
                   style={{ marginTop: 12 }}
                 />

@@ -6,6 +6,7 @@ import { translateValidationMessage } from '@/common/i18n/validation';
 interface FieldProps<T extends FieldValues> {
   control: Control<T>;
   name: Path<T>;
+  id?: string;
   label: string;
   placeholder?: string;
   autoComplete?: string;
@@ -14,6 +15,7 @@ interface FieldProps<T extends FieldValues> {
 export function RHFInput<T extends FieldValues>({
   control,
   name,
+  id,
   label,
   placeholder,
   autoComplete,
@@ -21,6 +23,7 @@ export function RHFInput<T extends FieldValues>({
   required,
 }: FieldProps<T> & { required?: boolean }) {
   const { language } = useLanguage();
+  const fieldId = id ?? name;
   return (
     <Controller
       name={name}
@@ -28,14 +31,14 @@ export function RHFInput<T extends FieldValues>({
       render={({ field, fieldState }) => (
         <Form.Item
           label={label}
-          htmlFor={name}
+          htmlFor={fieldId}
           required={required}
           validateStatus={fieldState.error ? 'error' : ''}
           help={translateValidationMessage(fieldState.error?.message, language)}
         >
           <Input
             {...field}
-            id={name}
+            id={fieldId}
             aria-required={required}
             value={field.value ?? ''}
             size="large"
@@ -51,12 +54,14 @@ export function RHFInput<T extends FieldValues>({
 export function RHFPassword<T extends FieldValues>({
   control,
   name,
+  id,
   label,
   placeholder,
   autoComplete,
   prefix,
 }: FieldProps<T>) {
   const { language } = useLanguage();
+  const fieldId = id ?? name;
   return (
     <Controller
       name={name}
@@ -64,13 +69,13 @@ export function RHFPassword<T extends FieldValues>({
       render={({ field, fieldState }) => (
         <Form.Item
           label={label}
-          htmlFor={name}
+          htmlFor={fieldId}
           validateStatus={fieldState.error ? 'error' : ''}
           help={translateValidationMessage(fieldState.error?.message, language)}
         >
           <Input.Password
             {...field}
-            id={name}
+            id={fieldId}
             value={field.value ?? ''}
             size="large"
             placeholder={placeholder}

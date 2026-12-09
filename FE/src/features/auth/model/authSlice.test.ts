@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { makeStore } from '@/app/store';
+import { attachCrossTabAuthSync, makeStore } from '@/app/store';
+import { SESSION_EXPIRED_EVENT, type SessionExpiredDetail } from '@/common/api/baseApi';
 import { server } from '@/test/msw/server';
 import reducer, { bootstrapAuth, credentialsReceived, loggedOut, userUpdated } from './authSlice';
 import type { UserDto } from '@sango/shared';
@@ -156,5 +157,93 @@ describe('auth state', () => {
     );
     expect(store.getState().bookingDraft.holdId).toBeNull();
     store.dispatch(loggedOut());
+  });
+  it('preserves sango.token in localStorage when bootstrap fails with 5xx or network error', async () => {
+    localStorage.setItem('sango.token', 'still-valid-token');
+    server.use(
+      http.get('/api/auth/me', () =>
+        HttpResponse.json(
+          {
+            statusCode: 503,
+            error: 'Service Unavailable',
+            code: 'INTERNAL_ERROR',
+            message: 'Máy chủ đang bận',
+            path: '/api/auth/me',
+            timestamp: '2026-12-01T00:00:00Z',
+          },
+          { status: 503 },
+        ),
+      ),
+    );
+    const store = makeStore();
+    await store.dispatch(bootstrapAuth());
+    expect(localStorage.getItem('sango.token')).toBe('still-valid-token');
+    expect(store.getState().auth.accessToken).toBe('still-valid-token');
+
+    server.use(http.get('/api/auth/me', () => HttpResponse.error()));
+    const networkStore = makeStore();
+    await networkStore.dispatch(bootstrapAuth());
+    expect(localStorage.getItem('sango.token')).toBe('still-valid-token');
+    localStorage.removeItem('sango.token');
+  });
+  it('clears sango.token and emits sango:session-expired on ACCOUNT_LOCKED', async () => {
+    localStorage.setItem('sango.token', 'locked-token');
+    const events: SessionExpiredDetail[] = [];
+    const listener = (event: Event) => {
+      events.push((event as CustomEvent<SessionExpiredDetail>).detail);
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, listener);
+    server.use(
+      http.get('/api/auth/me', () =>
+        HttpResponse.json(
+          {
+            statusCode: 403,
+            error: 'Forbidden',
+            code: 'ACCOUNT_LOCKED',
+            message: 'Tài khoản đã bị khóa',
+            path: '/api/auth/me',
+            timestamp: '2026-12-01T00:00:00Z',
+          },
+          { status: 403 },
+        ),
+      ),
+    );
+    const store = makeStore();
+    try {
+      await store.dispatch(bootstrapAuth());
+      expect(localStorage.getItem('sango.token')).toBeNull();
+      expect(store.getState().auth.status).toBe('unauthenticated');
+      expect(events).toEqual([{ reason: 'ACCOUNT_LOCKED' }]);
+    } finally {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, listener);
+    }
+  });
+  it('syncs logout and account switches from other browser tabs via storage events', async () => {
+    const store = makeStore();
+    const detach = attachCrossTabAuthSync(store);
+    try {
+      store.dispatch(credentialsReceived({ user, accessToken: 'token-a' }));
+      await store.dispatch(authApi.util.upsertQueryData('me', undefined, user));
+
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: 'sango.token', oldValue: 'token-a', newValue: null }),
+      );
+      expect(store.getState().auth.status).toBe('unauthenticated');
+      expect(store.getState().api.queries).toEqual({});
+
+      const otherUser: UserDto = { ...user, id: '2', email: 'other@sango.vn', fullName: 'Other User' };
+      localStorage.setItem('sango.token', 'token-b');
+      server.use(http.get('/api/auth/me', () => HttpResponse.json({ data: otherUser })));
+
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: 'sango.token', oldValue: null, newValue: 'token-b' }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(store.getState().auth.user?.id).toBe('2');
+      expect(store.getState().auth.accessToken).toBe('token-b');
+    } finally {
+      detach();
+      localStorage.removeItem('sango.token');
+    }
   });
 });

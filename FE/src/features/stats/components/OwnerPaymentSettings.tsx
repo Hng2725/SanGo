@@ -11,6 +11,7 @@ import {
 import { useAppSelector } from '@/app/hooks';
 import { getErrorMessage } from '@/common/api/errors';
 import { useLanguage } from '@/common/contexts/LanguageContext';
+import { translateValidationMessage } from '@/common/i18n/validation';
 import { Section } from '@/components/layout/Section';
 import { selectCurrentUser } from '@/features/auth/model/authSlice';
 import {
@@ -45,7 +46,7 @@ function PaymentSettingsForm({ ownerId, settings, onCancel, onSaved }: PaymentSe
   });
   const [saveSettings] = useUpdateOwnerPaymentSettingsMutation();
   const [saveError, setSaveError] = useState('');
-  const bankOptions = getVietnameseBankOptions(settings?.bankName);
+  const bankOptions = getVietnameseBankOptions(settings?.bankName, language);
 
   const submit = async (values: OwnerPaymentSettingsInput) => {
     setSaveError('');
@@ -79,7 +80,7 @@ function PaymentSettingsForm({ ownerId, settings, onCancel, onSaved }: PaymentSe
               htmlFor="owner-account-number"
               required
               validateStatus={fieldState.error ? 'error' : ''}
-              help={fieldState.error?.message}
+              help={translateValidationMessage(fieldState.error?.message, language)}
             >
               <Input {...field} id="owner-account-number" inputMode="numeric" maxLength={34} />
             </Form.Item>
@@ -94,7 +95,7 @@ function PaymentSettingsForm({ ownerId, settings, onCancel, onSaved }: PaymentSe
               htmlFor="owner-bank-name"
               required
               validateStatus={fieldState.error ? 'error' : ''}
-              help={fieldState.error?.message}
+              help={translateValidationMessage(fieldState.error?.message, language)}
             >
               <Select
                 {...field}
@@ -120,7 +121,7 @@ function PaymentSettingsForm({ ownerId, settings, onCancel, onSaved }: PaymentSe
         )}
       </Typography.Paragraph>
       <div className={styles.footer}>
-        {onCancel && <Button onClick={onCancel}>Hủy</Button>}
+        {onCancel && <Button onClick={onCancel}>{tx('Hủy', 'Cancel')}</Button>}
         <Button type="primary" htmlType="submit" loading={isSubmitting}>
           {tx('Lưu thông tin chuyển khoản', 'Save bank transfer details')}
         </Button>

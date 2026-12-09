@@ -2,12 +2,14 @@ import { z } from 'zod';
 import { isoDateTimeSchema } from './common.schema';
 import { isSlotAligned } from '../utils/time';
 
-export const createMaintenanceSchema = z
-  .object({
-    startAt: isoDateTimeSchema,
-    endAt: isoDateTimeSchema,
-    reason: z.string().trim().max(200, 'Lý do tối đa 200 ký tự').optional().nullable(),
-  })
+const maintenanceObjectSchema = z.object({
+  startAt: isoDateTimeSchema,
+  endAt: isoDateTimeSchema,
+  reason: z.string().trim().max(200, 'Lý do tối đa 200 ký tự').optional().nullable(),
+  overrideHolds: z.boolean().optional(),
+});
+
+export const createMaintenanceSchema = maintenanceObjectSchema
   .refine(
     (data) => {
       const start = new Date(data.startAt);
@@ -34,3 +36,6 @@ export const createMaintenanceSchema = z
   );
 
 export type CreateMaintenanceInput = z.infer<typeof createMaintenanceSchema>;
+
+export const updateMaintenanceSchema = createMaintenanceSchema;
+export type UpdateMaintenanceInput = z.infer<typeof updateMaintenanceSchema>;

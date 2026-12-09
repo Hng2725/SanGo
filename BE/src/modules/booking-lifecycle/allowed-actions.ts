@@ -16,6 +16,7 @@ export interface AllowedActionsContext {
   now: Date;
   cancelBeforeHours: number;
   hasReview: boolean;
+  isPaid?: boolean;
 }
 
 export function getAllowedActions(
@@ -38,7 +39,7 @@ export function getAllowedActions(
 
   if (
     canTransition(booking.status, 'CANCELLED', actor) &&
-    (actor === 'CUSTOMER' || actor === 'ADMIN')
+    (actor === 'CUSTOMER' || actor === 'OWNER' || actor === 'ADMIN')
   ) {
     const decision = evaluateCancellation({
       status: booking.status,
@@ -46,6 +47,7 @@ export function getAllowedActions(
       now: ctx.now,
       cancelBeforeHours: ctx.cancelBeforeHours,
       actor,
+      isPaid: ctx.isPaid,
     });
     if (decision.allowed) {
       actions.push('CANCEL');
@@ -57,6 +59,13 @@ export function getAllowedActions(
     booking.endAt.getTime() <= ctx.now.getTime()
   ) {
     actions.push('COMPLETE');
+  }
+
+  if (
+    canTransition(booking.status, 'NO_SHOW', actor) &&
+    booking.endAt.getTime() <= ctx.now.getTime()
+  ) {
+    actions.push('NO_SHOW');
   }
 
   if (actor === 'CUSTOMER' && booking.status === 'COMPLETED' && !ctx.hasReview) {

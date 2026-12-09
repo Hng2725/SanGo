@@ -72,4 +72,11 @@ export class ReviewsController {
   ) {
     return this.reviewsService.reply(id, user.id, body);
   }
+
+  @Delete('admin/reviews/:id')
+  @Roles('ADMIN')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  adminRemove(@ZodParam('id', idSchema) id: string) {
+    return this.reviewsService.adminRemove(id);
+  }
 }

@@ -1,9 +1,11 @@
-import { Controller, Delete, Get, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
+import { Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post } from '@nestjs/common';
 import {
   createMaintenanceSchema,
+  updateMaintenanceSchema,
   type AuthUser,
   type CreateMaintenanceInput,
   type MaintenanceDto,
+  type UpdateMaintenanceInput,
 } from '@sango/shared';
 import { CurrentUser, Roles } from '../../common/decorators/auth.decorators';
 import { ZodBody } from '../../common/decorators/zod.decorators';
@@ -29,6 +31,15 @@ export class OwnerMaintenanceController {
     @ZodBody(createMaintenanceSchema) body: CreateMaintenanceInput,
   ): Promise<MaintenanceDto> {
     return this.maintenanceService.create(courtId, user.id, user.id, body);
+  }
+
+  @Patch('maintenance/:id')
+  async update(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @ZodBody(updateMaintenanceSchema) body: UpdateMaintenanceInput,
+  ): Promise<MaintenanceDto> {
+    return this.maintenanceService.update(user.id, id, body);
   }
 
   @Delete('maintenance/:id')

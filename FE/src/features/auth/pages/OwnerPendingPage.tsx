@@ -33,6 +33,18 @@ export default function OwnerPendingPage() {
         dispatch(userUpdated(current));
         if (current.ownerStatus === 'APPROVED') {
           message.success(tx('Tài khoản đã được duyệt', 'Account approved'));
+        } else if (current.ownerStatus === 'REJECTED') {
+          message.error(
+            current.ownerNote
+              ? tx(
+                  `Hồ sơ chủ sân đã bị từ chối: ${current.ownerNote}`,
+                  `Venue owner application rejected: ${current.ownerNote}`,
+                )
+              : tx(
+                  'Hồ sơ chủ sân đã bị từ chối.',
+                  'Your venue owner application was rejected.',
+                ),
+          );
         } else {
           message.info(tx('Hồ sơ vẫn đang chờ duyệt', 'Your application is still pending review'));
         }
@@ -69,7 +81,7 @@ export default function OwnerPendingPage() {
         <Alert
           type="error"
           showIcon
-          message={user?.ownerNote ?? tx('Hồ sơ chưa được duyệt', 'Application was not approved')}
+          title={user?.ownerNote ?? tx('Hồ sơ chưa được duyệt', 'Application was not approved')}
         />
       )}
       <Steps

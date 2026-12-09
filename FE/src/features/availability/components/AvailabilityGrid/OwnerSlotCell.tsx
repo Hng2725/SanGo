@@ -11,6 +11,8 @@ export interface OwnerSlotCellProps {
   slot: AvailabilitySlot;
   selected?: boolean;
   dimmed?: boolean;
+  highlighted?: boolean;
+  allowAvailableClick?: boolean;
   dayLabel?: string;
   spanPosition?: BookingSpanPosition;
   spanHours?: number;
@@ -32,6 +34,8 @@ export const OwnerSlotCell = React.memo<OwnerSlotCellProps>(function OwnerSlotCe
   slot,
   selected = false,
   dimmed = false,
+  highlighted = false,
+  allowAvailableClick = false,
   dayLabel,
   spanPosition = 'single',
   spanHours = 1,
@@ -44,6 +48,8 @@ export const OwnerSlotCell = React.memo<OwnerSlotCellProps>(function OwnerSlotCe
       ? getSlotStatusLabel(slot.status === 'HELD_BY_ME' ? 'HELD' : slot.status, language)
       : STATUS_LABELS_VI[slot.status];
   const isAvailable = slot.status === 'AVAILABLE';
+  const canClickAvailable = isAvailable && allowAvailableClick && Boolean(onClick);
+  const canClick = Boolean((booking && onClick) || canClickAvailable);
   const label = booking?.customerName ?? statusLabel;
   const price = isAvailable && slot.price !== null ? formatCurrency(slot.price) : null;
   const detail = booking ? getBookingStatusLabel(booking.status, language) : price;
@@ -58,13 +64,14 @@ export const OwnerSlotCell = React.memo<OwnerSlotCellProps>(function OwnerSlotCe
   const button = (
     <button
       type="button"
-      disabled={!booking || !onClick}
+      disabled={!canClick}
       onClick={() => onClick?.(slot)}
       data-testid={`owner-slot-cell-${slot.startAt || slot.minuteOfDay}`}
       data-status={slot.status}
       data-booking-status={booking?.status}
       data-selected={selected}
       data-dimmed={dimmed ? 'true' : undefined}
+      data-highlighted={highlighted ? 'true' : undefined}
       data-span={booking && spanPosition !== 'single' ? spanPosition : undefined}
       aria-label={tx(
         `${dayPrefix}Khung ${timeText} - ${label}${detail ? ` - ${detail}` : ''}`,
@@ -89,6 +96,19 @@ export const OwnerSlotCell = React.memo<OwnerSlotCellProps>(function OwnerSlotCe
       )}
     </button>
   );
+
+  if (canClickAvailable) {
+    return (
+      <Tooltip
+        title={tx(
+          'Bấm để tạo đơn khách vãng lai hoặc khóa bảo trì',
+          'Click to create a walk-in booking or lock maintenance',
+        )}
+      >
+        {button}
+      </Tooltip>
+    );
+  }
 
   if (!booking) return button;
 

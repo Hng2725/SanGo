@@ -107,14 +107,14 @@ export default function RegisterPage() {
           <Alert
             type="info"
             showIcon
-            message={tx(
+            title={tx(
               'Tài khoản chủ sân cần quản trị viên duyệt trước khi đăng sân.',
               'Venue owner accounts require administrator approval before listing venues.',
             )}
           />
         )}
         {error && getErrorCode(error) !== 'EMAIL_TAKEN' && (
-          <Alert type="error" showIcon message={getErrorMessage(error, language)} />
+          <Alert type="error" showIcon title={getErrorMessage(error, language)} />
         )}
         <div className="form-two-cols">
           <RHFInput control={control} name="fullName" label={tx('Họ và tên', 'Full name')} />

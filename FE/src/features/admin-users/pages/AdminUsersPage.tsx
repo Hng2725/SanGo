@@ -334,7 +334,7 @@ export default function AdminUsersPage() {
         <Alert
           type="error"
           showIcon
-          message={getErrorMessage(error, language)}
+          title={getErrorMessage(error, language)}
           action={<Button onClick={() => refetch()}>{tx('Thử lại', 'Retry')}</Button>}
         />
       ) : !data && isFetching ? (
@@ -381,19 +381,23 @@ export default function AdminUsersPage() {
           renderItem={(user) => (
             <List.Item
               className={user.ownerStatus === 'PENDING' ? 'pending-user-row' : ''}
-              actions={[
-                <Dropdown
-                  key="actions"
-                  trigger={['hover', 'click']}
-                  menu={{ items: actions(user) }}
-                >
-                  <Button
-                    type="text"
-                    icon={<MoreOutlined />}
-                    aria-label={tx('Thao tác khác', 'More actions')}
-                  />
-                </Dropdown>,
-              ]}
+              actions={
+                user.role !== 'ADMIN'
+                  ? [
+                      <Dropdown
+                        key="actions"
+                        trigger={['hover', 'click']}
+                        menu={{ items: actions(user) }}
+                      >
+                        <Button
+                          type="text"
+                          icon={<MoreOutlined />}
+                          aria-label={tx('Thao tác khác', 'More actions')}
+                        />
+                      </Dropdown>,
+                    ]
+                  : undefined
+              }
             >
               <List.Item.Meta
                 avatar={
@@ -487,7 +491,7 @@ export default function AdminUsersPage() {
             placeholder={tx('Lý do từ chối', 'Rejection reason')}
           />
         )}
-        {actionError && <Alert type="error" message={actionError} />}
+        {actionError && <Alert type="error" title={actionError} />}
       </ConfirmAction>
     </>
   );

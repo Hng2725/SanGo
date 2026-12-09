@@ -12,10 +12,12 @@ export const BOOKING_TRANSITIONS: Record<
     CANCELLED: ['CUSTOMER', 'ADMIN'],
   },
   CONFIRMED: {
-    CANCELLED: ['CUSTOMER', 'ADMIN'],
+    CANCELLED: ['CUSTOMER', 'OWNER', 'ADMIN'],
     COMPLETED: ['OWNER', 'SYSTEM'],
+    NO_SHOW: ['OWNER'],
   },
   COMPLETED: {},
+  NO_SHOW: {},
   CANCELLED: {},
   REJECTED: {},
 };
@@ -54,4 +56,4 @@ export function isTerminalStatus(status: BookingStatus): boolean {
   return Object.keys(BOOKING_TRANSITIONS[status]).length === 0;
 }
 
-export type BookingAction = 'CONFIRM' | 'REJECT' | 'CANCEL' | 'COMPLETE' | 'REVIEW' | 'COMPLAIN';
+export type BookingAction = 'CONFIRM' | 'REJECT' | 'CANCEL' | 'COMPLETE' | 'NO_SHOW' | 'REVIEW' | 'COMPLAIN';

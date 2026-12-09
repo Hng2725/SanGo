@@ -1,13 +1,16 @@
 import { combineReducers, configureStore, createListenerMiddleware } from '@reduxjs/toolkit';
+import { setupListeners } from '@reduxjs/toolkit/query';
 import { baseApi } from '@/common/api/baseApi';
 import authReducer, {
   bootstrapAuth,
   credentialsReceived,
   loggedOut,
+  sessionSyncRequested,
 } from '@/features/auth/model/authSlice';
 import bookingDraftReducer, { draftCleared } from '@/features/booking/model/bookingDraftSlice';
 
 const SESSION_KEY = 'sango.bookingDraft';
+const TOKEN_STORAGE_KEY = 'sango.token';
 
 const rootReducer = combineReducers({
   auth: authReducer,
@@ -15,12 +18,13 @@ const rootReducer = combineReducers({
   [baseApi.reducerPath]: baseApi.reducer,
 });
 export type RootState = ReturnType<typeof rootReducer>;
+
 export function makeStore(preloadedState?: Partial<RootState>) {
   const authListener = createListenerMiddleware<RootState>();
   authListener.startListening({
     actionCreator: credentialsReceived,
     effect: (action, api) => {
-      localStorage.setItem('sango.token', action.payload.accessToken);
+      localStorage.setItem(TOKEN_STORAGE_KEY, action.payload.accessToken);
       if (api.getOriginalState().auth.user?.id !== action.payload.user.id) {
         api.dispatch(baseApi.util.resetApiState());
         // Keep a guest's selected slots through login, but never another user's hold.
@@ -33,17 +37,9 @@ export function makeStore(preloadedState?: Partial<RootState>) {
   authListener.startListening({
     actionCreator: loggedOut,
     effect: (_, api) => {
-      localStorage.removeItem('sango.token');
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
       api.dispatch(baseApi.util.resetApiState());
       api.dispatch(draftCleared());
-    },
-  });
-  authListener.startListening({
-    actionCreator: bootstrapAuth.fulfilled,
-    effect: (action, api) => {
-      if (!action.payload && api.getOriginalState().auth.status === 'loading') {
-        api.dispatch(loggedOut());
-      }
     },
   });
   const store = configureStore({
@@ -81,5 +77,34 @@ export function makeStore(preloadedState?: Partial<RootState>) {
 
   return store;
 }
+
+export type AppStore = ReturnType<typeof makeStore>;
+
+export function attachCrossTabAuthSync(targetStore: AppStore): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+  const syncAuthAcrossTabs = (event: StorageEvent) => {
+    if (event.key !== null && event.key !== TOKEN_STORAGE_KEY) return;
+    const { accessToken, status } = targetStore.getState().auth;
+    if (!event.newValue) {
+      if (accessToken !== null || status === 'authenticated') {
+        targetStore.dispatch(loggedOut());
+      }
+      return;
+    }
+    if (event.newValue !== accessToken) {
+      targetStore.dispatch(baseApi.util.resetApiState());
+      targetStore.dispatch(draftCleared());
+      targetStore.dispatch(sessionSyncRequested());
+      void targetStore.dispatch(bootstrapAuth());
+    }
+  };
+  window.addEventListener('storage', syncAuthAcrossTabs);
+  return () => window.removeEventListener('storage', syncAuthAcrossTabs);
+}
+
 export const store = makeStore();
+if (typeof window !== 'undefined') {
+  setupListeners(store.dispatch);
+  attachCrossTabAuthSync(store);
+}
 export type AppDispatch = typeof store.dispatch;

@@ -3,6 +3,8 @@ import bookingDraftReducer, {
   draftCleared,
   draftStarted,
   holdAttached,
+  holdCleared,
+  paymentSessionSaved,
   selectDraftRange,
   selectDraftTotal,
   type BookingDraftState,
@@ -63,6 +65,38 @@ describe('bookingDraftSlice reducer', () => {
     expect(state.holdExpiresAt).toBe('2026-12-01T01:05:00.000Z');
   });
 
+  it('holdCleared clears holdId and holdExpiresAt while keeping slots and contact', () => {
+    const base: BookingDraftState = {
+      venue: mockVenue,
+      court: mockCourt,
+      slots: mockSlots,
+      holdId: 'hold-1',
+      holdExpiresAt: '2026-12-01T01:05:00.000Z',
+      contact: { contactPhone: '0912345678', note: 'Ghi chú' },
+      paymentCode: 'SG1234',
+    };
+    const state = bookingDraftReducer(base, holdCleared());
+    expect(state.holdId).toBeNull();
+    expect(state.holdExpiresAt).toBeNull();
+    expect(state.slots).toHaveLength(2);
+    expect(state.contact).toEqual({ contactPhone: '0912345678', note: 'Ghi chú' });
+  });
+
+  it('paymentSessionSaved persists contact and paymentCode independently', () => {
+    const withContact = bookingDraftReducer(
+      emptyState,
+      paymentSessionSaved({ contact: { contactPhone: '0912345678', note: 'VIP' } }),
+    );
+    expect(withContact.contact).toEqual({ contactPhone: '0912345678', note: 'VIP' });
+
+    const withCode = bookingDraftReducer(
+      withContact,
+      paymentSessionSaved({ paymentCode: 'SGPAY001' }),
+    );
+    expect(withCode.contact).toEqual({ contactPhone: '0912345678', note: 'VIP' });
+    expect(withCode.paymentCode).toBe('SGPAY001');
+  });
+
   it('draftCleared resets all fields', () => {
     const base: BookingDraftState = {
       venue: mockVenue,
@@ -70,6 +104,8 @@ describe('bookingDraftSlice reducer', () => {
       slots: mockSlots,
       holdId: 'hold-1',
       holdExpiresAt: '2026-12-01T01:05:00.000Z',
+      contact: { contactPhone: '0912345678' },
+      paymentCode: 'SGPAY001',
     };
     const state = bookingDraftReducer(base, draftCleared());
     expect(state.venue).toBeNull();
@@ -77,6 +113,8 @@ describe('bookingDraftSlice reducer', () => {
     expect(state.slots).toHaveLength(0);
     expect(state.holdId).toBeNull();
     expect(state.holdExpiresAt).toBeNull();
+    expect(state.contact).toBeUndefined();
+    expect(state.paymentCode).toBeNull();
   });
 });
 

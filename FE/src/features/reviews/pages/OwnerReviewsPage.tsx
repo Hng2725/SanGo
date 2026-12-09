@@ -14,13 +14,21 @@ export default function OwnerReviewsPage() {
   const { message } = App.useApp();
   const [params, setParams] = useSearchParams();
   const [reply, setReply] = useState<Record<string, string>>({});
-  const page = Number(params.get('page') ?? 1);
-  const rating = params.get('rating') ? Number(params.get('rating')) : undefined;
+  const [replyingId, setReplyingId] = useState<string | null>(null);
+  const rawPage = Number(params.get('page') ?? '1');
+  const page = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1;
+  const rawRating = params.get('rating');
+  const parsedRating = rawRating ? Number(rawRating) : NaN;
+  const rating =
+    Number.isInteger(parsedRating) && parsedRating >= 1 && parsedRating <= 5
+      ? parsedRating
+      : undefined;
   const result = useGetOwnerReviewsQuery({ page, pageSize: 10, rating });
-  const [replyReview, replyState] = useReplyReviewMutation();
+  const [replyReview] = useReplyReviewMutation();
   const saveReply = async (id: string) => {
     const text = reply[id]?.trim();
     if (!text) return;
+    setReplyingId(id);
     try {
       await replyReview({ id, input: { reply: text } }).unwrap();
       message.success(tx('Đã gửi phản hồi', 'Reply sent'));
@@ -31,6 +39,8 @@ export default function OwnerReviewsPage() {
       });
     } catch (error) {
       message.error(getErrorMessage(error, language));
+    } finally {
+      setReplyingId((current) => (current === id ? null : current));
     }
   };
   return (
@@ -42,7 +52,7 @@ export default function OwnerReviewsPage() {
           'Track and reply to customer reviews across your venues.',
         )}
       />
-      <Space direction="vertical" style={{ width: '100%' }}>
+      <Space orientation="vertical" style={{ width: '100%' }}>
         <Select
           allowClear
           placeholder={tx('Lọc số sao', 'Filter by rating')}
@@ -54,7 +64,7 @@ export default function OwnerReviewsPage() {
           onChange={(value) => setParams(value ? { rating: String(value), page: '1' } : { page: '1' })}
         />
         {result.isLoading && <Skeleton active />}
-        {result.isError && <Alert type="error" message={getErrorMessage(result.error, language)} />}
+        {result.isError && <Alert type="error" title={getErrorMessage(result.error, language)} />}
         {result.data?.items.length === 0 && (
           <Empty description={tx('Chưa có đánh giá.', 'No reviews yet.')} />
         )}
@@ -77,7 +87,11 @@ export default function OwnerReviewsPage() {
                 placeholder={tx('Phản hồi khách hàng', 'Reply to customer')}
                 maxLength={1000}
               />
-              <Button loading={replyState.isLoading} onClick={() => void saveReply(item.id)}>
+              <Button
+                loading={replyingId === item.id}
+                disabled={replyingId !== null && replyingId !== item.id}
+                onClick={() => void saveReply(item.id)}
+              >
                 {tx('Phản hồi', 'Reply')}
               </Button>
             </Space.Compact>
@@ -88,7 +102,11 @@ export default function OwnerReviewsPage() {
             current={result.data.page}
             pageSize={result.data.pageSize}
             total={result.data.total}
-            onChange={(value) => setParams({ rating: rating ? String(rating) : '', page: String(value) })}
+            onChange={(value) =>
+              setParams(
+                rating ? { rating: String(rating), page: String(value) } : { page: String(value) },
+              )
+            }
           />
         )}
       </Space>

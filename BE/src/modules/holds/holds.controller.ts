@@ -9,6 +9,7 @@ import {
 } from '@sango/shared';
 import { Roles, CurrentUser } from '../../common/decorators/auth.decorators';
 import { ZodBody, ZodParam } from '../../common/decorators/zod.decorators';
+import { RateLimit } from '../../common/guards/rate-limit.guard';
 import { HoldsService } from './holds.service';
 
 @Controller('holds')
@@ -17,6 +18,7 @@ export class HoldsController {
 
   @Post()
   @Roles('CUSTOMER')
+  @RateLimit(20, 60)
   @HttpCode(HttpStatus.CREATED)
   async create(@CurrentUser() user: AuthUser, @ZodBody(createHoldSchema) input: CreateHoldInput) {
     return this.holdsService.createHold(user.id, input);

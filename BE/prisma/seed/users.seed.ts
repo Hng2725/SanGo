@@ -73,4 +73,21 @@ export async function seedUsers(prisma: PrismaClient): Promise<void> {
     };
   });
   await prisma.user.createMany({ data: generated });
+
+  // Seed default VietQR-supported bank settings for demo approved owners so dynamic VietQR works out of the box.
+  const demoOwners = await prisma.user.findMany({
+    where: { email: { in: ['owner@sango.vn', 'owner2@sango.vn'] } },
+    select: { id: true, email: true },
+  });
+  for (const owner of demoOwners) {
+    await prisma.ownerPaymentSettings.upsert({
+      where: { ownerId: owner.id },
+      create: {
+        ownerId: owner.id,
+        bankName: owner.email === 'owner@sango.vn' ? 'MBBank' : 'Vietcombank',
+        accountNumber: owner.email === 'owner@sango.vn' ? '0901234567' : '0123456789',
+      },
+      update: {},
+    });
+  }
 }

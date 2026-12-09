@@ -11,7 +11,9 @@ import { formatCurrency, formatDate, formatDateTime } from '@/common/utils/forma
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Section } from '@/components/layout/Section';
 import { BookingStatusBadge } from '../components/BookingStatusBadge';
+import { RescheduleBookingModal } from '../components/RescheduleBookingModal';
 import { useCancelBookingMutation, useGetBookingQuery } from '../api/myBookingsApi';
+import { CustomerPaymentStatus } from '@/features/booking';
 import { RatingStars, ReviewForm } from '@/features/reviews';
 import { ComplaintForm } from '@/features/complaints';
 import styles from './BookingDetailPage.module.css';
@@ -50,8 +52,10 @@ export default function BookingDetailPage() {
   const [reason, setReason] = useState('');
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [complaintOpen, setComplaintOpen] = useState(false);
+  const [renderedAt] = useState(() => Date.now());
   const booking = useGetBookingQuery(id, { skip: !id });
   const [cancel, cancelState] = useCancelBookingMutation();
   useDocumentTitle(
@@ -65,6 +69,16 @@ export default function BookingDetailPage() {
     return <Alert type="error" title={getErrorMessage(booking.error, language)} />;
   }
   const detail = booking.data;
+  const isPaidOrConfirmed =
+    detail.status === 'CONFIRMED' || detail.payment?.status === 'PAID';
+  const pastCancelDeadline =
+    isPaidOrConfirmed &&
+    detail.cancelDeadline != null &&
+    Date.parse(detail.cancelDeadline) <= renderedAt;
+  const canReschedule =
+    (detail.status === 'PENDING' || detail.status === 'CONFIRMED') &&
+    Date.parse(detail.startAt) > renderedAt &&
+    !pastCancelDeadline;
   const canCancel = detail.allowedActions.includes('CANCEL');
   const canReview = detail.allowedActions.includes('REVIEW');
   const canComplain = detail.allowedActions.includes('COMPLAIN');
@@ -113,8 +127,44 @@ export default function BookingDetailPage() {
           <dl className={styles.notes}>
             {detail.payment && (
               <>
-                <div><dt>Thanh toán</dt><dd><CustomerPaymentStatus payment={detail.payment} /></dd></div>
-                <div><dt>Nội dung chuyển khoản</dt><dd>{detail.payment.code}</dd></div>
+                <div>
+                  <dt>{tx('Thanh toán', 'Payment')}</dt>
+                  <dd><CustomerPaymentStatus payment={detail.payment} /></dd>
+                </div>
+                <div>
+                  <dt>{tx('Nội dung chuyển khoản', 'Transfer note')}</dt>
+                  <dd>{detail.payment.transferContent ?? detail.payment.code}</dd>
+                </div>
+              </>
+            )}
+            {detail.refundStatus && detail.refundStatus !== 'NONE' && (
+              <>
+                <div>
+                  <dt>{tx('Trạng thái hoàn tiền', 'Refund status')}</dt>
+                  <dd>
+                    {detail.refundStatus === 'COMPLETED'
+                      ? tx('Đã hoàn tiền', 'Refund completed')
+                      : tx('Chờ hoàn tiền', 'Refund pending')}
+                  </dd>
+                </div>
+                {detail.refundAmount !== undefined && (
+                  <div>
+                    <dt>{tx('Số tiền hoàn', 'Refund amount')}</dt>
+                    <dd>{formatCurrency(detail.refundAmount)}</dd>
+                  </div>
+                )}
+                {detail.refundedAt && (
+                  <div>
+                    <dt>{tx('Thời điểm hoàn tiền', 'Refunded at')}</dt>
+                    <dd>{formatDateTime(detail.refundedAt)}</dd>
+                  </div>
+                )}
+                {detail.refundNote && (
+                  <div>
+                    <dt>{tx('Ghi chú hoàn tiền', 'Refund note')}</dt>
+                    <dd>{detail.refundNote}</dd>
+                  </div>
+                )}
               </>
             )}
             <div>
@@ -136,8 +186,13 @@ export default function BookingDetailPage() {
               )}
             />
           )}
-          {(canCancel || canReview || canComplain || detail.recurringSeriesId) && (
+          {(canReschedule || canCancel || canReview || canComplain || detail.recurringSeriesId) && (
             <div className={styles.actions}>
+              {canReschedule && (
+                <Button onClick={() => setRescheduleOpen(true)}>
+                  {tx('Đổi giờ', 'Reschedule')}
+                </Button>
+              )}
               {canCancel && <Button danger onClick={() => setCancelOpen(true)}>{tx('Hủy đơn', 'Cancel booking')}</Button>}
               {canReview && <Button type="primary" onClick={() => setReviewOpen(true)}>{tx('Đánh giá', 'Write a review')}</Button>}
               {canComplain && <Button onClick={() => setComplaintOpen(true)}>{tx('Khiếu nại', 'File a complaint')}</Button>}
@@ -181,7 +236,11 @@ export default function BookingDetailPage() {
                   key: `${item.status}-${item.at}`,
                   content: (
                     <div className={styles.event}>
-                      <strong>{getBookingStatusLabel(item.status, language)}</strong>
+                      <strong>
+                        {item.status === 'NO_SHOW'
+                          ? tx('Không đến sân', 'No-show')
+                          : getBookingStatusLabel(item.status, language)}
+                      </strong>
                       <time dateTime={item.at}>{formatDateTime(item.at)}</time>
                     </div>
                   ),
@@ -225,6 +284,11 @@ export default function BookingDetailPage() {
           placeholder={tx('Lý do hủy (không bắt buộc)', 'Cancellation reason (optional)')}
         />
       </Modal>
+      <RescheduleBookingModal
+        booking={detail}
+        open={rescheduleOpen}
+        onClose={() => setRescheduleOpen(false)}
+      />
       <Modal
         title={tx('Đánh giá sân', 'Review venue')}
         open={reviewOpen}
@@ -246,4 +310,3 @@ export default function BookingDetailPage() {
     </>
   );
 }
-import { CustomerPaymentStatus } from '@/features/booking';

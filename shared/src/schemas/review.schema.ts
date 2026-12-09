@@ -8,7 +8,12 @@ export const createReviewSchema = z.object({
 });
 export type CreateReviewInput = z.infer<typeof createReviewSchema>;
 
-export const updateReviewSchema = createReviewSchema.omit({ bookingId: true }).partial();
+export const updateReviewSchema = createReviewSchema
+  .omit({ bookingId: true })
+  .partial()
+  .refine((v) => v.rating !== undefined || v.comment !== undefined, {
+    message: 'Cần cập nhật ít nhất số sao hoặc nhận xét',
+  });
 export type UpdateReviewInput = z.infer<typeof updateReviewSchema>;
 
 export const replyReviewSchema = z.object({

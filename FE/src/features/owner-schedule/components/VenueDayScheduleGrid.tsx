@@ -9,6 +9,7 @@ import {
   toVnParts,
   type AvailabilitySlot,
   type BookingStatus,
+  type CourtSummaryDto,
   type VenueDayAvailabilityDto,
 } from '@sango/shared';
 import { useLanguage } from '@/common/contexts/LanguageContext';
@@ -18,6 +19,7 @@ import { formatDate } from '@/common/utils/format';
 import { SportIcon } from '@/components/icons/SportIcon';
 import { computeBookingSpan, OwnerSlotCell } from '@/features/availability';
 import gridStyles from '@/features/availability/components/AvailabilityGrid/AvailabilityGrid.module.css';
+import { matchesBookingSearch } from '../utils/scheduleMetrics';
 import styles from './VenueDayScheduleGrid.module.css';
 
 interface VenueDayScheduleGridProps {
@@ -26,8 +28,10 @@ interface VenueDayScheduleGridProps {
   isFetching: boolean;
   hasError: boolean;
   highlightPendingOnly: boolean;
+  normalizedSearch?: string;
   onDateChange: (nextDate: string) => void;
   onSlotClick: (slot: AvailabilitySlot) => void;
+  onAvailableSlotClick?: (slot: AvailabilitySlot, court: CourtSummaryDto) => void;
 }
 
 function makeClosedSlot(dateStr: string, minuteOfDay: number): AvailabilitySlot {
@@ -54,8 +58,10 @@ export function VenueDayScheduleGrid({
   isFetching,
   hasError,
   highlightPendingOnly,
+  normalizedSearch = '',
   onDateChange,
   onSlotClick,
+  onAvailableSlotClick,
 }: VenueDayScheduleGridProps) {
   const { language, tx } = useLanguage();
   const compact = useMediaQuery('(max-width: 575px)');
@@ -305,6 +311,11 @@ export function VenueDayScheduleGrid({
                           courtMaps.get(court.id)?.get(minute) ?? makeClosedSlot(date, minute);
                         const isPending =
                           slot.status === 'BOOKED' && slot.booking?.status === 'PENDING';
+                        const hasSearch = normalizedSearch.length > 0;
+                        const matchesSearch =
+                          hasSearch && matchesBookingSearch(slot, normalizedSearch);
+                        const dimmed =
+                          (highlightPendingOnly && !isPending) || (hasSearch && !matchesSearch);
                         const bookingSpan = computeBookingSpan(visibleRows, rowIndex, (m) =>
                           courtMaps.get(court.id)?.get(m),
                         );
@@ -319,8 +330,16 @@ export function VenueDayScheduleGrid({
                               dayLabel={court.name}
                               spanPosition={bookingSpan?.position}
                               spanHours={bookingSpan?.hours}
-                              dimmed={highlightPendingOnly && !isPending}
-                              onClick={onSlotClick}
+                              dimmed={dimmed}
+                              highlighted={matchesSearch}
+                              allowAvailableClick={Boolean(onAvailableSlotClick)}
+                              onClick={(clickedSlot) => {
+                                if (clickedSlot.status === 'BOOKED') {
+                                  onSlotClick(clickedSlot);
+                                } else if (clickedSlot.status === 'AVAILABLE') {
+                                  onAvailableSlotClick?.(clickedSlot, court);
+                                }
+                              }}
                             />
                           </td>
                         );

@@ -13,6 +13,7 @@ import {
 } from '@sango/shared';
 import { CurrentUser, Roles } from '../../common/decorators/auth.decorators';
 import { ZodBody, ZodParam, ZodQuery } from '../../common/decorators/zod.decorators';
+import { RateLimit } from '../../common/guards/rate-limit.guard';
 import { ComplaintsService } from './complaints.service';
 
 @Controller()
@@ -21,6 +22,7 @@ export class ComplaintsController {
 
   @Post('complaints')
   @Roles('CUSTOMER')
+  @RateLimit(5, 3600)
   @HttpCode(HttpStatus.CREATED)
   create(
     @CurrentUser() user: AuthUser,
@@ -36,6 +38,15 @@ export class ComplaintsController {
     @ZodQuery(myComplaintsQuerySchema) query: MyComplaintsQuery,
   ) {
     return this.complaintsService.listMine(user.id, query);
+  }
+
+  @Get('owner/complaints')
+  @Roles('OWNER')
+  listForOwner(
+    @CurrentUser() user: AuthUser,
+    @ZodQuery(adminComplaintsQuerySchema) query: AdminComplaintsQuery,
+  ) {
+    return this.complaintsService.listForOwner(user.id, query);
   }
 
   @Get('admin/complaints')

@@ -11,7 +11,7 @@ import { formatCurrency, formatDateTime } from '@/common/utils/format';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Section } from '@/components/layout/Section';
 import styles from '../pages/CheckoutPage.module.css';
-import { useGetPaymentStatusQuery } from '../api/paymentApi';
+import { paymentApi, useGetPaymentStatusQuery } from '../api/paymentApi';
 import { PaymentStatusBadge } from './PaymentStatusBadge';
 
 const FALLBACK_LANGUAGE: Pick<LanguageValue, 'language' | 'tx'> = {
@@ -48,15 +48,34 @@ function revealPaymentStep(element: HTMLDivElement | null) {
   element?.scrollIntoView?.({ block: 'start' });
 }
 
-function VietQr({ payment, expired, onPaid }: {
+function VietQr({
+  payment,
+  expired,
+  onPaid,
+  bankDetails,
+}: {
   payment: VietQrPaymentDto;
   expired: boolean;
   onPaid: (bookingId: string) => void;
+  bankDetails: ReactNode;
 }) {
-  const { currentData } = useGetPaymentStatusQuery(payment.code, {
-    pollingInterval: 5000, skipPollingIfUnfocused: true,
+  const { tx } = useOptionalLanguage();
+  const { data: cached } = paymentApi.endpoints.getPaymentStatus.useQueryState(payment.code);
+  const observedStatus = cached?.status ?? payment.status;
+  const observedBookingId = cached?.bookingId ?? payment.bookingId;
+  const isTerminal =
+    observedStatus === 'MANUAL' ||
+    observedStatus === 'EXPIRED' ||
+    observedStatus === 'REVIEW' ||
+    (observedStatus === 'PAID' && Boolean(observedBookingId));
+
+  const { currentData, isError, isFetching, refetch } = useGetPaymentStatusQuery(payment.code, {
+    skip: !payment.automatic,
+    pollingInterval: !payment.automatic || isTerminal ? 0 : 5000,
+    skipPollingIfUnfocused: true,
   });
   const status = currentData?.status ?? payment.status;
+  const failureReason = currentData?.failureReason ?? payment.failureReason;
   const canScan = !expired && (status === 'PENDING' || status === 'MANUAL');
   const navigated = useRef(false);
 
@@ -67,29 +86,82 @@ function VietQr({ payment, expired, onPaid }: {
   }, [currentData, onPaid, payment.automatic]);
 
   return (
-    <figure className={styles.paymentQr}>
-      {canScan && !payment.sandbox && (
-        <QRCode
-          value={payment.payload}
-          type="svg"
-          size={180}
-          marginSize={4}
-          color="#000"
-          bgColor="#fff"
-          role="img"
-          aria-label="Mã VietQR chuyển khoản"
+    <>
+      <div className={styles.transferDetails}>
+        {bankDetails}
+        <figure className={styles.paymentQr}>
+          {canScan && !payment.sandbox && (
+            <QRCode
+              value={payment.payload}
+              type="svg"
+              size={180}
+              marginSize={4}
+              color="#000"
+              bgColor="#fff"
+              role="img"
+              aria-label={tx('Mã VietQR chuyển khoản', 'VietQR transfer code')}
+            />
+          )}
+          <figcaption aria-live="polite">
+            <PaymentStatusBadge status={status} />
+            {payment.automatic && status === 'PAID' && !currentData?.bookingId && (
+              <span className={styles.paymentResolution}>
+                {tx('Đang hoàn tất đơn đặt sân.', 'Finalizing your booking.')}
+              </span>
+            )}
+            {status === 'EXPIRED' && (
+              <span className={styles.paymentResolution}>
+                {tx(
+                  'Nếu đã chuyển tiền, liên hệ chủ sân để đối soát.',
+                  'If you have already transferred, contact the venue owner to reconcile.',
+                )}
+              </span>
+            )}
+          </figcaption>
+        </figure>
+      </div>
+      {status === 'REVIEW' && (
+        <Alert
+          type="warning"
+          showIcon
+          className={styles.paymentAlert}
+          title={tx(
+            'Giao dịch cần chủ sân đối soát',
+            'Transaction requires owner verification',
+          )}
+          description={
+            <>
+              <div>
+                {tx(
+                  'Nếu đã chuyển tiền, hãy liên hệ chủ sân và cung cấp mã thanh toán: ',
+                  'If you have transferred, contact the venue owner and quote payment code: ',
+                )}
+                <Typography.Text strong code copyable>
+                  {payment.code}
+                </Typography.Text>
+              </div>
+              {failureReason && <div>{failureReason}</div>}
+            </>
+          }
         />
       )}
-      <figcaption aria-live="polite">
-        <PaymentStatusBadge status={status} />
-        {payment.automatic && status === 'PAID' && !currentData?.bookingId && (
-          <span className={styles.paymentResolution}>Đang hoàn tất đơn đặt sân.</span>
-        )}
-        {(status === 'REVIEW' || status === 'EXPIRED') && (
-          <span className={styles.paymentResolution}>Nếu đã chuyển tiền, liên hệ chủ sân để đối soát.</span>
-        )}
-      </figcaption>
-    </figure>
+      {payment.automatic && isError && (
+        <Alert
+          type="error"
+          showIcon
+          className={styles.paymentAlert}
+          title={tx(
+            'Không thể kiểm tra trạng thái thanh toán.',
+            'Unable to check payment status.',
+          )}
+          action={
+            <Button size="small" loading={isFetching} onClick={() => void refetch()}>
+              {tx('Kiểm tra lại', 'Check again')}
+            </Button>
+          }
+        />
+      )}
+    </>
   );
 }
 
@@ -114,10 +186,14 @@ export function CheckoutPaymentStep({
   const [copiedKey, setCopiedKey] = useState<'account' | 'amount' | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const transfer = payment?.transfer;
-  const submitWithoutTransferLabel =
-    sendWithoutTransferLabel ?? tx('Gửi đơn đặt sân', 'Submit booking');
   const vietQr = payment?.vietQr;
   const automatic = Boolean(vietQr?.automatic);
+  const isSandbox = Boolean(vietQr?.sandbox);
+  const confirmButtonLabel =
+    sendWithoutTransferLabel ??
+    (transfer
+      ? tx('Xác nhận thanh toán', 'Confirm payment')
+      : tx('Gửi đơn đặt sân', 'Submit booking'));
 
   useEffect(
     () => () => {
@@ -194,7 +270,7 @@ export function CheckoutPaymentStep({
                   </span>
                   <div className={styles.copyValueRow}>
                     <strong className="num">{formatCurrency(payment.totalPrice)}</strong>
-                    {transfer && (
+                    {transfer && !isSandbox && (
                       <Button
                         size="middle"
                         className={styles.copyButton}
@@ -224,65 +300,88 @@ export function CheckoutPaymentStep({
                 </div>
                 {transfer ? (
                   <>
-                    {vietQr?.sandbox && (
-                      <Alert type="warning" showIcon title="Thanh toán thử nghiệm SePay"
-                        description="Chỉ dùng giao dịch mô phỏng trên Sandbox. Không chuyển tiền vào tài khoản này."
+                    {isSandbox && (
+                      <Alert
+                        type="warning"
+                        showIcon
+                        title={tx('Thanh toán thử nghiệm SePay', 'SePay sandbox test payment')}
+                        description={tx(
+                          'Chỉ dùng giao dịch mô phỏng trên Sandbox. Không chuyển tiền vào tài khoản này.',
+                          'Use simulated Sandbox transactions only. Do not transfer real money to this account.',
+                        )}
                       />
                     )}
-                    <div className={styles.transferDetails}>
-                      <dl className={styles.bankDetails}>
-                        <div>
-                          <dt>{tx('Tên ngân hàng', 'Bank name')}</dt>
-                          <dd>{transfer.bankName}</dd>
-                        </div>
-                        <div>
-                          <dt>{tx('Số tài khoản', 'Account number')}</dt>
-                          <dd className={styles.copyValueRow}>
-                            <span className="num">{transfer.accountNumber}</span>
-                            <Button
-                              size="middle"
-                              className={styles.copyButton}
-                              data-copied={copiedKey === 'account' ? 'true' : undefined}
-                              icon={
-                                copiedKey === 'account' ? (
-                                  <CheckOutlined aria-hidden="true" />
-                                ) : (
-                                  <CopyOutlined aria-hidden="true" />
-                                )
-                              }
-                              aria-label={tx('Sao chép số tài khoản', 'Copy account number')}
-                              onClick={() =>
-                                void copyValue(
-                                  'account',
-                                  transfer.accountNumber,
-                                  tx('Đã sao chép số tài khoản', 'Account number copied'),
-                                )
-                              }
-                            >
-                              {copiedKey === 'account'
-                                ? tx('Đã chép', 'Copied')
-                                : tx('Sao chép', 'Copy')}
-                            </Button>
-                          </dd>
-                        </div>
-                        {vietQr && (
+                    {(() => {
+                      const bankDetails = (
+                        <dl className={styles.bankDetails}>
                           <div>
-                            <dt>Nội dung chuyển khoản</dt>
-                            <dd className="num">
-                              <Typography.Text copyable>
-                                {vietQr.transferContent ?? vietQr.code}
-                              </Typography.Text>
-                            </dd>
-                            <dd className={styles.paymentDeadline}>Chuyển khoản trước {formatDateTime(vietQr.expiresAt)}</dd>
+                            <dt>{tx('Tên ngân hàng', 'Bank name')}</dt>
+                            <dd>{transfer.bankName}</dd>
                           </div>
-                        )}
-                      </dl>
-                      {vietQr && (
-                        <VietQr key={vietQr.code} payment={vietQr} expired={expired} onPaid={onPaid} />
-                      )}
-                    </div>
+                          <div>
+                            <dt>{tx('Số tài khoản', 'Account number')}</dt>
+                            <dd className={styles.copyValueRow}>
+                              <span className="num">{transfer.accountNumber}</span>
+                              {!isSandbox && (
+                                <Button
+                                  size="middle"
+                                  className={styles.copyButton}
+                                  data-copied={copiedKey === 'account' ? 'true' : undefined}
+                                  icon={
+                                    copiedKey === 'account' ? (
+                                      <CheckOutlined aria-hidden="true" />
+                                    ) : (
+                                      <CopyOutlined aria-hidden="true" />
+                                    )
+                                  }
+                                  aria-label={tx('Sao chép số tài khoản', 'Copy account number')}
+                                  onClick={() =>
+                                    void copyValue(
+                                      'account',
+                                      transfer.accountNumber,
+                                      tx('Đã sao chép số tài khoản', 'Account number copied'),
+                                    )
+                                  }
+                                >
+                                  {copiedKey === 'account'
+                                    ? tx('Đã chép', 'Copied')
+                                    : tx('Sao chép', 'Copy')}
+                                </Button>
+                              )}
+                            </dd>
+                          </div>
+                          {vietQr && (
+                            <div>
+                              <dt>{tx('Nội dung chuyển khoản', 'Transfer content')}</dt>
+                              <dd className="num">
+                                <Typography.Text copyable>
+                                  {vietQr.transferContent ?? vietQr.code}
+                                </Typography.Text>
+                              </dd>
+                              <dd className={styles.paymentDeadline}>
+                                {tx(
+                                  `Chuyển khoản trước ${formatDateTime(vietQr.expiresAt)}`,
+                                  `Transfer before ${formatDateTime(vietQr.expiresAt)}`,
+                                )}
+                              </dd>
+                            </div>
+                          )}
+                        </dl>
+                      );
+                      return vietQr ? (
+                        <VietQr
+                          key={vietQr.code}
+                          payment={vietQr}
+                          expired={expired}
+                          onPaid={onPaid}
+                          bankDetails={bankDetails}
+                        />
+                      ) : (
+                        <div className={styles.transferDetails}>{bankDetails}</div>
+                      );
+                    })()}
                     <p className={styles.paymentHint}>
-                      {vietQr?.sandbox
+                      {isSandbox
                         ? tx(
                             'SanGo sẽ mở đơn sau khi nhận được giao dịch thử nghiệm khớp với lượt đặt.',
                             'SanGo will open the booking after receiving a matching sandbox transaction.',
@@ -332,7 +431,7 @@ export function CheckoutPaymentStep({
                 disabled={blocked || expired}
                 onClick={onConfirm}
               >
-                {submitWithoutTransferLabel}
+                {confirmButtonLabel}
               </Button>
             )}
           </div>

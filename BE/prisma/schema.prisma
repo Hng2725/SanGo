@@ -49,8 +49,23 @@ enum BookingStatus {
   PENDING
   CONFIRMED
   COMPLETED
+  NO_SHOW
   CANCELLED
   REJECTED
+}
+
+enum RefundStatus {
+  NONE
+  PENDING
+  COMPLETED
+}
+
+enum PaymentTxStatus {
+  MATCHED
+  UNDERPAID
+  OVERPAID
+  LATE
+  DUPLICATE
 }
 
 enum RecurringStatus {
@@ -74,23 +89,43 @@ model User {
   phone        String?
   role         Role        @default(CUSTOMER)
   status       UserStatus  @default(ACTIVE)
-  ownerStatus  OwnerStatus @default(NONE)
-  ownerNote    String?
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  ownerStatus            OwnerStatus @default(NONE)
+  ownerNote              String?
+  tokenVersion           Int         @default(0)
+  passwordResetTokenHash String?
+  passwordResetExpiresAt DateTime?   @db.Timestamptz(3)
+  createdAt              DateTime    @default(now())
+  updatedAt              DateTime    @updatedAt
 
-  venues            Venue[]
-  bookings          Booking[]
-  holds             BookingHold[]
-  recurringSeries   RecurringSeries[]
-  reviews           Review[]
-  complaints        Complaint[]        @relation("ComplaintAuthor")
-  handledComplaints Complaint[]        @relation("ComplaintHandler")
-  maintenanceBlocks MaintenanceBlock[]
-  paymentSettings   OwnerPaymentSettings?
+  venues             Venue[]
+  bookings           Booking[]
+  holds              BookingHold[]
+  recurringSeries    RecurringSeries[]
+  reviews            Review[]
+  complaints         Complaint[]          @relation("ComplaintAuthor")
+  handledComplaints  Complaint[]          @relation("ComplaintHandler")
+  maintenanceBlocks  MaintenanceBlock[]
+  paymentSettings    OwnerPaymentSettings?
   bankHubConnections BankHubConnection[]
+  bookingPayments    BookingPayment[]     @relation("PaymentCustomer")
+  auditLogs          AuditLog[]           @relation("AuditActor")
 
   @@index([role, status])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  actor      User     @relation("AuditActor", fields: [actorId], references: [id])
+  action     String
+  targetType String
+  targetId   String
+  reason     String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([targetType, targetId])
+  @@index([createdAt])
 }
 
 model OwnerPaymentSettings {
@@ -148,6 +183,7 @@ model Venue {
 
   @@index([city, district])
   @@index([ownerId])
+  @@index([status, avgRating])
 }
 
 model VenueImage {
@@ -224,30 +260,39 @@ model MaintenanceBlock {
 // ================= [OWNER: Hiếu] =================
 model Booking {
   id                String           @id @default(cuid())
-  code              String           @unique
-  customerId        String
-  customer          User             @relation(fields: [customerId], references: [id])
-  courtId           String
-  court             Court            @relation(fields: [courtId], references: [id])
-  startAt           DateTime         @db.Timestamptz(3)
-  endAt             DateTime         @db.Timestamptz(3)
-  totalPrice        Int
-  priceBreakdown    Json // PriceBreakdownItem[]
-  status            BookingStatus    @default(PENDING) // chuyển trạng thái: Dương
-  contactPhone      String
-  note              String?
-  cancelReason      String?
-  rejectReason      String?
-  confirmedAt       DateTime?
-  rejectedAt        DateTime?
-  cancelledAt       DateTime?
-  completedAt       DateTime?
-  recurringSeriesId String?
-  recurringSeries   RecurringSeries? @relation(fields: [recurringSeriesId], references: [id])
-  paymentCode       String?
-  payment           BookingPayment?  @relation(fields: [paymentCode], references: [code])
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
+  code               String           @unique
+  customerId         String
+  customer           User             @relation(fields: [customerId], references: [id])
+  courtId            String
+  court              Court            @relation(fields: [courtId], references: [id])
+  startAt            DateTime         @db.Timestamptz(3)
+  endAt              DateTime         @db.Timestamptz(3)
+  totalPrice         Int
+  priceBreakdown     Json // PriceBreakdownItem[]
+  status             BookingStatus    @default(PENDING) // chuyển trạng thái: Dương
+  cancelBeforeHours  Float            @default(2)
+  sportSnapshot      Sport?
+  refundStatus       RefundStatus     @default(NONE)
+  refundAmount       Int              @default(0)
+  refundedAt         DateTime?        @db.Timestamptz(3)
+  refundNote         String?
+  cancelledByRole    Role?
+  isWalkIn           Boolean          @default(false)
+  walkInCustomerName String?
+  contactPhone       String
+  note               String?
+  cancelReason       String?
+  rejectReason       String?
+  confirmedAt        DateTime?
+  rejectedAt         DateTime?
+  cancelledAt        DateTime?
+  completedAt        DateTime?
+  recurringSeriesId  String?
+  recurringSeries    RecurringSeries? @relation(fields: [recurringSeriesId], references: [id])
+  paymentCode        String?
+  payment            BookingPayment?  @relation(fields: [paymentCode], references: [code])
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
 
   slotLocks  SlotLock[]
   review     Review?
@@ -256,6 +301,7 @@ model Booking {
   @@index([courtId, startAt])
   @@index([customerId, createdAt])
   @@index([status, endAt])
+  @@index([status, startAt])
   @@index([paymentCode])
 }
 
@@ -263,6 +309,7 @@ model Booking {
 model BookingPayment {
   code                String    @id
   customerId          String
+  customer            User      @relation("PaymentCustomer", fields: [customerId], references: [id])
   quoteKey            String
   accountNumber       String
   bankBin             String
@@ -277,12 +324,32 @@ model BookingPayment {
   paidAt              DateTime? @db.Timestamptz(3)
   checkoutRequest     Json?
   completionFailedAt  DateTime? @db.Timestamptz(3)
+  failureReason       String?
+  resolvedAt          DateTime? @db.Timestamptz(3)
+  resolvedById        String?
+  resolutionNote      String?
   bankHubMode         String?
   bankHubAccountXid   String?
 
-  bookings Booking[]
+  bookings     Booking[]
+  transactions PaymentTransaction[]
 
   @@index([customerId, quoteKey])
+  @@index([verificationEnabled, paidAt, submittedAt, completionFailedAt])
+}
+
+model PaymentTransaction {
+  id                    String          @id @default(cuid())
+  paymentCode           String
+  payment               BookingPayment  @relation(fields: [paymentCode], references: [code], onDelete: Cascade)
+  providerTransactionId String          @unique
+  amount                Int
+  transferAt            DateTime        @db.Timestamptz(3)
+  rawContent            String?
+  status                PaymentTxStatus
+  createdAt             DateTime        @default(now()) @db.Timestamptz(3)
+
+  @@index([paymentCode, createdAt])
 }
 
 model SlotLock {
@@ -346,11 +413,13 @@ model Review {
   venue      Venue    @relation(fields: [venueId], references: [id], onDelete: Cascade)
   userId     String
   user       User     @relation(fields: [userId], references: [id])
-  rating     Int
-  comment    String?
-  ownerReply String?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  rating         Int
+  comment        String?
+  ownerReply     String?
+  ownerRepliedAt DateTime? @db.Timestamptz(3)
+  deletedAt      DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   @@index([venueId, createdAt])
 }

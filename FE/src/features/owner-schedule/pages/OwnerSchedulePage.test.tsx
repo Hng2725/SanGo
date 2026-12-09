@@ -118,3 +118,93 @@ it('allows dragging the owner grid without opening the booking and opens it on a
   expect(requestedBooking).toBe('booking-1');
   expect(screen.getByRole('heading', { level: 1, name: 'Lịch sân' })).toBeInTheDocument();
 });
+
+it('displays KPI strip, highlights searched customer, and submits walk-in booking from an available future slot', async () => {
+  const user = userEvent.setup();
+  const futureDate = '2099-12-07';
+  const weekStart = startOfWeekDateStr(toVnParts(new Date()).dateStr);
+  let walkInPayload: Record<string, unknown> | null = null;
+
+  server.use(
+    http.get('/api/owner/venues', () =>
+      HttpResponse.json({ data: [{ id: 'venue-1', name: 'Cụm A' }] }),
+    ),
+    http.get('/api/owner/venues/venue-1', () =>
+      HttpResponse.json({
+        data: { courts: [{ id: 'court-1', name: 'Sân 1', sport: 'FOOTBALL', isActive: true }] },
+      }),
+    ),
+    http.get('/api/courts/court-1/availability', () =>
+      HttpResponse.json({
+        data: {
+          court: { id: 'court-1', name: 'Sân 1', sport: 'FOOTBALL' },
+          weekStart,
+          days: [
+            {
+              date: futureDate,
+              isClosed: false,
+              slots: [
+                {
+                  startAt: `${futureDate}T01:00:00.000Z`,
+                  endAt: `${futureDate}T02:00:00.000Z`,
+                  minuteOfDay: 480,
+                  status: 'BOOKED',
+                  price: 150000,
+                  label: null,
+                  booking: {
+                    id: 'booking-1',
+                    code: 'SGWALK1',
+                    status: 'PENDING',
+                    customerName: 'Trần Minh',
+                  },
+                },
+                {
+                  startAt: `${futureDate}T02:00:00.000Z`,
+                  endAt: `${futureDate}T03:00:00.000Z`,
+                  minuteOfDay: 540,
+                  status: 'AVAILABLE',
+                  price: 200000,
+                  label: null,
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    ),
+    http.post('/api/owner/bookings/walk-in', async ({ request }) => {
+      walkInPayload = (await request.json()) as Record<string, unknown>;
+      return HttpResponse.json({ data: { id: 'walkin-1', code: 'SGWALK2' } }, { status: 201 });
+    }),
+  );
+
+  renderWithProviders(<OwnerSchedulePage />);
+
+  expect(await screen.findByText('50%')).toBeInTheDocument();
+  expect(screen.getByText('150.000 ₫')).toBeInTheDocument();
+
+  const searchInput = screen.getByLabelText('Tìm khách / mã đơn');
+  await user.type(searchInput, 'tran minh');
+  expect(await screen.findByText('1 đơn khớp')).toBeInTheDocument();
+  expect(
+    screen.getByTestId(`owner-slot-cell-${futureDate}T01:00:00.000Z`),
+  ).toHaveAttribute('data-highlighted', 'true');
+
+  const availableSlot = screen.getByTestId(`owner-slot-cell-${futureDate}T02:00:00.000Z`);
+  await user.click(availableSlot);
+
+  expect(await screen.findByText('Đặt sân cho khách vãng lai')).toBeInTheDocument();
+  await user.type(screen.getByLabelText(/Tên khách hàng/i), 'Khách Gọi Điện');
+  await user.type(screen.getByLabelText(/Số điện thoại liên hệ/i), '0912345678');
+  await user.click(screen.getByRole('button', { name: 'Tạo đơn khách vãng lai' }));
+
+  await expect
+    .poll(() => walkInPayload)
+    .toMatchObject({
+      courtId: 'court-1',
+      startAt: `${futureDate}T02:00:00.000Z`,
+      endAt: `${futureDate}T03:00:00.000Z`,
+      customerName: 'Khách Gọi Điện',
+      contactPhone: '0912345678',
+    });
+});

@@ -1,4 +1,4 @@
-import { Alert, App, Button, Card, Empty, Form, Input, Modal, Pagination, Select, Skeleton, Space, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Descriptions, Empty, Form, Input, Modal, Pagination, Select, Skeleton, Space, Tag, Typography } from 'antd';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { COMPLAINT_STATUSES, COMPLAINT_TRANSITIONS, type AdminComplaintsQuery, type ComplaintStatus } from '@sango/shared';
@@ -6,6 +6,7 @@ import { getErrorMessage } from '@/common/api/errors';
 import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { getComplaintStatusLabel } from '@/common/i18n/labels';
+import { formatDateTime } from '@/common/utils/format';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useGetAdminComplaintsQuery, useUpdateComplaintMutation } from '../api/complaintsApi';
 import './AdminComplaintsPage.css';
@@ -30,7 +31,9 @@ export default function AdminComplaintsPage() {
   const statusFilter = COMPLAINT_STATUSES.includes(rawStatus as ComplaintStatus)
     ? (rawStatus as ComplaintStatus)
     : undefined;
-  const query: AdminComplaintsQuery = { page: Number(params.get('page') ?? '1'), pageSize: 10, status: statusFilter };
+  const rawPage = Number(params.get('page') ?? '1');
+  const page = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1;
+  const query: AdminComplaintsQuery = { page, pageSize: 10, status: statusFilter };
   const result = useGetAdminComplaintsQuery(query);
   const [update, updateState] = useUpdateComplaintMutation();
   const complaint = result.data?.items.find((item) => item.id === selected);
@@ -66,6 +69,7 @@ export default function AdminComplaintsPage() {
     setParams(next);
   };
   const transitions = complaint ? (COMPLAINT_TRANSITIONS[complaint.status] ?? []) : [];
+  const isReadOnly = transitions.length === 0;
   return (
     <div className="admin-complaints-page">
       <PageHeader
@@ -75,7 +79,7 @@ export default function AdminComplaintsPage() {
           'Review, triage, and resolve customer complaints.',
         )}
       />
-      <Card className="admin-complaints-toolbar" bordered={false}>
+      <Card className="admin-complaints-toolbar" variant="borderless">
         <Space wrap>
           <Select value={statusFilter ?? 'ALL'} options={statusOptions} onChange={updateFilter} />
           <Tag color="orange">
@@ -84,73 +88,122 @@ export default function AdminComplaintsPage() {
         </Space>
       </Card>
       {result.isLoading && <Skeleton active />}
-      {result.isError && <Alert type="error" message={getErrorMessage(result.error, language)} />}
+      {result.isError && <Alert type="error" title={getErrorMessage(result.error, language)} />}
       {result.data && result.data.items.length === 0 && (
         <Empty description={tx('Chưa có khiếu nại.', 'No complaints yet.')} />
       )}
       {result.data && result.data.items.length > 0 && (
-        <Card className="admin-complaints-list" bordered={false}>
+        <Card className="admin-complaints-list" variant="borderless">
           <div className="admin-complaints-items">
-            {result.data.items.map((item) => (
-              <article className="admin-complaint-item" key={item.id}>
-                <div className="admin-complaint-main">
-                  <div className="admin-complaint-heading">
-                    <Typography.Title level={5}>{item.title}</Typography.Title>
-                    <Tag>{getStatusLabel(item.status)}</Tag>
+            {result.data.items.map((item) => {
+              const terminal = COMPLAINT_TRANSITIONS[item.status].length === 0;
+              return (
+                <article className="admin-complaint-item" key={item.id}>
+                  <div className="admin-complaint-main">
+                    <div className="admin-complaint-heading">
+                      <Typography.Title level={5}>{item.title}</Typography.Title>
+                      <Tag>{getStatusLabel(item.status)}</Tag>
+                    </div>
+                    <Typography.Paragraph ellipsis={{ rows: 2 }}>{item.content}</Typography.Paragraph>
+                    <Typography.Text type="secondary">
+                      {item.venue.name} · {item.author.fullName}
+                    </Typography.Text>
                   </div>
-                  <Typography.Paragraph ellipsis={{ rows: 2 }}>{item.content}</Typography.Paragraph>
-                  <Typography.Text type="secondary">
-                    {item.venue.name} · {item.author.fullName}
-                  </Typography.Text>
-                </div>
-                <Button
-                  type="primary"
-                  ghost
-                  disabled={COMPLAINT_TRANSITIONS[item.status].length === 0}
-                  onClick={() => openComplaint(item.id)}
-                >
-                  {tx('Xử lý', 'Handle')}
-                </Button>
-              </article>
-            ))}
+                  <Button
+                    type={terminal ? 'default' : 'primary'}
+                    ghost={!terminal}
+                    onClick={() => openComplaint(item.id)}
+                  >
+                    {terminal ? tx('Xem chi tiết', 'View details') : tx('Xử lý', 'Handle')}
+                  </Button>
+                </article>
+              );
+            })}
           </div>
           <Pagination
             current={result.data.page}
             pageSize={result.data.pageSize}
             total={result.data.total}
             showSizeChanger={false}
-            onChange={(page) => {
+            onChange={(nextPage) => {
               const next = new URLSearchParams(params);
-              next.set('page', String(page));
+              next.set('page', String(nextPage));
               setParams(next);
             }}
           />
         </Card>
       )}
       <Modal
-        title={tx('Xử lý khiếu nại', 'Handle complaint')}
-        open={Boolean(selected)}
+        title={isReadOnly ? tx('Chi tiết khiếu nại', 'Complaint details') : tx('Xử lý khiếu nại', 'Handle complaint')}
+        open={Boolean(selected && complaint)}
         confirmLoading={updateState.isLoading}
+        okText={tx('Cập nhật', 'Update')}
+        cancelText={tx('Đóng', 'Close')}
+        footer={
+          isReadOnly
+            ? <Button onClick={() => setSelected(null)}>{tx('Đóng', 'Close')}</Button>
+            : undefined
+        }
         onCancel={() => setSelected(null)}
         onOk={() => void submit()}
       >
-        <Form layout="vertical">
-          <Form.Item label={tx('Trạng thái', 'Status')}>
-            <Select
-              value={status}
-              options={transitions.map((value) => ({ value, label: getStatusLabel(value) }))}
-              onChange={(value) => setStatus(value as ComplaintActionStatus)}
-            />
-          </Form.Item>
-          <Form.Item label={tx('Phản hồi', 'Response')}>
-            <Input.TextArea
-              value={response}
-              onChange={(event) => setResponse(event.target.value)}
-              maxLength={2000}
-              showCount
-            />
-          </Form.Item>
-        </Form>
+        {complaint && (
+          <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
+            <Descriptions column={1} size="small" bordered>
+              <Descriptions.Item label={tx('Tiêu đề', 'Title')}>
+                <Typography.Text strong>{complaint.title}</Typography.Text>
+              </Descriptions.Item>
+              <Descriptions.Item label={tx('Trạng thái', 'Status')}>
+                <Tag>{getStatusLabel(complaint.status)}</Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label={tx('Cụm sân', 'Venue')}>
+                {complaint.venue.name}
+              </Descriptions.Item>
+              <Descriptions.Item label={tx('Người gửi', 'Author')}>
+                {complaint.author.fullName} ({complaint.author.email})
+              </Descriptions.Item>
+              {complaint.bookingCode && (
+                <Descriptions.Item label={tx('Mã đơn', 'Booking code')}>
+                  {complaint.bookingCode}
+                </Descriptions.Item>
+              )}
+              <Descriptions.Item label={tx('Thời gian gửi', 'Submitted at')}>
+                {formatDateTime(complaint.createdAt)}
+              </Descriptions.Item>
+              <Descriptions.Item label={tx('Nội dung', 'Content')}>
+                <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>
+                  {complaint.content}
+                </Typography.Paragraph>
+              </Descriptions.Item>
+              {complaint.adminResponse && (
+                <Descriptions.Item label={tx('Phản hồi trước đó', 'Previous response')}>
+                  <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>
+                    {complaint.adminResponse}
+                  </Typography.Paragraph>
+                </Descriptions.Item>
+              )}
+            </Descriptions>
+            {!isReadOnly && (
+              <Form layout="vertical">
+                <Form.Item label={tx('Trạng thái mới', 'New status')}>
+                  <Select
+                    value={status}
+                    options={transitions.map((value) => ({ value, label: getStatusLabel(value) }))}
+                    onChange={(value) => setStatus(value as ComplaintActionStatus)}
+                  />
+                </Form.Item>
+                <Form.Item label={tx('Phản hồi', 'Response')}>
+                  <Input.TextArea
+                    value={response}
+                    onChange={(event) => setResponse(event.target.value)}
+                    maxLength={2000}
+                    showCount
+                  />
+                </Form.Item>
+              </Form>
+            )}
+          </Space>
+        )}
       </Modal>
     </div>
   );

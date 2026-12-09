@@ -21,8 +21,25 @@ export const rejectBookingSchema = z.object({
 });
 export type RejectBookingInput = z.infer<typeof rejectBookingSchema>;
 
+const statusesQuerySchema = z.preprocess((value) => {
+  if (typeof value === 'string') {
+    const items = value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    return items.length > 0 ? items : undefined;
+  }
+  return value;
+}, z.array(z.enum(BOOKING_STATUSES)).min(1).max(BOOKING_STATUSES.length).optional());
+
+export const markRefundCompletedSchema = z.object({
+  refundNote: z.string().trim().max(300, 'Ghi chú hoàn tiền tối đa 300 ký tự').optional(),
+});
+export type MarkRefundCompletedInput = z.infer<typeof markRefundCompletedSchema>;
+
 export const myBookingsQuerySchema = paginationQuerySchema.extend({
   status: z.enum(BOOKING_STATUSES).optional(),
+  statuses: statusesQuerySchema,
   upcoming: optionalBooleanQuerySchema,
 });
 export type MyBookingsQuery = z.infer<typeof myBookingsQuerySchema>;
@@ -34,6 +51,6 @@ export const ownerBookingsQuerySchema = paginationQuerySchema.extend({
   from: dateStrSchema.optional(),
   to: dateStrSchema.optional(),
   q: z.string().trim().max(100).optional(),
-  pageSize: z.coerce.number().int().min(1).max(500).default(20),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 export type OwnerBookingsQuery = z.infer<typeof ownerBookingsQuerySchema>;

@@ -33,7 +33,7 @@ export function ReviewForm({ bookingId, onSuccess }: ReviewFormProps) {
         />
       </Form.Item>
       <RHFTextArea control={form.control} name="comment" label={tx('Nhận xét', 'Comment')} />
-      {state.error && <Alert type="error" message={getErrorMessage(state.error, language)} />}
+      {state.error && <Alert type="error" title={getErrorMessage(state.error, language)} />}
       <Button type="primary" htmlType="submit" loading={state.isLoading}>
         {tx('Gửi đánh giá', 'Submit review')}
       </Button>

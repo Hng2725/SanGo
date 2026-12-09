@@ -26,7 +26,7 @@ export function ComplaintForm({ venueId, bookingId, onSuccess }: ComplaintFormPr
     <Form layout="vertical" component="form" onSubmitCapture={submit}>
       <RHFInput control={form.control} name="title" label={tx('Tiêu đề', 'Subject')} />
       <RHFTextArea control={form.control} name="content" label={tx('Nội dung', 'Details')} />
-      {state.error && <Alert type="error" message={getErrorMessage(state.error, language)} />}
+      {state.error && <Alert type="error" title={getErrorMessage(state.error, language)} />}
       <Button type="primary" htmlType="submit" loading={state.isLoading}>
         {tx('Gửi khiếu nại', 'Submit complaint')}
       </Button>

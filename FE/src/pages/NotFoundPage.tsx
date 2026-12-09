@@ -1,5 +1,5 @@
 import { Button } from 'antd';
-import { Link } from 'react-router';
+import { useNavigate } from 'react-router';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { useLanguage } from '@/common/contexts/LanguageContext';
 import { ErrorState } from '@/components/feedback/ErrorState';
@@ -7,6 +7,7 @@ import { ErrorState } from '@/components/feedback/ErrorState';
 export default function NotFoundPage() {
   const { tx } = useLanguage();
   useDocumentTitle(tx('Không tìm thấy trang', 'Page not found'));
+  const navigate = useNavigate();
   return (
     <ErrorState
       title={tx('Không tìm thấy trang', 'Page not found')}
@@ -16,12 +17,12 @@ export default function NotFoundPage() {
       )}
       actions={
         <>
-          <Link to="/" viewTransition>
-            <Button type="primary">{tx('Về trang chủ', 'Back to home')}</Button>
-          </Link>
-          <Link to="/venues" viewTransition>
-            <Button>{tx('Tìm sân', 'Find courts')}</Button>
-          </Link>
+          <Button type="primary" onClick={() => navigate('/', { viewTransition: true })}>
+            {tx('Về trang chủ', 'Back to home')}
+          </Button>
+          <Button onClick={() => navigate('/venues', { viewTransition: true })}>
+            {tx('Tìm sân', 'Find courts')}
+          </Button>
         </>
       }
     />

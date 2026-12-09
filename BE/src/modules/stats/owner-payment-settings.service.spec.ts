@@ -19,6 +19,7 @@ it('reads only the caller’s bank details', async () => {
 it('updates the owner bank details and preserves the account number as text', async () => {
   const prisma = mockDeep<PrismaService>();
   const service = new OwnerPaymentSettingsService(prisma);
+  prisma.ownerPaymentSettings.findMany.mockResolvedValue([]);
   const upsert = jest.spyOn(prisma.ownerPaymentSettings, 'upsert').mockResolvedValue(bank as never);
   await service.save(ownerId, bank);
   expect(upsert).toHaveBeenCalledWith({
@@ -27,4 +28,16 @@ it('updates the owner bank details and preserves the account number as text', as
     update: bank,
     select,
   });
+});
+
+it('rejects duplicate bank account already registered by another owner with 409 CONFLICT', async () => {
+  const prisma = mockDeep<PrismaService>();
+  const service = new OwnerPaymentSettingsService(prisma);
+  prisma.ownerPaymentSettings.findMany.mockResolvedValue([{ bankName: 'Vietcombank' }] as never);
+
+  await expect(service.save('owner-b', bank)).rejects.toMatchObject({
+    status: 409,
+    response: { code: 'CONFLICT' },
+  });
+  expect(prisma.ownerPaymentSettings.upsert.mock.calls).toHaveLength(0);
 });

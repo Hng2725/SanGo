@@ -15,6 +15,15 @@ export class LoggingInterceptor implements NestInterceptor {
           this.logger.log(
             `${request.method} ${request.url} ${response.statusCode} - ${Date.now() - started} ms - ${request.user?.id ?? 'guest'}`,
           ),
+        error: (err: unknown) => {
+          const status =
+            typeof err === 'object' && err !== null && 'getStatus' in err
+              ? (err as { getStatus: () => number }).getStatus()
+              : 500;
+          this.logger.warn(
+            `${request.method} ${request.url} ${status} - ${Date.now() - started} ms - ${request.user?.id ?? 'guest'}`,
+          );
+        },
       }),
     );
   }

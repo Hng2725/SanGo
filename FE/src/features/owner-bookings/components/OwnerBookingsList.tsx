@@ -23,6 +23,7 @@ interface OwnerBookingsListProps {
   onComplete(id: string): void;
   onReject(id: string): void;
   onConfirmSeries(id: string): void;
+  onRejectSeries?(id: string): void;
   highlightId?: string;
   loading?: boolean;
 }
@@ -40,6 +41,7 @@ export function OwnerBookingsList({
   onComplete,
   onReject,
   onConfirmSeries,
+  onRejectSeries,
   highlightId,
   loading,
 }: OwnerBookingsListProps) {
@@ -54,6 +56,10 @@ export function OwnerBookingsList({
   };
   const groupPending = (booking: OwnerBookingGroupDto) =>
     booking.seriesBookings?.some((item) => item.allowedActions.includes('CONFIRM')) ?? false;
+  const groupRejectable = (booking: OwnerBookingGroupDto) =>
+    booking.seriesBookings?.some(
+      (item) => item.status === 'PENDING' || item.allowedActions.includes('REJECT'),
+    ) ?? false;
   const actionsFor = (booking: OwnerBookingGroupDto): MenuProps['items'] => [
     { key: 'details', label: tx('Chi tiết', 'Details'), onClick: () => showDetails(booking) },
     ...(booking.seriesBookings
@@ -69,6 +75,20 @@ export function OwnerBookingsList({
                   label: tx('Xác nhận cả chuỗi', 'Confirm entire series'),
                   onClick: () => {
                     if (booking.recurringSeriesId) onConfirmSeries(booking.recurringSeriesId);
+                  },
+                },
+              ]
+            : []),
+          ...(onRejectSeries &&
+          booking.recurringSeriesId &&
+          (booking.status === 'PENDING' || booking.allowedActions.includes('REJECT'))
+            ? [
+                {
+                  key: 'reject-series',
+                  label: tx('Từ chối cả chuỗi', 'Reject series'),
+                  danger: true,
+                  onClick: () => {
+                    if (booking.recurringSeriesId) onRejectSeries(booking.recurringSeriesId);
                   },
                 },
               ]
@@ -94,6 +114,21 @@ export function OwnerBookingsList({
             label: tx('Xác nhận cả chuỗi', 'Confirm entire series'),
             onClick: () => {
               if (booking.recurringSeriesId) onConfirmSeries(booking.recurringSeriesId);
+            },
+          },
+        ]
+      : []),
+    ...(onRejectSeries &&
+    booking.seriesBookings &&
+    booking.recurringSeriesId &&
+    groupRejectable(booking)
+      ? [
+          {
+            key: 'reject-series',
+            label: tx('Từ chối cả chuỗi', 'Reject series'),
+            danger: true,
+            onClick: () => {
+              if (booking.recurringSeriesId) onRejectSeries(booking.recurringSeriesId);
             },
           },
         ]
@@ -137,8 +172,11 @@ export function OwnerBookingsList({
       <strong>{booking.court.name}</strong>
       <small>{booking.venue.name}</small>
       <small className="num">
-        {booking.seriesBookings
-          ? `${formatDate(booking.seriesBookings[0].startAt)} – ${formatDate(booking.seriesBookings[booking.seriesBookings.length - 1].startAt)} · ${booking.seriesBookings.length} buổi`
+        {booking.seriesBookings && booking.seriesBookings.length > 0
+          ? tx(
+              `${formatDate(booking.seriesBookings[0].startAt)} – ${formatDate(booking.seriesBookings[booking.seriesBookings.length - 1].startAt)} · ${booking.seriesBookings.length} buổi`,
+              `${formatDate(booking.seriesBookings[0].startAt)} – ${formatDate(booking.seriesBookings[booking.seriesBookings.length - 1].startAt)} · ${booking.seriesBookings.length} ${booking.seriesBookings.length === 1 ? 'session' : 'sessions'}`,
+            )
           : bookingTime(booking)}
       </small>
     </div>
@@ -156,8 +194,11 @@ export function OwnerBookingsList({
         <span
           className="num owner-booking-price"
           title={
-            booking.seriesBookings
-              ? 'Tổng giá trị các buổi, kể cả buổi đã hủy hoặc từ chối'
+            booking.seriesBookings && booking.seriesBookings.length > 0
+              ? tx(
+                  'Tổng giá trị các buổi, kể cả buổi đã hủy hoặc từ chối',
+                  'Total value of all sessions, including cancelled or rejected ones',
+                )
               : undefined
           }
         >
@@ -208,6 +249,21 @@ export function OwnerBookingsList({
                 {tx('Xác nhận cả chuỗi', 'Confirm entire series')}
               </Button>
             )}
+          {onRejectSeries &&
+            booking.recurringSeriesId &&
+            (booking.seriesBookings
+              ? groupRejectable(booking)
+              : booking.status === 'PENDING' || booking.allowedActions.includes('REJECT')) && (
+              <Button
+                size="small"
+                danger
+                onClick={() => {
+                  if (booking.recurringSeriesId) onRejectSeries(booking.recurringSeriesId);
+                }}
+              >
+                {tx('Từ chối cả chuỗi', 'Reject series')}
+              </Button>
+            )}
         </div>
       ),
     },
@@ -221,7 +277,25 @@ export function OwnerBookingsList({
       title={tx('Chi tiết lịch cố định', 'Recurring booking details')}
       open={Boolean(openSeriesId)}
       onCancel={() => setOpenSeriesId(null)}
-      footer={<Button onClick={() => setOpenSeriesId(null)}>{tx('Đóng', 'Close')}</Button>}
+      footer={
+        <>
+          {onRejectSeries &&
+            selectedSeries?.recurringSeriesId &&
+            groupRejectable(selectedSeries) && (
+              <Button
+                danger
+                onClick={() => {
+                  const targetSeriesId = selectedSeries.recurringSeriesId;
+                  setOpenSeriesId(null);
+                  if (targetSeriesId) onRejectSeries(targetSeriesId);
+                }}
+              >
+                {tx('Từ chối cả chuỗi', 'Reject series')}
+              </Button>
+            )}
+          <Button onClick={() => setOpenSeriesId(null)}>{tx('Đóng', 'Close')}</Button>
+        </>
+      }
     >
       <p>{tx('Hiển thị tất cả buổi trong chuỗi, kể cả những buổi không khớp bộ lọc hiện tại.', 'All sessions in the series are shown, including sessions outside the current filters.')}</p>
       {selectedSeries?.seriesBookings?.map((item) => (
@@ -315,7 +389,7 @@ export function OwnerBookingsList({
               : ''
         }
         onRow={(booking) => ({
-          'aria-label': `Đơn ${booking.code}`,
+          'aria-label': tx(`Đơn ${booking.code}`, `Booking ${booking.code}`),
           'data-testid': `owner-booking-${booking.id}`,
         })}
       />

@@ -2,6 +2,7 @@ import {
   enumerateSlotStarts,
   isSlotAligned,
   isWeekendDay,
+  MAX_QUOTE_HOURS,
   toVnParts,
   type DayType,
   type PriceBreakdownItem,
@@ -49,10 +50,16 @@ export function priceForSlot(
   };
 }
 
-/** Tổng giá đơn [startAt, endAt). Ném InvalidPriceRangeError nếu end <= start hoặc không chia hết 60'. */
+/** Tổng giá đơn [startAt, endAt). Ném InvalidPriceRangeError nếu end <= start, vượt MAX_QUOTE_HOURS hoặc không chia hết 60'. */
 export function calculatePrice(pricing: PricingInput, startAt: Date, endAt: Date): PriceQuote {
-  if (endAt.getTime() <= startAt.getTime()) {
+  const startMs = startAt.getTime();
+  const endMs = endAt.getTime();
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
     throw new InvalidPriceRangeError('Thời gian kết thúc phải sau thời gian bắt đầu');
+  }
+
+  if (endMs - startMs > MAX_QUOTE_HOURS * 3_600_000) {
+    throw new InvalidPriceRangeError(`Khoảng thời gian báo giá tối đa ${MAX_QUOTE_HOURS} giờ`);
   }
 
   if (!isSlotAligned(startAt) || !isSlotAligned(endAt)) {

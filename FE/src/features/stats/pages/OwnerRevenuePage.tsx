@@ -1,12 +1,13 @@
-import { Alert, Button, DatePicker, Empty, Select, Skeleton } from 'antd';
-import { DownloadOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Alert, Button, DatePicker, Empty, Select, Skeleton, Space } from 'antd';
+import { BankOutlined, DownloadOutlined, ReloadOutlined } from '@ant-design/icons';
 import { addDaysToDateStr, toVnParts, type RevenuePoint } from '@sango/shared';
 import { skipToken } from '@reduxjs/toolkit/query';
 import dayjs from 'dayjs';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { getErrorMessage } from '@/common/api/errors';
 import { useAppSelector } from '@/app/hooks';
-import { useLanguage } from '@/common/contexts/LanguageContext';
+import { useLanguage, type Language } from '@/common/contexts/LanguageContext';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { formatCurrency, formatDate } from '@/common/utils/format';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -14,25 +15,30 @@ import { Section } from '@/components/layout/Section';
 import { useListOwnerVenuesQuery } from '@/features/owner-venues';
 import { selectCurrentUser } from '@/features/auth/model/authSlice';
 import { useGetRevenueQuery } from '../api/statsApi';
-import { useGetOwnerPaymentSettingsQuery } from '../api/paymentSettingsApi';
+import {
+  useGetBankHubStatusQuery,
+  useGetOwnerPaymentSettingsQuery,
+} from '../api/paymentSettingsApi';
 import OwnerPaymentSettings from '../components/OwnerPaymentSettings';
 import styles from './OwnerRevenuePage.module.css';
 
 const RevenueChart = lazy(() => import('../components/RevenueChart'));
 type Preset = 'week' | '30days' | 'month' | 'previous' | 'custom';
 
-function downloadReport(points: RevenuePoint[], from: string, to: string) {
+function downloadReport(points: RevenuePoint[], from: string, to: string, language: Language) {
+  const header =
+    language === 'en' ? ['Play date', 'Bookings', 'Revenue'] : ['Ngày chơi', 'Số đơn', 'Doanh thu'];
   const rows = [
-    ['Ngày chơi', 'Số đơn', 'Doanh thu'],
+    header,
     ...points.map((p) => [p.period, String(p.bookingCount), String(p.revenue)]),
   ];
   const csv = '\ufeff' + rows.map((row) => row.join(',')).join('\r\n');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = `doanh-thu-${from}-${to}.csv`;
+  link.download = language === 'en' ? `revenue-${from}-${to}.csv` : `doanh-thu-${from}-${to}.csv`;
   link.click();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 const formatPercentVi = new Intl.NumberFormat('vi-VN', { style: 'percent', maximumFractionDigits: 1 });
@@ -92,15 +98,25 @@ function MonthComparison({ revenue, previousRevenue }: { revenue: number; previo
 }
 
 export default function OwnerRevenuePage() {
-  const { tx } = useLanguage();
+  const { language, tx } = useLanguage();
   useDocumentTitle(tx('Doanh thu', 'Revenue'));
+  const [searchParams] = useSearchParams();
+  const bankhubReturn = searchParams.get('bankhub');
   const today = toVnParts(new Date()).dateStr;
   const [view, setView] = useState<Preset>('week');
   const [venueId, setVenueId] = useState<string>();
   const [custom, setCustom] = useState<[string, string]>([addDaysToDateStr(today, -6), today]);
-  const [editingPayment, setEditingPayment] = useState(false);
+  const [editingPayment, setEditingPayment] = useState(() => Boolean(bankhubReturn));
   const ownerId = useAppSelector(selectCurrentUser)?.id;
   const payment = useGetOwnerPaymentSettingsQuery(ownerId ?? skipToken);
+  const bankHub = useGetBankHubStatusQuery(ownerId ?? skipToken);
+
+  useEffect(() => {
+    if (!bankhubReturn) return;
+    queueMicrotask(() => setEditingPayment(true));
+  }, [bankhubReturn]);
+  const showPaymentSettings = editingPayment || Boolean(bankhubReturn);
+
   const month = view === 'month' ? monthToDate(today) : null;
   const monthStart = `${today.slice(0, 7)}-01`;
   const previousEnd = addDaysToDateStr(monthStart, -1);
@@ -129,63 +145,85 @@ export default function OwnerRevenuePage() {
   const points = currentData?.points ?? [];
   const totalRevenue = points.reduce((sum, point) => sum + point.revenue, 0);
   const totalBookings = points.reduce((sum, point) => sum + point.bookingCount, 0);
+  const numberLocale = language === 'en' ? 'en-US' : 'vi-VN';
   const updated = fulfilledTimeStamp
-    ? new Intl.DateTimeFormat('vi-VN', {
+    ? new Intl.DateTimeFormat(numberLocale, {
         timeZone: 'Asia/Ho_Chi_Minh',
         hour: '2-digit',
         minute: '2-digit',
       }).format(fulfilledTimeStamp)
     : '–';
 
-  if (editingPayment)
+  if (showPaymentSettings)
     return (
       <div className={styles.settingsPage}>
         <Button type="link" onClick={() => setEditingPayment(false)}>
-          Doanh thu / Thanh toán
+          {tx('Doanh thu / Thanh toán', 'Revenue / Payment')}
         </Button>
         <PageHeader
-          title="Thông tin nhận tiền"
-          description="Khách sẽ thấy thông tin này khi chuyển khoản đặt sân."
+          title={tx('Thông tin nhận tiền', 'Payout details')}
+          description={tx(
+            'Khách sẽ thấy thông tin này khi chuyển khoản đặt sân.',
+            'Customers will see these details when paying by bank transfer.',
+          )}
         />
-        <OwnerPaymentSettings onCancel={() => setEditingPayment(false)} onSaved={() => setEditingPayment(false)} />
+        <OwnerPaymentSettings
+          onCancel={() => setEditingPayment(false)}
+          onSaved={() => {
+            if (!(bankHub.currentData?.mode && !bankHub.currentData.linked)) {
+              setEditingPayment(false);
+            }
+          }}
+        />
       </div>
     );
 
   return (
     <div className={styles.page}>
       <PageHeader
-        title="Doanh thu"
-        description="Theo dõi doanh thu và số đơn đã hoàn thành của các sân."
+        title={tx('Doanh thu', 'Revenue')}
+        description={tx(
+          'Theo dõi doanh thu và số đơn đã hoàn thành của các sân.',
+          'Track revenue and completed bookings across your venues.',
+        )}
         extra={
-          <Button
-            icon={<DownloadOutlined />}
-            disabled={!currentData || isError}
-            onClick={() => downloadReport(points, from, to)}
-          >
-            Xuất CSV
-          </Button>
+          <Space orientation="horizontal" wrap>
+            <Button
+              icon={<BankOutlined aria-hidden="true" />}
+              onClick={() => setEditingPayment(true)}
+            >
+              {tx('Cài đặt thanh toán', 'Payment settings')}
+            </Button>
+            <Button
+              icon={<DownloadOutlined />}
+              disabled={!currentData || isError}
+              onClick={() => downloadReport(points, from, to, language)}
+            >
+              {tx('Xuất CSV', 'Export CSV')}
+            </Button>
+          </Space>
         }
       />
       <div className={styles.venueFilter}>
         <Select
-          aria-label="Chọn cụm sân"
+          aria-label={tx('Chọn cụm sân', 'Select venue')}
           value={venueId ?? ''}
           onChange={(value) => setVenueId(value || undefined)}
           options={[
-            { value: '', label: 'Tất cả sân' },
+            { value: '', label: tx('Tất cả sân', 'All venues') },
             ...(venues.data ?? []).map((venue) => ({ value: venue.id, label: venue.name })),
           ]}
         />
       </div>
       <div className={styles.toolbar}>
         <div className={styles.range}>
-          <div className={styles.rangeButtons} role="group" aria-label="Khoảng thời gian">
+          <div className={styles.rangeButtons} role="group" aria-label={tx('Khoảng thời gian', 'Date range')}>
             {(
               [
-                ['week', '7 ngày'],
-                ['30days', '30 ngày'],
-                ['month', 'Tháng này'],
-                ['previous', 'Tháng trước'],
+                ['week', tx('7 ngày', '7 days')],
+                ['30days', tx('30 ngày', '30 days')],
+                ['month', tx('Tháng này', 'This month')],
+                ['previous', tx('Tháng trước', 'Last month')],
               ] as const
             ).map(([key, label]) => (
               <Button
@@ -199,7 +237,7 @@ export default function OwnerRevenuePage() {
             ))}
           </div>
           <DatePicker.RangePicker
-            aria-label="Khoảng ngày doanh thu"
+            aria-label={tx('Khoảng ngày doanh thu', 'Revenue date range')}
             value={[dayjs(from), dayjs(to)]}
             format="DD/MM/YYYY"
             allowClear={false}
@@ -216,9 +254,9 @@ export default function OwnerRevenuePage() {
           />
         </div>
         <div className={styles.actions}>
-          <span>Cập nhật lúc {updated}</span>
+          <span>{tx(`Cập nhật lúc ${updated}`, `Updated at ${updated}`)}</span>
           <Button icon={<ReloadOutlined />} loading={isFetching} onClick={() => void refetch()}>
-            Làm mới
+            {tx('Làm mới', 'Refresh')}
           </Button>
         </div>
       </div>
@@ -226,8 +264,8 @@ export default function OwnerRevenuePage() {
         <Alert
           type="error"
           showIcon
-          title={getErrorMessage(error)}
-          action={<Button onClick={() => void refetch()}>Thử lại</Button>}
+          title={getErrorMessage(error, language)}
+          action={<Button onClick={() => void refetch()}>{tx('Thử lại', 'Retry')}</Button>}
         />
       ) : !currentData ? (
         <Skeleton active paragraph={{ rows: 8 }} />
@@ -235,31 +273,31 @@ export default function OwnerRevenuePage() {
         <>
           <dl className={styles.totals}>
             <div>
-              <dt>Doanh thu đã ghi nhận</dt>
+              <dt>{tx('Doanh thu đã ghi nhận', 'Recorded revenue')}</dt>
               <dd>
                 {formatCurrency(totalRevenue)}
-                <span>Tính theo ngày chơi trong kỳ</span>
+                <span>{tx('Tính theo ngày chơi trong kỳ', 'Based on play dates in this period')}</span>
               </dd>
             </div>
             <div>
-              <dt>Đơn hoàn thành</dt>
+              <dt>{tx('Đơn hoàn thành', 'Completed bookings')}</dt>
               <dd>
-                {totalBookings.toLocaleString('vi-VN')}
-                <span>Trong khoảng thời gian đã chọn</span>
+                {totalBookings.toLocaleString(numberLocale)}
+                <span>{tx('Trong khoảng thời gian đã chọn', 'Within the selected date range')}</span>
               </dd>
             </div>
             <div>
-              <dt>Giá trị trung bình / đơn</dt>
+              <dt>{tx('Giá trị trung bình / đơn', 'Average value / booking')}</dt>
               <dd>
                 {formatCurrency(totalBookings ? Math.round(totalRevenue / totalBookings) : 0)}
-                <span>Doanh thu / số đơn</span>
+                <span>{tx('Doanh thu / số đơn', 'Revenue / bookings')}</span>
               </dd>
             </div>
             <div>
-              <dt>Doanh thu dự kiến</dt>
+              <dt>{tx('Doanh thu dự kiến', 'Expected revenue')}</dt>
               <dd>
                 {formatCurrency(currentData.expectedRevenue)}
-                <span>Từ tất cả đơn đã xác nhận sắp tới</span>
+                <span>{tx('Từ tất cả đơn đã xác nhận sắp tới', 'From all upcoming confirmed bookings')}</span>
               </dd>
             </div>
           </dl>
@@ -279,7 +317,7 @@ export default function OwnerRevenuePage() {
             </Section>
           )}
           <div className={styles.breakdown}>
-            <Section title="Xu hướng doanh thu" className={styles.report}>
+            <Section title={tx('Xu hướng doanh thu', 'Revenue trend')} className={styles.report}>
               {totalRevenue > 0 ? (
                 <Suspense fallback={<Skeleton active />}>
                   <RevenueChart points={points} />
@@ -287,18 +325,21 @@ export default function OwnerRevenuePage() {
               ) : (
                 <Empty
                   image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description="Chưa ghi nhận doanh thu trong khoảng này."
+                  description={tx(
+                    'Chưa ghi nhận doanh thu trong khoảng này.',
+                    'No revenue recorded in this period.',
+                  )}
                 />
               )}
             </Section>
-            <Section title="Chi tiết theo ngày" className={styles.report}>
+            <Section title={tx('Chi tiết theo ngày', 'Daily breakdown')} className={styles.report}>
               <div className={styles.tableWrap}>
-                <table className={styles.dailyRevenue} aria-label="Doanh thu từng ngày">
+                <table className={styles.dailyRevenue} aria-label={tx('Doanh thu từng ngày', 'Daily revenue')}>
                   <thead>
                     <tr>
-                      <th scope="col">Ngày chơi</th>
-                      <th scope="col">Số đơn</th>
-                      <th scope="col">Doanh thu</th>
+                      <th scope="col">{tx('Ngày chơi', 'Play date')}</th>
+                      <th scope="col">{tx('Số đơn', 'Bookings')}</th>
+                      <th scope="col">{tx('Doanh thu', 'Revenue')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -307,15 +348,15 @@ export default function OwnerRevenuePage() {
                         <th scope="row">
                           <time dateTime={point.period}>{formatDate(point.period)}</time>
                         </th>
-                        <td>{point.bookingCount.toLocaleString('vi-VN')}</td>
+                        <td>{point.bookingCount.toLocaleString(numberLocale)}</td>
                         <td>{formatCurrency(point.revenue)}</td>
                       </tr>
                     ))}
                   </tbody>
                   <tfoot>
                     <tr>
-                      <th scope="row">Tổng</th>
-                      <td>{totalBookings.toLocaleString('vi-VN')}</td>
+                      <th scope="row">{tx('Tổng', 'Total')}</th>
+                      <td>{totalBookings.toLocaleString(numberLocale)}</td>
                       <td>{formatCurrency(totalRevenue)}</td>
                     </tr>
                   </tfoot>
@@ -328,12 +369,18 @@ export default function OwnerRevenuePage() {
       <div className={styles.paymentBar}>
         <span>
           {payment.currentData
-            ? `Nhận tiền qua ${payment.currentData.bankName} · ${payment.currentData.accountNumber}. `
+            ? tx(
+                `Nhận tiền qua ${payment.currentData.bankName} · ${payment.currentData.accountNumber}. `,
+                `Receiving via ${payment.currentData.bankName} · ${payment.currentData.accountNumber}. `,
+              )
             : ''}
-          Thông tin chuyển khoản được quản lý trong phần cài đặt.
+          {tx(
+            'Thông tin chuyển khoản được quản lý trong phần cài đặt.',
+            'Bank transfer details are managed in payment settings.',
+          )}
         </span>
         <Button type="link" onClick={() => setEditingPayment(true)}>
-          Mở cài đặt thanh toán
+          {tx('Mở cài đặt thanh toán', 'Open payment settings')}
         </Button>
       </div>
     </div>
