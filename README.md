@@ -49,6 +49,18 @@ npm test
 npm run build
 ```
 
+## Hiệu năng Lighthouse
+
+Hai ảnh chụp Lighthouse Scoring Calculator ở chế độ Desktop.
+
+**54 điểm**
+
+![Lighthouse Scoring Calculator ở chế độ Desktop, 54 điểm](1796798825625_2232913128932591711_g8204770310648891006_e5c2d320270c84009812dd41940c03e9.jpg)
+
+**95 điểm**
+
+![Lighthouse Scoring Calculator ở chế độ Desktop, 95 điểm](1796809638785_5212553984870528245_g8204770310648891006_3bacdb5427b7db95d1f8fb01e0443308.jpg)
+
 ## Cấu trúc
 
 - `shared/src`: constants (bao gồm danh sách ngân hàng/BIN VietQR, trạng thái đơn/hoàn tiền), DTO, Zod schemas, máy trạng thái đơn, tiện ích giờ Việt Nam.

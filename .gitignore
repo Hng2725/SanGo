@@ -15,11 +15,14 @@ build/
 .stylelintcache
 .prettiercache
 
-# Test output (keep source tests and report screenshots in docs/)
+# Test output
 coverage/
 .nyc_output/
 playwright-report/
 test-results/
+
+# Local project documentation
+/docs/
 
 # Local environment and private credentials
 .env
