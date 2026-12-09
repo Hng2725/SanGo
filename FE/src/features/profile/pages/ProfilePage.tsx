@@ -3,7 +3,13 @@ import { Alert, App, Avatar, Button, Form, Input } from 'antd';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { changePasswordSchema, updateProfileSchema, type UpdateProfileInput } from '@sango/shared';
+import {
+  changePasswordSchema,
+  isApiErrorBody,
+  updateProfileSchema,
+  type UpdateProfileInput,
+  type ValidationIssue,
+} from '@sango/shared';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { getErrorCode, getErrorMessage } from '@/common/api/errors';
 import { useLanguage } from '@/common/contexts/LanguageContext';
@@ -16,6 +22,24 @@ import { PasswordRequirements } from '@/components/forms/PasswordRequirements';
 import { StatusDot } from '@/components/feedback/StatusDot';
 import { selectCurrentUser, userUpdated } from '@/features/auth/model/authSlice';
 import { useChangePasswordMutation, useUpdateProfileMutation } from '../api/profileApi';
+
+function extractValidationIssues(error: unknown): ValidationIssue[] {
+  const body = isApiErrorBody(error)
+    ? error
+    : typeof error === 'object' && error !== null && 'data' in error && isApiErrorBody(error.data)
+      ? error.data
+      : null;
+  if (!body || !Array.isArray(body.details)) return [];
+  return body.details.filter(
+    (item): item is ValidationIssue =>
+      typeof item === 'object' &&
+      item !== null &&
+      'path' in item &&
+      'message' in item &&
+      typeof item.path === 'string' &&
+      typeof item.message === 'string',
+  );
+}
 
 function createPasswordFormSchema(requiredMessage: string, mismatchMessage: string) {
   return changePasswordSchema
@@ -70,12 +94,32 @@ export default function ProfilePage() {
       message.success(tx('Đã đổi mật khẩu', 'Password changed'));
     } catch (error) {
       if (getErrorCode(error) === 'VALIDATION_ERROR') {
-        password.setError('currentPassword', {
-          message: tx('Mật khẩu hiện tại chưa đúng.', 'Current password is incorrect.'),
-        });
+        for (const issue of extractValidationIssues(error)) {
+          if (issue.path === 'currentPassword') {
+            password.setError('currentPassword', {
+              message:
+                language === 'en'
+                  ? 'Current password is incorrect.'
+                  : issue.message || 'Mật khẩu hiện tại chưa đúng.',
+            });
+          } else if (issue.path === 'newPassword') {
+            password.setError('newPassword', {
+              message:
+                language === 'en'
+                  ? getErrorMessage(error, 'en')
+                  : issue.message || 'Mật khẩu mới chưa hợp lệ.',
+            });
+          }
+        }
       }
     }
   });
+
+  const hasPasswordFieldError =
+    getErrorCode(changeState.error) === 'VALIDATION_ERROR' &&
+    extractValidationIssues(changeState.error).some(
+      (issue) => issue.path === 'currentPassword' || issue.path === 'newPassword',
+    );
 
   if (!user) return null;
   return (
@@ -131,7 +175,7 @@ export default function ProfilePage() {
                 label={tx('Số điện thoại', 'Phone number')}
               />
               {updateState.error && (
-                <Alert type="error" message={getErrorMessage(updateState.error, language)} />
+                <Alert type="error" title={getErrorMessage(updateState.error, language)} />
               )}
               <Button
                 type="primary"
@@ -161,8 +205,8 @@ export default function ProfilePage() {
                 name="confirmPassword"
                 label={tx('Nhập lại mật khẩu', 'Confirm password')}
               />
-              {changeState.error && getErrorCode(changeState.error) !== 'VALIDATION_ERROR' && (
-                <Alert type="error" message={getErrorMessage(changeState.error, language)} />
+              {changeState.error && !hasPasswordFieldError && (
+                <Alert type="error" title={getErrorMessage(changeState.error, language)} />
               )}
               <Button type="primary" htmlType="submit" loading={changeState.isLoading}>
                 {tx('Đổi mật khẩu', 'Change password')}

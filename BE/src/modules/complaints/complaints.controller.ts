@@ -32,6 +32,7 @@ import {
 } from '@sango/shared';
 import { CurrentUser, Roles } from '../../common/decorators/auth.decorators';
 import { ZodBody, ZodParam, ZodQuery } from '../../common/decorators/zod.decorators';
+import { RateLimit } from '../../common/guards/rate-limit.guard';
 import { ComplaintsService } from './complaints.service';
 
 @Controller()
@@ -40,6 +41,7 @@ export class ComplaintsController {
 
   @Post('complaints/attachments')
   @Roles('CUSTOMER')
+  @RateLimit(20, 3600)
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { files: 1, fileSize: MAX_COMPLAINT_VIDEO_BYTES + 1 },
@@ -87,6 +89,7 @@ export class ComplaintsController {
 
   @Post('complaints')
   @Roles('CUSTOMER')
+  @RateLimit(5, 3600)
   @HttpCode(HttpStatus.CREATED)
   create(
     @CurrentUser() user: AuthUser,

@@ -1,17 +1,33 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { AuthResponse, UserDto } from '@sango/shared';
+import { getErrorCode } from '@/common/api/errors';
 import { authApi } from '../api/authApi';
 import type { RootState } from '@/app/store';
+
 interface AuthState {
   user: UserDto | null;
   accessToken: string | null;
   status: 'idle' | 'loading' | 'authenticated' | 'unauthenticated';
   signedOutManually?: boolean;
 }
+
 const initialState: AuthState = { user: null, accessToken: null, status: 'idle' };
-export const bootstrapAuth = createAsyncThunk<AuthResponse | null, void, { state: { auth: AuthState } }>(
+
+function isAuthRejectionError(error: unknown): boolean {
+  if (getErrorCode(error) === 'ACCOUNT_LOCKED') return true;
+  if (typeof error === 'object' && error !== null && 'status' in error) {
+    return error.status === 401;
+  }
+  return false;
+}
+
+export const bootstrapAuth = createAsyncThunk<
+  AuthResponse | null,
+  void,
+  { state: { auth: AuthState }; rejectValue: 'rejected' | 'transient' }
+>(
   'auth/bootstrap',
-  async (_, { dispatch }) => {
+  async (_, { dispatch, rejectWithValue }) => {
     const accessToken = localStorage.getItem('sango.token');
     if (!accessToken) return null;
     dispatch(tokenRestored(accessToken));
@@ -20,18 +36,30 @@ export const bootstrapAuth = createAsyncThunk<AuthResponse | null, void, { state
         authApi.endpoints.me.initiate(undefined, { forceRefetch: true, subscribe: false }),
       ).unwrap();
       return { user, accessToken };
-    } catch {
-      return null;
+    } catch (error) {
+      if (isAuthRejectionError(error)) {
+        dispatch(loggedOut());
+        return rejectWithValue('rejected');
+      }
+      // Keep sango.token intact on transient network errors (FETCH_ERROR) or 5xx responses.
+      return rejectWithValue('transient');
     }
   },
   { condition: (_, { getState }) => getState().auth.status === 'idle' },
 );
+
 const slice = createSlice({
   name: 'auth',
   initialState,
   reducers: {
     tokenRestored(state, action: PayloadAction<string>) {
       if (state.status === 'loading') state.accessToken = action.payload;
+    },
+    sessionSyncRequested(state) {
+      state.user = null;
+      state.accessToken = null;
+      state.status = 'idle';
+      delete state.signedOutManually;
     },
     credentialsReceived(state, action: PayloadAction<AuthResponse>) {
       state.user = action.payload.user;
@@ -63,8 +91,12 @@ const slice = createSlice({
         state.accessToken = action.payload?.accessToken ?? null;
         state.status = action.payload ? 'authenticated' : 'unauthenticated';
       })
-      .addCase(bootstrapAuth.rejected, (state) => {
+      .addCase(bootstrapAuth.rejected, (state, action) => {
         if (state.status !== 'loading') return;
+        if (action.payload === 'transient') {
+          state.status = 'unauthenticated';
+          return;
+        }
         state.user = null;
         state.accessToken = null;
         state.status = 'unauthenticated';
@@ -75,8 +107,9 @@ const slice = createSlice({
         }
       }),
 });
+
 const { tokenRestored } = slice.actions;
-export const { credentialsReceived, loggedOut, userUpdated } = slice.actions;
+export const { credentialsReceived, loggedOut, sessionSyncRequested, userUpdated } = slice.actions;
 export const selectCurrentUser = (state: RootState) => state.auth.user;
 export const selectIsAuthenticated = (state: RootState) => state.auth.status === 'authenticated';
 export const selectAuthStatus = (state: RootState) => state.auth.status;

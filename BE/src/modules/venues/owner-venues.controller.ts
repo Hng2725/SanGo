@@ -59,7 +59,7 @@ const VenueImageUpload = FilesInterceptor('images', MAX_VENUE_IMAGES, {
   limits: {
     files: MAX_VENUE_IMAGES,
     fileSize: MAX_VENUE_IMAGE_BYTES + 1,
-    fields: 1,
+    fields: 10,
     fieldSize: 64 * 1024,
   },
 });

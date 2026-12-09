@@ -13,7 +13,8 @@ export interface EvaluateCancellationInput {
   startAt: Date;
   now: Date;
   cancelBeforeHours: number;
-  actor: 'CUSTOMER' | 'ADMIN';
+  actor: 'CUSTOMER' | 'OWNER' | 'ADMIN';
+  isPaid?: boolean;
 }
 
 export function getCancelDeadline(startAt: Date, cancelBeforeHours: number): Date {
@@ -21,23 +22,32 @@ export function getCancelDeadline(startAt: Date, cancelBeforeHours: number): Dat
 }
 
 export function evaluateCancellation(input: EvaluateCancellationInput): CancellationDecision {
-  const { status, startAt, now, cancelBeforeHours, actor } = input;
+  const { status, startAt, now, cancelBeforeHours, actor, isPaid = false } = input;
 
   if (status !== 'PENDING' && status !== 'CONFIRMED') {
     return { allowed: false, reason: 'INVALID_STATUS', deadline: null };
   }
 
-  const deadline = status === 'CONFIRMED' ? getCancelDeadline(startAt, cancelBeforeHours) : null;
-
-  if (now.getTime() >= startAt.getTime()) {
-    return { allowed: false, reason: 'ALREADY_STARTED', deadline };
+  if (actor === 'OWNER' && status !== 'CONFIRMED') {
+    return { allowed: false, reason: 'INVALID_STATUS', deadline: null };
   }
+
+  const requiresDeadline = status === 'CONFIRMED' || (status === 'PENDING' && isPaid);
+  const deadline = requiresDeadline ? getCancelDeadline(startAt, cancelBeforeHours) : null;
 
   if (actor === 'ADMIN') {
     return { allowed: true, deadline };
   }
 
-  if (status === 'PENDING') {
+  if (now.getTime() >= startAt.getTime()) {
+    return { allowed: false, reason: 'ALREADY_STARTED', deadline };
+  }
+
+  if (actor === 'OWNER') {
+    return { allowed: true, deadline };
+  }
+
+  if (!requiresDeadline) {
     return { allowed: true, deadline: null };
   }
 

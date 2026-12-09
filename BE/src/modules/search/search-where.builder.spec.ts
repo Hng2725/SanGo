@@ -11,10 +11,11 @@ const BASE_QUERY: SearchVenuesQuery = {
 const NOW = new Date('2026-11-26T04:00:00.000Z'); // 11:00 VN
 
 describe('buildSearchWhere', () => {
-  it('TC1: không có bộ lọc → chỉ lọc status ACTIVE và courts.some isActive', () => {
+  it('TC1: không có bộ lọc → lọc status ACTIVE, owner ACTIVE+APPROVED và courts.some isActive', () => {
     const result = buildSearchWhere(BASE_QUERY, NOW);
 
     expect(result.status).toBe('ACTIVE');
+    expect(result.owner).toEqual({ status: 'ACTIVE', ownerStatus: 'APPROVED' });
     expect(result.courts).toEqual({ some: { isActive: true } });
     expect(result.OR).toBeUndefined();
     expect(result.city).toBeUndefined();
@@ -119,5 +120,34 @@ describe('buildSearchWhere', () => {
       { dayOfWeek: 1, openMinute: { lte: 0 }, closeMinute: { gte: 120 } },
       { dayOfWeek: 0, openMinute: { lte: 1440 }, closeMinute: { gte: 1560 } },
     ]);
+  });
+
+  it('returns impossible filter when date+from+to is in the past (fromUtc <= now)', () => {
+    // NOW = 2026-11-26T04:00:00Z = 11:00 VN
+    expect(
+      buildSearchWhere({ ...BASE_QUERY, date: '2026-11-26', from: '10:00', to: '11:00' }, NOW),
+    ).toEqual({ id: { in: [] } });
+    expect(
+      buildSearchWhere({ ...BASE_QUERY, date: '2026-11-26', from: '11:00', to: '12:00' }, NOW),
+    ).toEqual({ id: { in: [] } });
+  });
+
+  it('supports to = 24:00 as minute 1440', () => {
+    const result = buildSearchWhere(
+      { ...BASE_QUERY, date: '2026-11-27', from: '22:00', to: '24:00' },
+      NOW,
+    );
+    expect(result.openingHours?.some?.OR).toEqual([
+      { dayOfWeek: 5, openMinute: { lte: 1320 }, closeMinute: { gte: 1440 } },
+      { dayOfWeek: 4, openMinute: { lte: 2760 }, closeMinute: { gte: 2880 } },
+    ]);
+  });
+
+  it('filters open venues on dayOfWeek when date is provided without from/to', () => {
+    // 2026-11-27 is Friday (dayOfWeek = 5)
+    const result = buildSearchWhere({ ...BASE_QUERY, date: '2026-11-27' }, NOW);
+    expect(result.openingHours).toEqual({
+      some: { dayOfWeek: 5, isClosed: false },
+    });
   });
 });

@@ -19,7 +19,17 @@ export const reviewsApi = baseApi.injectEndpoints({
       query: ({ id, input }) => ({ url: `/owner/reviews/${id}/reply`, method: 'PATCH', body: input }),
       invalidatesTags: ['Review', 'Booking'],
     }),
+    adminDeleteReview: build.mutation<void, string>({
+      query: (id) => ({ url: `/admin/reviews/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['Review', 'Venue'],
+    }),
   }),
 });
 
-export const { useGetVenueReviewsQuery, useCreateReviewMutation, useGetOwnerReviewsQuery, useReplyReviewMutation } = reviewsApi;
+export const {
+  useGetVenueReviewsQuery,
+  useCreateReviewMutation,
+  useGetOwnerReviewsQuery,
+  useReplyReviewMutation,
+  useAdminDeleteReviewMutation,
+} = reviewsApi;

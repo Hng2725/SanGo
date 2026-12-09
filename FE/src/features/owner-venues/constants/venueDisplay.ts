@@ -20,5 +20,16 @@ const buildSvgDataUri = (width: number, height: number, label: string) =>
       `</svg>`,
   )}`;
 
+const buildBrokenImageSvgDataUri = (width: number, height: number) =>
+  `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 100 100">` +
+      `<rect width="100" height="100" fill="#e8f1ec"/>` +
+      `<rect x="14" y="20" width="72" height="60" rx="8" fill="none" stroke="#1e7a4f" stroke-opacity="0.45" stroke-width="3"/>` +
+      `<circle cx="36" cy="40" r="6" fill="#1e7a4f" fill-opacity="0.45"/>` +
+      `<path d="M22 72 L44 50 L58 62 L68 52 L78 72 Z" fill="#1e7a4f" fill-opacity="0.3"/>` +
+      `<line x1="20" y1="20" x2="80" y2="80" stroke="#1e7a4f" stroke-opacity="0.65" stroke-width="3" stroke-linecap="round"/>` +
+      `</svg>`,
+  )}`;
+
 export const VENUE_PLACEHOLDER_IMAGE = buildSvgDataUri(800, 500, 'SanGo');
-export const IMAGE_ERROR_FALLBACK = buildSvgDataUri(100, 100, 'Lỗi ảnh');
+export const IMAGE_ERROR_FALLBACK = buildBrokenImageSvgDataUri(100, 100);

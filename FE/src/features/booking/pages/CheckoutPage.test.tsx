@@ -8,7 +8,7 @@ import { server } from '@/test/msw/server';
 import { Provider } from 'react-redux';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { makeStore } from '@/app/store';
-import { draftStarted, holdAttached } from '../model/bookingDraftSlice';
+import { draftStarted, holdAttached, paymentSessionSaved } from '../model/bookingDraftSlice';
 import CheckoutPage from './CheckoutPage';
 
 const mockVenue = { id: 'v1', slug: 'san-abc', name: 'Sân ABC' };
@@ -148,7 +148,7 @@ describe('CheckoutPage', () => {
     fireEvent.change(phoneInput, { target: { value: '0912345678' } });
 
     fireEvent.click(screen.getByTestId('submit-booking'));
-    await userEvent.click(await screen.findByRole('button', { name: 'Gửi đơn đặt sân' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Xác nhận thanh toán' }));
 
     await waitFor(
       () => {
@@ -202,7 +202,7 @@ describe('CheckoutPage', () => {
     );
 
     await user.click(screen.getByTestId('submit-booking'));
-    await user.click(await screen.findByRole('button', { name: 'Gửi đơn đặt sân' }));
+    await user.click(await screen.findByRole('button', { name: 'Xác nhận thanh toán' }));
     expect(await screen.findByText('Booking Detail')).toBeInTheDocument();
     expect(orders).toBe(1);
     expect(releases).toBe(0);
@@ -270,7 +270,7 @@ describe('CheckoutPage', () => {
     expect(createBooking).not.toHaveBeenCalled();
   });
 
-  it('releases the hold exactly once when actually leaving checkout', async () => {
+  it('releases the hold exactly once and clears holdId when leaving checkout', async () => {
     const user = userEvent.setup();
     let releases = 0;
     server.use(
@@ -279,12 +279,89 @@ describe('CheckoutPage', () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    renderCheckout(storeWithHold(), true);
+    const store = storeWithHold();
+    renderCheckout(store, true);
     await screen.findByRole('cell', { name: '08:00 – 09:00' });
     expect(releases).toBe(0);
     await user.click(screen.getByTestId('choose-again'));
     expect(await screen.findByText('Venue Detail')).toBeInTheDocument();
     await waitFor(() => expect(releases).toBe(1));
+    expect(store.getState().bookingDraft.holdId).toBeNull();
+  });
+
+  it('redirects immediately to booking detail on mount when resumed paymentCode is already PAID', async () => {
+    const holdPaymentCalled = vi.fn();
+    server.use(
+      http.get('/api/payments/SGPAID0001', () =>
+        HttpResponse.json({
+          data: {
+            code: 'SGPAID0001',
+            status: 'PAID',
+            expiresAt: HOLD_EXPIRES,
+            bookingId: 'booking-paid-1',
+          },
+        }),
+      ),
+      http.post('/api/holds/:id/payment', () => {
+        holdPaymentCalled();
+        return HttpResponse.json({ data: { transfer: transferInfo, totalPrice: 125000 } });
+      }),
+    );
+
+    const store = storeWithHold();
+    store.dispatch(
+      paymentSessionSaved({
+        contact: { contactPhone: '0912345678' },
+        paymentCode: 'SGPAID0001',
+      }),
+    );
+
+    renderCheckout(store);
+    expect(await screen.findByText('Booking Detail')).toBeInTheDocument();
+    expect(holdPaymentCalled).not.toHaveBeenCalled();
+    expect(store.getState().bookingDraft.slots).toHaveLength(0);
+  });
+
+  it('shows REVIEW warning with code & failureReason and hides copy buttons in sandbox mode', async () => {
+    const user = userEvent.setup();
+    const code = 'SGREVIEW12345678';
+    server.use(
+      http.post('/api/holds/:id/payment', () =>
+        HttpResponse.json({
+          data: {
+            transfer: transferInfo,
+            totalPrice: 125000,
+            vietQr: {
+              code,
+              status: 'PENDING',
+              expiresAt: HOLD_EXPIRES,
+              automatic: true,
+              sandbox: true,
+              payload: 'sandbox-payload',
+            },
+          },
+        }),
+      ),
+      http.get(`/api/payments/${code}`, () =>
+        HttpResponse.json({
+          data: {
+            code,
+            status: 'REVIEW',
+            expiresAt: HOLD_EXPIRES,
+            failureReason: 'Số tiền chuyển khoản chưa khớp',
+          },
+        }),
+      ),
+    );
+
+    renderCheckout(storeWithHold());
+    await user.type(screen.getByPlaceholderText('0912345678'), '0912345678');
+    await user.click(screen.getByTestId('submit-booking'));
+
+    expect(await screen.findByText('Giao dịch cần chủ sân đối soát')).toBeVisible();
+    expect(screen.getByText('Số tiền chuyển khoản chưa khớp')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Sao chép số tài khoản' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sao chép số tiền' })).not.toBeInTheDocument();
   });
 
   it('explains an expired server hold and prevents retrying the stale hold', async () => {
@@ -307,7 +384,7 @@ describe('CheckoutPage', () => {
     renderCheckout(storeWithHold());
     await user.type(screen.getByPlaceholderText('0912345678'), '0912345678');
     await user.click(screen.getByTestId('submit-booking'));
-    await user.click(await screen.findByRole('button', { name: 'Gửi đơn đặt sân' }));
+    await user.click(await screen.findByRole('button', { name: 'Xác nhận thanh toán' }));
     await waitFor(() => expect(screen.getByTestId('hold-countdown')).toHaveTextContent(/đã hết/i));
     await user.click(screen.getByRole('button', { name: 'Quay lại' }));
     expect(screen.getByTestId('submit-booking')).toBeDisabled();
@@ -335,7 +412,7 @@ describe('CheckoutPage', () => {
     renderCheckout(storeWithHold());
     await user.type(screen.getByPlaceholderText('0912345678'), '0912345678');
     await user.click(screen.getByTestId('submit-booking'));
-    await user.click(await screen.findByRole('button', { name: 'Gửi đơn đặt sân' }));
+    await user.click(await screen.findByRole('button', { name: 'Xác nhận thanh toán' }));
     expect(await screen.findByText('Khung giờ trùng với lịch bảo trì')).toBeInTheDocument();
     expect(screen.queryByText(/vừa bị đặt bởi người khác/i)).not.toBeInTheDocument();
   });

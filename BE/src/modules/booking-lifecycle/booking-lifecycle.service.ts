@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import {
   InvalidTransitionError,
   assertTransition,
@@ -10,6 +10,7 @@ import {
   type BookingDetailDto,
   type BookingListItemDto,
   type BookingStatus,
+  type MarkRefundCompletedInput,
   type MyBookingsQuery,
   type OwnerBookingsQuery,
   type OwnerBookingGroupDto,
@@ -23,9 +24,16 @@ import { SlotLockService } from '../bookings/slot-lock.service';
 import { evaluateCancellation } from './cancellation-policy';
 import {
   bookingLifecycleInclude,
+  resolveBookingCancelBeforeHours,
   toBookingDetailDto,
   toBookingListItemDto,
 } from './booking-lifecycle.mapper';
+
+interface GroupedBookingPageRow {
+  recurringSeriesId: string | null;
+  singleId: string | null;
+  totalGroups: number;
+}
 
 export interface TransitionExtra {
   reason?: string;
@@ -119,12 +127,21 @@ export class BookingLifecycleService {
     }
 
     // Kiểm tra điều kiện thời gian và chính sách hủy
-    if (to === 'CONFIRMED' && booking.startAt.getTime() <= now.getTime()) {
-      throw new AppException(
-        HttpStatus.CONFLICT,
-        'INVALID_STATUS_TRANSITION',
-        'Không thể xác nhận đơn đã tới hoặc quá giờ chơi',
-      );
+    if (to === 'CONFIRMED') {
+      if (!booking.court.isActive || booking.court.venue.status !== 'ACTIVE') {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'SLOT_UNAVAILABLE',
+          'Không thể xác nhận đơn khi sân hoặc cụm sân đang ngừng hoạt động',
+        );
+      }
+      if (booking.startAt.getTime() <= now.getTime()) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'INVALID_STATUS_TRANSITION',
+          'Không thể xác nhận đơn đã tới hoặc quá giờ chơi',
+        );
+      }
     }
 
     if (to === 'COMPLETED' && booking.endAt.getTime() > now.getTime()) {
@@ -135,13 +152,33 @@ export class BookingLifecycleService {
       );
     }
 
-    if (to === 'CANCELLED' && (actor === 'CUSTOMER' || actor === 'ADMIN')) {
+    if (to === 'NO_SHOW' && booking.endAt.getTime() > now.getTime()) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'INVALID_STATUS_TRANSITION',
+        'Chỉ có thể đánh dấu khách không đến sau khi kết thúc giờ chơi',
+      );
+    }
+
+    if (to === 'CANCELLED' && actor === 'OWNER') {
+      const trimmedReason = extra?.reason?.trim() ?? '';
+      if (trimmedReason.length < 3) {
+        throw new AppException(
+          HttpStatus.BAD_REQUEST,
+          'VALIDATION_ERROR',
+          'Chủ sân hủy đơn cần nhập lý do tối thiểu 3 ký tự',
+        );
+      }
+    }
+
+    if (to === 'CANCELLED' && (actor === 'CUSTOMER' || actor === 'OWNER' || actor === 'ADMIN')) {
       const decision = evaluateCancellation({
         status: booking.status,
         startAt: booking.startAt,
         now,
-        cancelBeforeHours: booking.court.venue.cancelBeforeHours,
+        cancelBeforeHours: resolveBookingCancelBeforeHours(booking),
         actor,
+        isPaid: booking.payment?.paidAt != null,
       });
       if (!decision.allowed) {
         const message =
@@ -167,10 +204,22 @@ export class BookingLifecycleService {
       updateData.completedAt = now;
     } else if (to === 'CANCELLED') {
       updateData.cancelledAt = now;
-      updateData.cancelReason = extra?.reason ?? null;
+      updateData.cancelReason = extra?.reason?.trim() || null;
+      if (user?.role) {
+        updateData.cancelledByRole = user.role;
+      } else if (actor !== 'SYSTEM') {
+        updateData.cancelledByRole = actor;
+      }
     } else if (to === 'REJECTED') {
       updateData.rejectedAt = now;
-      updateData.rejectReason = extra?.reason ?? null;
+      updateData.rejectReason = extra?.reason?.trim() || null;
+    }
+
+    if ((to === 'CANCELLED' || to === 'REJECTED') && booking.payment?.paidAt != null) {
+      const paidCap = booking.payment.receivedAmount ?? booking.payment.amount;
+      updateData.refundStatus = 'PENDING';
+      updateData.refundAmount =
+        typeof paidCap === 'number' ? Math.min(booking.totalPrice, paidCap) : booking.totalPrice;
     }
 
     const result = await tx.booking.updateMany({
@@ -211,12 +260,71 @@ export class BookingLifecycleService {
   }
 
   cancel(bookingId: string, user: AuthUser, reason?: string): Promise<BookingDetailDto> {
-    const actor: BookingActor = user.role === 'ADMIN' ? 'ADMIN' : 'CUSTOMER';
+    const actor: BookingActor =
+      user.role === 'ADMIN' ? 'ADMIN' : user.role === 'OWNER' ? 'OWNER' : 'CUSTOMER';
     return this.transition(bookingId, 'CANCELLED', actor, user, { reason });
   }
 
   complete(bookingId: string, user: AuthUser): Promise<BookingDetailDto> {
     return this.transition(bookingId, 'COMPLETED', 'OWNER', user);
+  }
+
+  markNoShow(bookingId: string, user: AuthUser): Promise<BookingDetailDto> {
+    return this.transition(bookingId, 'NO_SHOW', 'OWNER', user);
+  }
+
+  async markRefundCompleted(
+    bookingId: string,
+    user: AuthUser,
+    input: MarkRefundCompletedInput,
+  ): Promise<BookingDetailDto> {
+    const now = new Date();
+    return this.prisma.$transaction(async (tx) => {
+      const booking = await tx.booking.findUnique({
+        where: { id: bookingId },
+        include: bookingLifecycleInclude,
+      });
+
+      if (!booking) {
+        throw new AppException(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Đơn đặt sân không tồn tại');
+      }
+      if (booking.court.venue.ownerId !== user.id) {
+        throw new AppException(
+          HttpStatus.FORBIDDEN,
+          'FORBIDDEN',
+          'Bạn không có quyền quản lý đơn đặt của sân này',
+        );
+      }
+      if (booking.refundStatus !== 'PENDING') {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'INVALID_STATUS_TRANSITION',
+          'Đơn đặt sân không ở trạng thái chờ hoàn tiền',
+        );
+      }
+
+      const result = await tx.booking.updateMany({
+        where: { id: bookingId, refundStatus: 'PENDING' },
+        data: {
+          refundStatus: 'COMPLETED',
+          refundedAt: now,
+          refundNote: input.refundNote?.trim() || null,
+        },
+      });
+      if (result.count === 0) {
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          'INVALID_STATUS_TRANSITION',
+          'Trạng thái hoàn tiền vừa được thay đổi, vui lòng tải lại',
+        );
+      }
+
+      const refreshed = await tx.booking.findUniqueOrThrow({
+        where: { id: bookingId },
+        include: bookingLifecycleInclude,
+      });
+      return toBookingDetailDto(refreshed, 'OWNER', now);
+    });
   }
 
   async getDetail(bookingId: string, user: AuthUser): Promise<BookingDetailDto> {
@@ -251,15 +359,22 @@ export class BookingLifecycleService {
   ): Promise<Paginated<BookingListItemDto>> {
     const now = new Date();
     const where: Prisma.BookingWhereInput = { customerId };
+    const hasExplicitStatus = Boolean(query.statuses?.length || query.status);
 
-    if (query.status) {
+    if (query.statuses?.length) {
+      where.status = { in: query.statuses };
+    } else if (query.status) {
       where.status = query.status;
-    } else if (query.upcoming === true) {
-      where.status = { in: ['PENDING', 'CONFIRMED'] };
+    }
+
+    if (query.upcoming === true) {
+      if (!hasExplicitStatus) {
+        where.status = { in: ['PENDING', 'CONFIRMED'] };
+      }
       where.endAt = { gt: now };
     } else if (query.upcoming === false) {
       where.OR = [
-        { status: { in: ['COMPLETED', 'CANCELLED', 'REJECTED'] } },
+        { status: { in: ['COMPLETED', 'NO_SHOW', 'CANCELLED', 'REJECTED'] } },
         { endAt: { lte: now } },
       ];
     }
@@ -289,6 +404,7 @@ export class BookingLifecycleService {
     query: OwnerBookingsQuery,
   ): Promise<Paginated<BookingListItemDto>> {
     const now = new Date();
+    const pageSize = Math.min(query.pageSize, 100);
     const where: Prisma.BookingWhereInput = {
       court: {
         venue: { ownerId },
@@ -311,10 +427,11 @@ export class BookingLifecycleService {
         { code: { contains: q, mode: 'insensitive' } },
         { contactPhone: { contains: q, mode: 'insensitive' } },
         { customer: { fullName: { contains: q, mode: 'insensitive' } } },
+        { walkInCustomerName: { contains: q, mode: 'insensitive' } },
       ];
     }
 
-    const { skip, take } = toSkipTake(query.page, query.pageSize);
+    const { skip, take } = toSkipTake(query.page, pageSize);
     const [items, total] = await Promise.all([
       this.prisma.booking.findMany({
         where,
@@ -330,7 +447,30 @@ export class BookingLifecycleService {
       items.map((item) => toBookingListItemDto(item, 'OWNER', now)),
       total,
       query.page,
-      query.pageSize,
+      pageSize,
+    );
+  }
+
+  private pickSeriesRepresentative(
+    members: readonly BookingListItemDto[],
+    now: Date,
+    filterStatus?: BookingStatus,
+  ): BookingListItemDto | undefined {
+    if (members.length === 0) return undefined;
+    const pool = filterStatus
+      ? members.filter((booking) => booking.status === filterStatus)
+      : members;
+    const candidates = pool.length > 0 ? pool : members;
+    const nowMs = now.getTime();
+    return (
+      candidates.find(
+        (booking) =>
+          (booking.status === 'PENDING' || booking.status === 'CONFIRMED') &&
+          (Date.parse(booking.endAt) > nowMs || booking.allowedActions.length > 0),
+      ) ??
+      candidates.find((booking) => booking.allowedActions.length > 0) ??
+      candidates.find((booking) => Date.parse(booking.endAt) > nowMs) ??
+      candidates[0]
     );
   }
 
@@ -338,71 +478,120 @@ export class BookingLifecycleService {
     ownerId: string,
     query: OwnerBookingsQuery,
   ): Promise<Paginated<OwnerBookingGroupDto>> {
-    const where: Prisma.BookingWhereInput = {
-      court: { venue: { ownerId }, ...(query.venueId ? { venueId: query.venueId } : {}) },
-      ...(query.courtId ? { courtId: query.courtId } : {}),
-      ...(query.status ? { status: query.status } : {}),
-      ...(query.from || query.to
-        ? {
-            startAt: {
-              ...(query.from ? { gte: vnDateMinuteToUtc(query.from, 0) } : {}),
-              ...(query.to ? { lt: vnDateMinuteToUtc(query.to, 1440) } : {}),
-            },
-          }
-        : {}),
-    };
+    const pageSize = Math.min(query.pageSize, 100);
+    const { skip, take } = toSkipTake(query.page, pageSize);
+
+    const conditions: Prisma.Sql[] = [Prisma.sql`v."ownerId" = ${ownerId}`];
+    if (query.venueId) {
+      conditions.push(Prisma.sql`c."venueId" = ${query.venueId}`);
+    }
+    if (query.courtId) {
+      conditions.push(Prisma.sql`b."courtId" = ${query.courtId}`);
+    }
+    if (query.status) {
+      conditions.push(Prisma.sql`b.status = ${query.status}::"BookingStatus"`);
+    }
+    if (query.from) {
+      conditions.push(Prisma.sql`b."startAt" >= ${vnDateMinuteToUtc(query.from, 0)}`);
+    }
+    if (query.to) {
+      conditions.push(Prisma.sql`b."startAt" < ${vnDateMinuteToUtc(query.to, 1440)}`);
+    }
     if (query.q) {
-      const q = query.q.trim();
-      where.OR = [
-        { code: { contains: q, mode: 'insensitive' } },
-        { contactPhone: { contains: q, mode: 'insensitive' } },
-        { customer: { fullName: { contains: q, mode: 'insensitive' } } },
-      ];
+      const pattern = `%${query.q.trim()}%`;
+      conditions.push(
+        Prisma.sql`(b.code ILIKE ${pattern} OR b."contactPhone" ILIKE ${pattern} OR u."fullName" ILIKE ${pattern} OR b."walkInCustomerName" ILIKE ${pattern})`,
+      );
     }
 
-    // Select only group keys before slicing so a series cannot straddle pages.
-    const matching = await this.prisma.booking.findMany({
-      where,
-      select: { id: true, recurringSeriesId: true },
-      orderBy: [{ startAt: 'desc' }, { id: 'desc' }],
-    });
-    const seen = new Set<string>();
-    const groups = matching.filter((booking) => {
-      const key = booking.recurringSeriesId
-        ? `series:${booking.recurringSeriesId}`
-        : `booking:${booking.id}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-    const { skip, take } = toSkipTake(query.page, query.pageSize);
-    const page = groups.slice(skip, skip + take);
-    if (!page.length) return paginate([], groups.length, query.page, query.pageSize);
-    const seriesIds = page.flatMap((item) =>
+    const whereClause = Prisma.join(conditions, ' AND ');
+    const pageRows = await this.prisma.$queryRaw<GroupedBookingPageRow[]>(Prisma.sql`
+      WITH filtered AS (
+        SELECT
+          b.id,
+          b."recurringSeriesId",
+          b."startAt",
+          COALESCE('series:' || b."recurringSeriesId", 'booking:' || b.id) AS group_key
+        FROM "Booking" b
+        INNER JOIN "Court" c ON c.id = b."courtId"
+        INNER JOIN "Venue" v ON v.id = c."venueId"
+        LEFT JOIN "User" u ON u.id = b."customerId"
+        WHERE ${whereClause}
+      ),
+      grouped AS (
+        SELECT
+          group_key,
+          "recurringSeriesId",
+          CASE WHEN "recurringSeriesId" IS NULL THEN MIN(id) ELSE NULL END AS "singleId",
+          MAX("startAt") AS sort_start,
+          MAX(id) AS sort_id
+        FROM filtered
+        GROUP BY group_key, "recurringSeriesId"
+      )
+      SELECT
+        "recurringSeriesId",
+        "singleId",
+        COUNT(*) OVER()::int AS "totalGroups"
+      FROM grouped
+      ORDER BY sort_start DESC, sort_id DESC
+      OFFSET ${skip}
+      LIMIT ${take}
+    `);
+
+    if (!pageRows.length) {
+      let total = 0;
+      if (skip > 0) {
+        const countRows = await this.prisma.$queryRaw<{ total: number }[]>(Prisma.sql`
+          SELECT COUNT(DISTINCT COALESCE('series:' || b."recurringSeriesId", 'booking:' || b.id))::int AS total
+          FROM "Booking" b
+          INNER JOIN "Court" c ON c.id = b."courtId"
+          INNER JOIN "Venue" v ON v.id = c."venueId"
+          LEFT JOIN "User" u ON u.id = b."customerId"
+          WHERE ${whereClause}
+        `);
+        total = countRows[0]?.total ?? 0;
+      }
+      return paginate([], total, query.page, pageSize);
+    }
+
+    const total = pageRows[0]?.totalGroups ?? 0;
+    const seriesIds = pageRows.flatMap((item) =>
       item.recurringSeriesId ? [item.recurringSeriesId] : [],
     );
-    const singleIds = page.filter((item) => !item.recurringSeriesId).map((item) => item.id);
+    const singleIds = pageRows.flatMap((item) =>
+      !item.recurringSeriesId && item.singleId ? [item.singleId] : [],
+    );
+
+    const orConditions: Prisma.BookingWhereInput[] = [];
+    if (singleIds.length > 0) orConditions.push({ id: { in: singleIds } });
+    if (seriesIds.length > 0) orConditions.push({ recurringSeriesId: { in: seriesIds } });
+
     const records = await this.prisma.booking.findMany({
       where: {
         court: { venue: { ownerId } },
-        OR: [{ id: { in: singleIds } }, { recurringSeriesId: { in: seriesIds } }],
+        OR: orConditions,
       },
       include: bookingLifecycleInclude,
       orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
     });
+
     const now = new Date();
     const mapped = records.map((item) => toBookingListItemDto(item, 'OWNER', now));
     const result: OwnerBookingGroupDto[] = [];
-    for (const entry of page) {
-      const members = entry.recurringSeriesId
-        ? mapped.filter((booking) => booking.recurringSeriesId === entry.recurringSeriesId)
-        : mapped.filter((booking) => booking.id === entry.id);
-      const representative = members.find((booking) => booking.id === entry.id);
-      if (!representative) continue;
-      result.push(
-        entry.recurringSeriesId ? { ...representative, seriesBookings: members } : representative,
-      );
+    for (const entry of pageRows) {
+      if (entry.recurringSeriesId) {
+        const members = mapped.filter(
+          (booking) => booking.recurringSeriesId === entry.recurringSeriesId,
+        );
+        const representative = this.pickSeriesRepresentative(members, now, query.status);
+        if (!representative) continue;
+        result.push({ ...representative, seriesBookings: members });
+      } else if (entry.singleId) {
+        const single = mapped.find((booking) => booking.id === entry.singleId);
+        if (!single) continue;
+        result.push(single);
+      }
     }
-    return paginate(result, groups.length, query.page, query.pageSize);
+    return paginate(result, total, query.page, pageSize);
   }
 }

@@ -47,9 +47,33 @@ export const copyPricingSchema = z.object({
 });
 export type CopyPricingInput = z.infer<typeof copyPricingSchema>;
 
-export const quotePriceSchema = z.object({
-  courtId: idSchema,
-  startAt: isoDateTimeSchema,
-  endAt: isoDateTimeSchema,
-});
+export const MAX_QUOTE_HOURS = 24;
+
+export const quotePriceSchema = z
+  .object({
+    courtId: idSchema,
+    startAt: isoDateTimeSchema,
+    endAt: isoDateTimeSchema,
+  })
+  .superRefine((v, ctx) => {
+    const start = Date.parse(v.startAt);
+    const end = Date.parse(v.endAt);
+    if (Number.isNaN(start) || Number.isNaN(end)) return;
+    if (end <= start) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['endAt'],
+        message: 'Giờ kết thúc phải sau giờ bắt đầu',
+      });
+      return;
+    }
+    const hours = (end - start) / 3_600_000;
+    if (hours > MAX_QUOTE_HOURS) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['endAt'],
+        message: `Khoảng thời gian báo giá tối đa ${MAX_QUOTE_HOURS} giờ`,
+      });
+    }
+  });
 export type QuotePriceInput = z.infer<typeof quotePriceSchema>;

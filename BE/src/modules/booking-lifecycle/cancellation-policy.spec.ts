@@ -94,7 +94,7 @@ describe('cancellation-policy', () => {
     expect(result).toEqual({ allowed: true, deadline: startAt });
   });
 
-  it.each(['COMPLETED', 'CANCELLED', 'REJECTED'] as const)(
+  it.each(['COMPLETED', 'NO_SHOW', 'CANCELLED', 'REJECTED'] as const)(
     'từ chối INVALID_STATUS khi đơn đang ở trạng thái %s',
     (status) => {
       const now = new Date(startAt.getTime() - 5 * 3600_000);
@@ -109,7 +109,7 @@ describe('cancellation-policy', () => {
     },
   );
 
-  it('ADMIN được phép hủy quá mốc giờ nhưng vẫn phải trước giờ chơi', () => {
+  it('ADMIN được phép hủy quá mốc giờ kể cả khi đơn đã tới hoặc qua giờ chơi', () => {
     const deadline = getCancelDeadline(startAt, 2);
     const now = new Date(startAt.getTime() - 5 * 60_000);
     expect(
@@ -130,7 +130,75 @@ describe('cancellation-policy', () => {
         cancelBeforeHours: 2,
         actor: 'ADMIN',
       }),
+    ).toEqual({ allowed: true, deadline });
+
+    expect(
+      evaluateCancellation({
+        status: 'CONFIRMED',
+        startAt,
+        now: new Date(startAt.getTime() + 30 * 60_000),
+        cancelBeforeHours: 2,
+        actor: 'ADMIN',
+      }),
+    ).toEqual({ allowed: true, deadline });
+  });
+
+  it('OWNER được phép hủy đơn CONFIRMED trước giờ chơi nhưng không được hủy sau giờ chơi hoặc đơn PENDING', () => {
+    const deadline = getCancelDeadline(startAt, 2);
+    expect(
+      evaluateCancellation({
+        status: 'CONFIRMED',
+        startAt,
+        now: new Date(startAt.getTime() - 5 * 60_000),
+        cancelBeforeHours: 2,
+        actor: 'OWNER',
+      }),
+    ).toEqual({ allowed: true, deadline });
+
+    expect(
+      evaluateCancellation({
+        status: 'CONFIRMED',
+        startAt,
+        now: startAt,
+        cancelBeforeHours: 2,
+        actor: 'OWNER',
+      }),
     ).toEqual({ allowed: false, reason: 'ALREADY_STARTED', deadline });
+
+    expect(
+      evaluateCancellation({
+        status: 'PENDING',
+        startAt,
+        now: new Date(startAt.getTime() - 5 * 3600_000),
+        cancelBeforeHours: 2,
+        actor: 'OWNER',
+      }),
+    ).toEqual({ allowed: false, reason: 'INVALID_STATUS', deadline: null });
+  });
+
+  it('đơn PENDING đã thanh toán áp dụng cùng hạn cancelBeforeHours như CONFIRMED', () => {
+    const deadline = getCancelDeadline(startAt, 2);
+    expect(
+      evaluateCancellation({
+        status: 'PENDING',
+        startAt,
+        now: new Date(deadline.getTime() - 60_000),
+        cancelBeforeHours: 2,
+        actor: 'CUSTOMER',
+        isPaid: true,
+      }),
+    ).toEqual({ allowed: true, deadline });
+
+    expect(
+      evaluateCancellation({
+        status: 'PENDING',
+        startAt,
+        now: new Date(deadline.getTime() + 60_000),
+        cancelBeforeHours: 2,
+        actor: 'CUSTOMER',
+        isPaid: true,
+      }),
+    ).toEqual({ allowed: false, reason: 'TOO_LATE', deadline });
   });
 
   it('tính đúng mốc hủy cho đơn qua nửa đêm (startAt 00:00 VN, mốc 22:00 VN hôm trước)', () => {

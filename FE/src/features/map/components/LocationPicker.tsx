@@ -28,11 +28,13 @@ function MapClickHandler({ onChange }: { onChange?: (v: { lat: number; lng: numb
 
 function PanToLocation({ center }: { center?: { lat: number; lng: number } | null }) {
   const map = useMap();
+  const lat = center?.lat;
+  const lng = center?.lng;
   useEffect(() => {
-    if (center && typeof center.lat === 'number' && typeof center.lng === 'number') {
-      map.setView([center.lat, center.lng], map.getZoom());
+    if (typeof lat === 'number' && typeof lng === 'number') {
+      map.setView([lat, lng], map.getZoom());
     }
-  }, [center, map]);
+  }, [lat, lng, map]);
   return null;
 }
 

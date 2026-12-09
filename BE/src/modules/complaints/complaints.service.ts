@@ -104,6 +104,14 @@ export class ComplaintsService {
       );
     }
 
+    if (!this.hasValidMagicBytes(file.buffer, file.mimetype)) {
+      throw new AppException(
+        HttpStatus.BAD_REQUEST,
+        'VALIDATION_ERROR',
+        'Nội dung tệp minh chứng không khớp với định dạng cho phép',
+      );
+    }
+
     await fs.mkdir(UPLOAD_DIR, { recursive: true });
     const ext = MIME_EXTENSIONS[file.mimetype] ?? '';
     const storedName = `${userId}--${randomUUID()}${ext}`;
@@ -165,11 +173,53 @@ export class ComplaintsService {
     });
   }
 
+  private hasValidMagicBytes(buffer: Buffer, mimetype: string): boolean {
+    if (!buffer || buffer.length < 4) return false;
+    switch (mimetype) {
+      case 'image/jpeg':
+        return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+      case 'image/png':
+        return (
+          buffer.length >= 8 &&
+          buffer[0] === 0x89 &&
+          buffer[1] === 0x50 &&
+          buffer[2] === 0x4e &&
+          buffer[3] === 0x47
+        );
+      case 'image/webp':
+        return (
+          buffer.length >= 12 &&
+          buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+          buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+        );
+      case 'video/webm':
+        return buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3;
+      case 'video/mp4':
+      case 'video/quicktime':
+        return buffer.length >= 8 && buffer.subarray(4, 8).toString('ascii') === 'ftyp';
+      default:
+        return false;
+    }
+  }
+
   private async validateAttachments(
+    tx: Prisma.TransactionClient,
     userId: string,
     files: CreateComplaintInput['attachments'],
   ): Promise<void> {
-    for (const file of files ?? []) {
+    const list = files ?? [];
+    if (list.length === 0) return;
+
+    const urls = list.map((f) => f.url);
+    if (new Set(urls).size !== urls.length) {
+      throw new AppException(
+        HttpStatus.BAD_REQUEST,
+        'VALIDATION_ERROR',
+        'Danh sách tệp minh chứng có tệp bị trùng lặp',
+      );
+    }
+
+    for (const file of list) {
       const prefix = `/api/complaints/attachments/${userId}--`;
       if (
         !file.url.startsWith(prefix) ||
@@ -191,6 +241,18 @@ export class ComplaintsService {
           'VALIDATION_ERROR',
           'Không tìm thấy tệp minh chứng',
         );
+    }
+
+    const reused = await tx.complaintAttachment.findFirst({
+      where: { url: { in: urls } },
+      select: { id: true },
+    });
+    if (reused) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        'CONFLICT',
+        'Tệp minh chứng đã được gắn vào một khiếu nại khác',
+      );
     }
   }
 
@@ -240,6 +302,7 @@ export class ComplaintsService {
         now,
         hasOpenComplaint: (booking.complaints ?? []).length > 0,
         issueType: input.type,
+        isWalkIn: booking.isWalkIn,
       });
       if (!eligibility.allowed) {
         throw new AppException(
@@ -281,7 +344,7 @@ export class ComplaintsService {
     const created = await this.prisma.$transaction(async (tx) => {
       // Serialize code allocation and the open-complaint check across concurrent submissions.
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('sango_complaint_create'))::text AS locked`;
-      await this.validateAttachments(userId, input.attachments);
+      await this.validateAttachments(tx, userId, input.attachments);
       if (input.bookingId) {
         const openComplaint = await tx.complaint.findFirst({
           where: { bookingId: input.bookingId, status: { in: [...COMPLAINT_OPEN_STATUSES] } },
@@ -292,6 +355,23 @@ export class ComplaintsService {
             HttpStatus.CONFLICT,
             'CONFLICT',
             'Đơn này đã có khiếu nại đang được xử lý.',
+          );
+        }
+      } else {
+        const openGeneral = await tx.complaint.findFirst({
+          where: {
+            authorId: userId,
+            venueId: input.venueId,
+            bookingId: null,
+            status: { in: [...COMPLAINT_OPEN_STATUSES] },
+          },
+          select: { id: true },
+        });
+        if (openGeneral) {
+          throw new AppException(
+            HttpStatus.CONFLICT,
+            'CONFLICT',
+            'Bạn đã có khiếu nại đang được xử lý cho cụm sân này.',
           );
         }
       }
@@ -521,6 +601,13 @@ export class ComplaintsService {
         'Bạn không có quyền xử lý khiếu nại của cụm sân này',
       );
     }
+    if (user.role === 'OWNER' && existing.appealCount >= 1) {
+      throw new AppException(
+        HttpStatus.FORBIDDEN,
+        'FORBIDDEN',
+        'Khiếu nại đã được khách hàng phản đối, chỉ quản trị viên mới có quyền xử lý.',
+      );
+    }
 
     const now = new Date();
     const isDraft = Boolean(input.isDraft);
@@ -566,26 +653,57 @@ export class ComplaintsService {
         input.status === 'RESOLVED' &&
         (input.resolutionType === 'FULL_REFUND' || input.resolutionType === 'PARTIAL_REFUND')
       ) {
-        const maxRefund = existing.booking?.totalPrice ?? null;
-        if (maxRefund !== null && (input.refundAmount ?? 0) > maxRefund) {
-          throw new AppException(
-            HttpStatus.BAD_REQUEST,
-            'VALIDATION_ERROR',
-            'Số tiền hoàn không được vượt quá giá trị đơn đặt',
-          );
-        }
-        if (maxRefund === null) {
+        if (!existing.booking) {
           throw new AppException(
             HttpStatus.BAD_REQUEST,
             'VALIDATION_ERROR',
             'Cần có đơn liên quan để ghi nhận hoàn tiền',
           );
         }
-        if (input.resolutionType === 'FULL_REFUND' && input.refundAmount !== maxRefund) {
+        const payment = existing.booking.payment;
+        if (!payment?.paidAt) {
+          throw new AppException(
+            HttpStatus.CONFLICT,
+            'CONFLICT',
+            'Chỉ có thể duyệt hoàn tiền cho đơn đã thanh toán online',
+          );
+        }
+        const paidCap = Math.min(
+          existing.booking.totalPrice,
+          payment.receivedAmount ?? payment.amount,
+        );
+        const bookingRefunded =
+          existing.booking.refundStatus !== 'NONE' ? (existing.booking.refundAmount ?? 0) : 0;
+        const otherRefundAgg = await this.prisma.complaint.aggregate({
+          where: {
+            bookingId: existing.booking.id,
+            id: { not: complaintId },
+            status: 'RESOLVED',
+            refundAmount: { not: null },
+          },
+          _sum: { refundAmount: true },
+        });
+        const otherComplaintRefunded = otherRefundAgg?._sum?.refundAmount ?? 0;
+        const remainingRefundable = Math.max(0, paidCap - bookingRefunded - otherComplaintRefunded);
+        if (remainingRefundable <= 0) {
+          throw new AppException(
+            HttpStatus.CONFLICT,
+            'CONFLICT',
+            'Đơn đặt này đã được ghi nhận hoàn toàn bộ số tiền đã thanh toán',
+          );
+        }
+        if ((input.refundAmount ?? 0) > remainingRefundable) {
           throw new AppException(
             HttpStatus.BAD_REQUEST,
             'VALIDATION_ERROR',
-            'Hoàn tiền toàn phần phải bằng tổng tiền đơn đặt',
+            'Số tiền hoàn không được vượt quá hạn mức còn lại có thể hoàn',
+          );
+        }
+        if (input.resolutionType === 'FULL_REFUND' && input.refundAmount !== remainingRefundable) {
+          throw new AppException(
+            HttpStatus.BAD_REQUEST,
+            'VALIDATION_ERROR',
+            'Hoàn tiền toàn phần phải bằng toàn bộ số tiền còn lại có thể hoàn',
           );
         }
       }
@@ -603,8 +721,18 @@ export class ComplaintsService {
         data: {
           ...(isDraft ? { draftStatus: input.status ?? null } : { draftStatus: null }),
           ...(input.assigneeId !== undefined ? { handledById: input.assigneeId } : {}),
-          ...(input.resolutionType !== undefined ? { resolutionType: input.resolutionType } : {}),
-          ...(input.refundAmount !== undefined ? { refundAmount: input.refundAmount } : {}),
+          ...(!isDraft
+            ? {
+                ...(input.status === 'RESOLVED'
+                  ? {
+                      resolutionType: input.resolutionType ?? null,
+                      refundAmount: isRefundResolution ? (input.refundAmount ?? null) : null,
+                    }
+                  : input.status
+                    ? { resolutionType: null, refundAmount: null }
+                    : {}),
+              }
+            : {}),
           ...(input.adminResponse !== undefined
             ? isDraft
               ? { draftResponse: input.adminResponse }
@@ -751,6 +879,12 @@ export class ComplaintsService {
           appealCount: existing.appealCount + 1,
           appealedAt: now,
           resolvedAt: null,
+          resolutionType: null,
+          refundAmount: null,
+          refundStatus: existing.refundStatus === 'COMPLETED' ? 'COMPLETED' : 'NONE',
+          draftStatus: null,
+          draftResponse: null,
+          draftRejectReason: null,
         },
       });
       if (changed.count !== 1)
@@ -769,13 +903,23 @@ export class ComplaintsService {
           isInternal: false,
         },
       });
-      await tx.complaintNotification.create({
-        data: {
-          complaintId,
-          userId: existing.venue.ownerId,
-          message: `Khách đã phản đối kết quả khiếu nại ${existing.code}`,
-        },
+      const activeAdmins = await tx.user.findMany({
+        where: { role: 'ADMIN', status: 'ACTIVE' },
+        select: { id: true },
       });
+      const recipientIds = new Set<string>([
+        existing.venue.ownerId,
+        ...(Array.isArray(activeAdmins) ? activeAdmins.map((admin) => admin.id) : []),
+      ]);
+      for (const recipientId of recipientIds) {
+        await tx.complaintNotification.create({
+          data: {
+            complaintId,
+            userId: recipientId,
+            message: `Khách đã phản đối kết quả khiếu nại ${existing.code}`,
+          },
+        });
+      }
     });
 
     this.eventEmitter.emit(AppEvents.ComplaintAppealed, {
@@ -820,7 +964,7 @@ export class ComplaintsService {
 
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('sango_complaint_create'))::text AS locked`;
-      await this.validateAttachments(user.id, input.attachments);
+      await this.validateAttachments(tx, user.id, input.attachments);
       if (input.attachments?.length) {
         await tx.complaintAttachment.createMany({
           data: input.attachments.map((file) => ({

@@ -21,16 +21,18 @@ const EXPECTED_ALLOWED: Record<
     CANCELLED: ['CUSTOMER', 'ADMIN'],
   },
   CONFIRMED: {
-    CANCELLED: ['CUSTOMER', 'ADMIN'],
+    CANCELLED: ['CUSTOMER', 'OWNER', 'ADMIN'],
     COMPLETED: ['OWNER', 'SYSTEM'],
+    NO_SHOW: ['OWNER'],
   },
   COMPLETED: {},
+  NO_SHOW: {},
   CANCELLED: {},
   REJECTED: {},
 };
 
 describe('booking-status-machine', () => {
-  it('kiểm tra toàn bộ 5x5x4 = 100 tổ hợp chuyển trạng thái', () => {
+  it('kiểm tra toàn bộ 6x6x4 = 144 tổ hợp chuyển trạng thái', () => {
     let checked = 0;
     for (const from of BOOKING_STATUSES) {
       for (const to of BOOKING_STATUSES) {
@@ -46,11 +48,11 @@ describe('booking-status-machine', () => {
         }
       }
     }
-    expect(checked).toBe(100);
+    expect(checked).toBe(144);
   });
 
   it('trạng thái cuối không thể chuyển tiếp và isTerminalStatus trả true', () => {
-    const terminals: BookingStatus[] = ['COMPLETED', 'CANCELLED', 'REJECTED'];
+    const terminals: BookingStatus[] = ['COMPLETED', 'NO_SHOW', 'CANCELLED', 'REJECTED'];
     const nonTerminals: BookingStatus[] = ['PENDING', 'CONFIRMED'];
 
     for (const status of terminals) {

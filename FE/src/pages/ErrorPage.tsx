@@ -1,5 +1,5 @@
 import { Button, Collapse } from 'antd';
-import { isRouteErrorResponse, Link, useRouteError } from 'react-router';
+import { isRouteErrorResponse, useNavigate, useRouteError } from 'react-router';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { useLanguage } from '@/common/contexts/LanguageContext';
 import { ErrorState } from '@/components/feedback/ErrorState';
@@ -7,6 +7,7 @@ import { ErrorState } from '@/components/feedback/ErrorState';
 export default function ErrorPage() {
   const { tx } = useLanguage();
   useDocumentTitle(tx('Lỗi tải trang', 'Page error'));
+  const navigate = useNavigate();
   const error = useRouteError();
   const missing = isRouteErrorResponse(error) && error.status === 404;
   return (
@@ -33,9 +34,9 @@ export default function ErrorPage() {
           <Button type="primary" onClick={() => window.location.reload()}>
             {tx('Tải lại trang', 'Reload page')}
           </Button>
-          <Link to="/" viewTransition>
-            <Button>{tx('Về trang chủ', 'Back to home')}</Button>
-          </Link>
+          <Button onClick={() => navigate('/', { viewTransition: true })}>
+            {tx('Về trang chủ', 'Back to home')}
+          </Button>
         </>
       }
       details={

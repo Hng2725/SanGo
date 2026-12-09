@@ -11,6 +11,10 @@ export const complaintInclude = {
       startAt: true,
       endAt: true,
       totalPrice: true,
+      isWalkIn: true,
+      refundStatus: true,
+      refundAmount: true,
+      payment: { select: { paidAt: true, amount: true, receivedAmount: true } },
       court: { select: { name: true } },
     },
   },
@@ -27,9 +31,19 @@ export type ComplaintWithRelations = Prisma.ComplaintGetPayload<{
   include: typeof complaintInclude;
 }>;
 
-function resolvePaymentStatusLabel(refundStatus: string): string {
-  if (refundStatus === 'COMPLETED') return 'Đã hoàn tiền';
-  if (refundStatus === 'PENDING') return 'Chờ hoàn tiền';
+function resolvePaymentStatusLabel(
+  booking: NonNullable<ComplaintWithRelations['booking']>,
+  complaintRefundStatus: string,
+): string {
+  if (booking.refundStatus === 'COMPLETED' || complaintRefundStatus === 'COMPLETED') {
+    return 'Đã hoàn tiền';
+  }
+  if (booking.refundStatus === 'PENDING' || complaintRefundStatus === 'PENDING') {
+    return 'Chờ hoàn tiền';
+  }
+  if (booking.payment?.paidAt != null) {
+    return 'Đã thanh toán online';
+  }
   return 'Chưa có dữ liệu xác nhận thanh toán';
 }
 
@@ -69,7 +83,7 @@ export function toComplaintDto(
           startAt: complaint.booking.startAt.toISOString(),
           endAt: complaint.booking.endAt.toISOString(),
           totalPrice: complaint.booking.totalPrice,
-          paymentStatusLabel: resolvePaymentStatusLabel(complaint.refundStatus),
+          paymentStatusLabel: resolvePaymentStatusLabel(complaint.booking, complaint.refundStatus),
         }
       : null,
     author: complaint.author,
@@ -85,7 +99,7 @@ export function toComplaintDto(
     resolutionType:
       forCustomer && complaint.status !== 'RESOLVED' ? null : complaint.resolutionType,
     refundAmount: forCustomer && complaint.status !== 'RESOLVED' ? null : complaint.refundAmount,
-    refundStatus: complaint.refundStatus,
+    refundStatus: forCustomer && complaint.status !== 'RESOLVED' ? 'NONE' : complaint.refundStatus,
     rejectReason: forCustomer && complaint.status !== 'REJECTED' ? null : complaint.rejectReason,
     adminResponse: complaint.adminResponse,
     draftResponse: forCustomer ? null : complaint.draftResponse,

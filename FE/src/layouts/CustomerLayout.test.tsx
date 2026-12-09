@@ -40,3 +40,33 @@ it('uses the dashboard drawer to navigate between customer account pages', async
   await waitFor(() => expect(router.state.location.pathname).toBe('/me/recurring'));
   expect(within(screen.getByRole('navigation')).getByText('Lịch cố định')).toBeVisible();
 });
+
+it('allows a pending owner to access /me/profile and routes back-to-management to /owner/pending', async () => {
+  const pendingOwner: UserDto = {
+    id: 'owner-pending',
+    email: 'owner@example.test',
+    fullName: 'Chủ sân chờ duyệt',
+    phone: null,
+    role: 'OWNER',
+    status: 'ACTIVE',
+    ownerStatus: 'PENDING',
+    createdAt: '2026-12-04T00:00:00Z',
+  };
+  const { router } = renderWithProviders(
+    <App>
+      <CustomerLayout>Hồ sơ cá nhân</CustomerLayout>
+    </App>,
+    {
+      path: '*',
+      route: '/me/profile',
+      preloadedState: {
+        auth: { user: pendingOwner, accessToken: 'test-token', status: 'authenticated' },
+      },
+    },
+  );
+  expect(screen.getByText('Hồ sơ cá nhân')).toBeVisible();
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Mở menu' }));
+  const drawer = await screen.findByRole('dialog');
+  await userEvent.setup().click(within(drawer).getByRole('menuitem', { name: /Về trang quản lý/ }));
+  await waitFor(() => expect(router.state.location.pathname).toBe('/owner/pending'));
+});

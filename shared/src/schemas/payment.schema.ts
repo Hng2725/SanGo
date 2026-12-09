@@ -14,3 +14,12 @@ export const sePayTransferSchema = z.object({
 });
 
 export type SePayTransferInput = z.infer<typeof sePayTransferSchema>;
+
+export const resolvePaymentReviewSchema = z.object({
+  resolutionNote: z
+    .string()
+    .trim()
+    .min(3, 'Ghi chú xử lý tối thiểu 3 ký tự')
+    .max(500, 'Ghi chú xử lý tối đa 500 ký tự'),
+});
+export type ResolvePaymentReviewInput = z.infer<typeof resolvePaymentReviewSchema>;

@@ -73,9 +73,12 @@ export function toRecurringSeriesDto(series: RecurringSeriesRecord): RecurringSe
     status: series.status,
     createdAt: series.createdAt.toISOString(),
     bookings: series.bookings.map((booking) => ({
-      ...booking,
+      id: booking.id,
+      code: booking.code,
       startAt: booking.startAt.toISOString(),
       endAt: booking.endAt.toISOString(),
+      totalPrice: booking.totalPrice,
+      status: booking.status,
     })),
     bookingStats: stats,
     payment: payment ? toPaymentStatus(payment, new Date()) : undefined,

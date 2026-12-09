@@ -1,5 +1,5 @@
 import { Button } from 'antd';
-import { Link } from 'react-router';
+import { useNavigate } from 'react-router';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { useLanguage } from '@/common/contexts/LanguageContext';
 import { ErrorState } from '@/components/feedback/ErrorState';
@@ -8,6 +8,7 @@ import { useSignOut } from '@/features/auth/hooks/useSignOut';
 export default function ForbiddenPage() {
   const { tx } = useLanguage();
   useDocumentTitle(tx('Không có quyền', 'Access denied'));
+  const navigate = useNavigate();
   const switchAccount = useSignOut('/login');
   return (
     <ErrorState
@@ -18,9 +19,9 @@ export default function ForbiddenPage() {
       )}
       actions={
         <>
-          <Link to="/" viewTransition>
-            <Button type="primary">{tx('Về trang chủ', 'Back to home')}</Button>
-          </Link>
+          <Button type="primary" onClick={() => navigate('/', { viewTransition: true })}>
+            {tx('Về trang chủ', 'Back to home')}
+          </Button>
           <Button onClick={switchAccount}>
             {tx('Đăng nhập tài khoản khác', 'Sign in with another account')}
           </Button>

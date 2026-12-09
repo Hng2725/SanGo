@@ -53,4 +53,77 @@ describe('VenueReviews', () => {
     await waitFor(() => expect(screen.getByText('Phản hồi chủ sân: Phản hồi trang 1')).toBeInTheDocument());
     expect(await screen.findByText('Phản hồi chủ sân: Phản hồi trang 2')).toBeInTheDocument();
   });
+
+  it('allows an admin to remove a review after confirmation and hides the button for customers', async () => {
+    const user = userEvent.setup();
+    let deleted = false;
+    server.use(
+      http.get('/api/venues/venue-1/reviews', () =>
+        HttpResponse.json({
+          data: {
+            page: 1,
+            pageSize: 10,
+            total: deleted ? 0 : 1,
+            totalPages: deleted ? 0 : 1,
+            items: deleted
+              ? []
+              : [{ id: 'review-1', rating: 2, comment: 'Nội dung vi phạm', ownerReply: null, user: { fullName: 'Khách' } }],
+            summary: { avgRating: deleted ? 0 : 2, count: deleted ? 0 : 1, distribution: { 1: 0, 2: deleted ? 0 : 1, 3: 0, 4: 0, 5: 0 } },
+          },
+        }),
+      ),
+      http.delete('/api/admin/reviews/review-1', () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    const customerView = renderWithProviders(<VenueReviews venueId="venue-1" />, {
+      preloadedState: {
+        auth: {
+          user: {
+            id: 'cust-1',
+            email: 'cust@example.com',
+            fullName: 'Khách',
+            phone: null,
+            role: 'CUSTOMER',
+            status: 'ACTIVE',
+            ownerStatus: 'NONE',
+            ownerNote: null,
+            createdAt: '2026-01-01T00:00:00Z',
+          },
+          accessToken: 'token',
+          status: 'authenticated',
+        },
+      },
+    });
+    expect(await screen.findByText('Nội dung vi phạm')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Xóa đánh giá' })).not.toBeInTheDocument();
+    customerView.unmount();
+
+    renderWithProviders(<VenueReviews venueId="venue-1" />, {
+      preloadedState: {
+        auth: {
+          user: {
+            id: 'admin-1',
+            email: 'admin@example.com',
+            fullName: 'Quản trị',
+            phone: null,
+            role: 'ADMIN',
+            status: 'ACTIVE',
+            ownerStatus: 'NONE',
+            ownerNote: null,
+            createdAt: '2026-01-01T00:00:00Z',
+          },
+          accessToken: 'token',
+          status: 'authenticated',
+        },
+      },
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Xóa đánh giá' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Xóa đánh giá' }));
+    expect(await screen.findByText('Chưa có đánh giá.')).toBeInTheDocument();
+  });
 });

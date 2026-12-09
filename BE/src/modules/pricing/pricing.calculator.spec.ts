@@ -1,4 +1,4 @@
-import { vnDateMinuteToUtc } from '@sango/shared';
+import { MAX_QUOTE_HOURS, vnDateMinuteToUtc } from '@sango/shared';
 import {
   calculatePrice,
   InvalidPriceRangeError,
@@ -177,5 +177,15 @@ describe('pricing.calculator', () => {
     expect(quote.breakdown).toHaveLength(6);
     const sum = quote.breakdown.reduce((acc, curr) => acc + curr.price, 0);
     expect(quote.total).toBe(sum);
+  });
+
+  it('12. Khoảng thời gian vượt MAX_QUOTE_HOURS → ném InvalidPriceRangeError (chống OOM DoS)', () => {
+    const start = new Date('2026-11-20T00:00:00.000Z');
+    const exactMaxEnd = new Date(start.getTime() + MAX_QUOTE_HOURS * 3_600_000);
+    const overMaxEnd = new Date(start.getTime() + (MAX_QUOTE_HOURS + 1) * 3_600_000);
+
+    expect(calculatePrice(basePricing, start, exactMaxEnd).breakdown).toHaveLength(MAX_QUOTE_HOURS);
+    expect(() => calculatePrice(basePricing, start, overMaxEnd)).toThrow(InvalidPriceRangeError);
+    expect(() => calculatePrice(basePricing, start, start)).toThrow(InvalidPriceRangeError);
   });
 });

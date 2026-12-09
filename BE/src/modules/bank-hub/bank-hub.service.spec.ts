@@ -1,4 +1,6 @@
+import { HttpStatus } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Prisma } from '@prisma/client';
 import { mockDeep } from 'jest-mock-extended';
 import type { Env } from '../../config/env';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -75,6 +77,65 @@ describe('Bank Hub owner links', () => {
     expect(client.createLink.mock.calls).toHaveLength(0);
   });
 
+  it('rejects unsupported banks with an accurate VietQR/BankHub validation message', async () => {
+    db.ownerPaymentSettings.findUnique.mockResolvedValue({
+      ...settings,
+      bankName: 'HSBC',
+    });
+    await expect(service.link('owner-a')).rejects.toMatchObject({
+      status: HttpStatus.BAD_REQUEST,
+      response: {
+        code: 'VALIDATION_ERROR',
+        message: 'Ngân hàng này chưa hỗ trợ VietQR / SePay Bank Hub.',
+      },
+    });
+    expect(client.createLink.mock.calls).toHaveLength(0);
+  });
+
+  it('maps P2002 on accountXid in refresh to 409 CONFLICT', async () => {
+    client.listAccounts.mockResolvedValue([activeAccount]);
+    db.bankHubConnection.updateMany.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: '6.0.0',
+      }),
+    );
+    await expect(service.refresh('owner-a')).rejects.toMatchObject({
+      status: HttpStatus.CONFLICT,
+      response: {
+        code: 'CONFLICT',
+        message: 'Tài khoản ngân hàng này đã được liên kết với một tài khoản chủ sân khác.',
+      },
+    });
+  });
+
+  it('retries once cleanly when refresh hits an optimistic revision conflict', async () => {
+    client.listAccounts.mockResolvedValue([activeAccount]);
+    db.bankHubConnection.findUnique
+      .mockResolvedValueOnce({ ...connection, revision: 0 })
+      .mockResolvedValueOnce({ ...connection, revision: 1 })
+      .mockResolvedValueOnce({
+        ...connection,
+        accountXid: 'account-a',
+        accountNumber: settings.accountNumber,
+        bankBin: '970422',
+        active: true,
+        revision: 2,
+      });
+    db.bankHubConnection.updateMany
+      .mockResolvedValueOnce({ count: 0 })
+      .mockResolvedValueOnce({ count: 1 });
+
+    const status = await service.refresh('owner-a');
+    expect(db.bankHubConnection.updateMany.mock.calls).toHaveLength(2);
+    expect(db.bankHubConnection.updateMany.mock.calls[1]?.[0]?.where).toEqual({
+      ownerId: 'owner-a',
+      mode: 'sandbox',
+      revision: 1,
+    });
+    expect(status).toEqual({ mode: 'sandbox', linked: true, canUnlink: true });
+  });
+
   it('creates an owner-scoped provider company and a return URL', async () => {
     db.bankHubConnection.findUnique.mockResolvedValue(null);
     db.bankHubConnection.upsert.mockResolvedValue(connection);
@@ -116,6 +177,24 @@ describe('Bank Hub owner links', () => {
     expect(db.bankHubConnection.updateMany.mock.calls[0]?.[0]).toEqual({
       where: { mode: 'sandbox', accountXid: 'account-a' },
       data: { active: false, revision: { increment: 1 } },
+    });
+  });
+
+  it('handles BANK_ACCOUNT_LINKED and BANK_ACCOUNT_ACTIVATED events', async () => {
+    db.bankHubConnection.findUnique.mockResolvedValueOnce(connection);
+    await service.handleEvent('event-key', 'BANK_ACCOUNT_LINKED', 'account-a', 'company-a');
+    expect(db.bankHubConnection.findUnique.mock.calls[0]?.[0]).toEqual({
+      where: { mode_companyXid: { mode: 'sandbox', companyXid: 'company-a' } },
+    });
+    expect(db.bankHubConnection.updateMany.mock.calls[0]?.[0]).toEqual({
+      where: { ownerId: 'owner-a', mode: 'sandbox', revision: 0 },
+      data: { accountXid: 'account-a', active: true, revision: { increment: 1 } },
+    });
+
+    await service.handleEvent('event-key', 'BANK_ACCOUNT_ACTIVATED', 'account-a');
+    expect(db.bankHubConnection.updateMany.mock.calls[1]?.[0]).toEqual({
+      where: { mode: 'sandbox', accountXid: 'account-a' },
+      data: { active: true, revision: { increment: 1 } },
     });
   });
 });

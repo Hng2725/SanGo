@@ -5,9 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
 import {
   COMPLAINT_TYPES,
-  COMPLAINT_TYPE_LABELS,
   COMPLAINT_DESIRED_RESOLUTIONS,
-  COMPLAINT_DESIRED_RESOLUTION_LABELS,
   MAX_COMPLAINT_ATTACHMENTS,
   MAX_COMPLAINT_IMAGE_BYTES,
   MAX_COMPLAINT_VIDEO_BYTES,
@@ -18,6 +16,8 @@ import {
 import { useAppSelector } from '@/app/hooks';
 import { selectCurrentUser } from '@/features/auth/model/authSlice';
 import { getErrorMessage } from '@/common/api/errors';
+import { useLanguage } from '@/common/contexts/LanguageContext';
+import { translateValidationMessage } from '@/common/i18n/validation';
 import {
   useCreateComplaintMutation,
   useRemoveComplaintAttachmentMutation,
@@ -25,6 +25,10 @@ import {
 } from '../api/complaintsApi';
 import './ComplaintForm.css';
 import { ComplaintAttachment } from './ComplaintAttachment';
+import {
+  getComplaintDesiredResolutionLabel,
+  getComplaintTypeLabel,
+} from '../utils/complaintLabels';
 
 interface ComplaintFormProps {
   venueId: string;
@@ -34,6 +38,7 @@ interface ComplaintFormProps {
 }
 export function ComplaintForm({ venueId, bookingId, totalPrice, onSuccess }: ComplaintFormProps) {
   const { message } = App.useApp();
+  const { language, tx } = useLanguage();
   const phone = useAppSelector(selectCurrentUser)?.phone;
   const [create, state] = useCreateComplaintMutation();
   const [upload, uploadState] = useUploadComplaintAttachmentMutation();
@@ -59,13 +64,16 @@ export function ComplaintForm({ venueId, bookingId, totalPrice, onSuccess }: Com
       (input.requestedAmount ?? 0) > totalPrice
     ) {
       form.setError('requestedAmount', {
-        message: 'Số tiền đề nghị hoàn không được vượt quá tổng tiền đơn đặt',
+        message: tx(
+          'Số tiền đề nghị hoàn không được vượt quá tổng tiền đơn đặt',
+          'Requested refund amount cannot exceed the booking total',
+        ),
       });
       return;
     }
     try {
       await create(input).unwrap();
-      void message.success('Đã gửi khiếu nại');
+      void message.success(tx('Đã gửi khiếu nại', 'Complaint submitted'));
       onSuccess?.();
     } catch {
       /* Lỗi được hiển thị dưới biểu mẫu. */
@@ -80,7 +88,10 @@ export function ComplaintForm({ venueId, bookingId, totalPrice, onSuccess }: Com
       file.size > (image ? MAX_COMPLAINT_IMAGE_BYTES : MAX_COMPLAINT_VIDEO_BYTES)
     ) {
       void message.error(
-        'Chọn ảnh JPG, PNG, WebP tối đa 5 MB hoặc video MP4, WebM, MOV tối đa 50 MB',
+        tx(
+          'Chọn ảnh JPG, PNG, WebP tối đa 5 MB hoặc video MP4, WebM, MOV tối đa 50 MB',
+          'Choose a JPG, PNG, or WebP image (max 5 MB) or an MP4, WebM, or MOV video (max 50 MB)',
+        ),
       );
       return;
     }
@@ -88,7 +99,7 @@ export function ComplaintForm({ venueId, bookingId, totalPrice, onSuccess }: Com
       const result = await upload(file).unwrap();
       form.setValue('attachments', [...attachments, result], { shouldValidate: true });
     } catch (error) {
-      void message.error(getErrorMessage(error));
+      void message.error(getErrorMessage(error, language));
     }
   };
   return (
@@ -98,19 +109,19 @@ export function ComplaintForm({ venueId, bookingId, totalPrice, onSuccess }: Com
         name="type"
         render={({ field, fieldState }) => (
           <Form.Item
-            label="Loại khiếu nại"
+            label={tx('Loại khiếu nại', 'Complaint type')}
             htmlFor="complaint-type"
             required
             validateStatus={fieldState.error ? 'error' : ''}
-            help={fieldState.error?.message}
+            help={translateValidationMessage(fieldState.error?.message, language)}
           >
             <Select
               {...field}
               id="complaint-type"
-              placeholder="Chọn loại khiếu nại"
+              placeholder={tx('Chọn loại khiếu nại', 'Select complaint type')}
               options={COMPLAINT_TYPES.map((value) => ({
                 value,
-                label: COMPLAINT_TYPE_LABELS[value],
+                label: getComplaintTypeLabel(value, language),
               }))}
             />
           </Form.Item>
@@ -121,10 +132,10 @@ export function ComplaintForm({ venueId, bookingId, totalPrice, onSuccess }: Com
         name="title"
         render={({ field, fieldState }) => (
           <Form.Item
-            label="Tiêu đề"
+            label={tx('Tiêu đề', 'Title')}
             htmlFor="complaint-title"
             validateStatus={fieldState.error ? 'error' : ''}
-            help={fieldState.error?.message}
+            help={translateValidationMessage(fieldState.error?.message, language)}
           >
             <Input {...field} id="complaint-title" maxLength={100} />
           </Form.Item>
@@ -135,19 +146,22 @@ export function ComplaintForm({ venueId, bookingId, totalPrice, onSuccess }: Com
         name="content"
         render={({ field, fieldState }) => (
           <Form.Item
-            label="Mô tả chi tiết"
+            label={tx('Mô tả chi tiết', 'Detailed description')}
             htmlFor="complaint-content"
             required
             validateStatus={fieldState.error ? 'error' : ''}
-            help={fieldState.error?.message}
+            help={translateValidationMessage(fieldState.error?.message, language)}
           >
             <Input.TextArea {...field} id="complaint-content" rows={4} maxLength={2000} showCount />
           </Form.Item>
         )}
       />
       <Form.Item
-        label="Ảnh / video minh chứng"
-        extra="Tối đa 5 tệp. Ảnh tối đa 5 MB, video tối đa 50 MB."
+        label={tx('Ảnh / video minh chứng', 'Evidence photos / videos')}
+        extra={tx(
+          'Tối đa 5 tệp. Ảnh tối đa 5 MB, video tối đa 50 MB.',
+          'Up to 5 files. Images max 5 MB, videos max 50 MB.',
+        )}
       >
         <Upload
           showUploadList={false}
@@ -159,10 +173,10 @@ export function ComplaintForm({ venueId, bookingId, totalPrice, onSuccess }: Com
           disabled={attachments.length >= MAX_COMPLAINT_ATTACHMENTS || uploadState.isLoading || removeState.isLoading}
         >
           <Button icon={<UploadOutlined />} loading={uploadState.isLoading}>
-            Thêm minh chứng
+            {tx('Thêm minh chứng', 'Add evidence')}
           </Button>
         </Upload>
-        <Space direction="vertical" style={{ display: 'flex', marginTop: 8 }}>
+        <Space orientation="vertical" style={{ display: 'flex', marginTop: 8 }}>
           {attachments.map((file: UploadedComplaintAttachmentDto) => (
             <div key={file.url}>
               <ComplaintAttachment {...file} /> <span>{file.fileName}</span>{' '}
@@ -179,11 +193,11 @@ export function ComplaintForm({ venueId, bookingId, totalPrice, onSuccess }: Com
                       ),
                     )
                     .catch((error: unknown) => {
-                      void message.error(getErrorMessage(error));
+                      void message.error(getErrorMessage(error, language));
                     });
                 }}
               >
-                Xóa
+                {tx('Xóa', 'Remove')}
               </Button>
             </div>
           ))}
@@ -193,29 +207,44 @@ export function ComplaintForm({ venueId, bookingId, totalPrice, onSuccess }: Com
         control={form.control}
         name="desiredResolution"
         render={({ field }) => (
-          <Form.Item label="Mong muốn giải quyết" htmlFor="complaint-desired">
+          <Form.Item
+            label={tx('Mong muốn giải quyết', 'Desired resolution')}
+            htmlFor="complaint-desired"
+          >
             <Select
               {...field}
               id="complaint-desired"
               options={COMPLAINT_DESIRED_RESOLUTIONS.map((value) => ({
                 value,
-                label: COMPLAINT_DESIRED_RESOLUTION_LABELS[value],
+                label: getComplaintDesiredResolutionLabel(value, language),
               }))}
             />
           </Form.Item>
         )}
       />
+      {(desired === 'FULL_REFUND' || desired === 'PARTIAL_REFUND') && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+          title={tx('Hướng dẫn nhận hoàn tiền thủ công', 'Manual refund instructions')}
+          description={tx(
+            'Vui lòng ghi rõ tên ngân hàng, số tài khoản, tên chủ tài khoản trong phần mô tả (hoặc đính kèm ảnh mã QR nhận tiền) để chủ sân đối soát và hoàn tiền.',
+            'Please include your bank name, account number, and account holder name in the description (or attach a receiving QR code image) so the venue owner can process the refund manually.',
+          )}
+        />
+      )}
       {desired === 'PARTIAL_REFUND' && (
         <Controller
           control={form.control}
           name="requestedAmount"
           render={({ field, fieldState }) => (
             <Form.Item
-              label="Số tiền đề nghị hoàn"
+              label={tx('Số tiền đề nghị hoàn', 'Requested refund amount')}
               htmlFor="complaint-amount"
               required
               validateStatus={fieldState.error ? 'error' : ''}
-              help={fieldState.error?.message}
+              help={translateValidationMessage(fieldState.error?.message, language)}
             >
               <InputNumber
                 {...field}
@@ -234,10 +263,10 @@ export function ComplaintForm({ venueId, bookingId, totalPrice, onSuccess }: Com
         name="contactPhone"
         render={({ field, fieldState }) => (
           <Form.Item
-            label="Số liên hệ lại"
+            label={tx('Số liên hệ lại', 'Callback phone number')}
             htmlFor="complaint-phone"
             validateStatus={fieldState.error ? 'error' : ''}
-            help={fieldState.error?.message}
+            help={translateValidationMessage(fieldState.error?.message, language)}
           >
             <Input
               {...field}
@@ -249,14 +278,14 @@ export function ComplaintForm({ venueId, bookingId, totalPrice, onSuccess }: Com
           </Form.Item>
         )}
       />
-      {state.error && <Alert type="error" title={getErrorMessage(state.error)} showIcon />}
+      {state.error && <Alert type="error" title={getErrorMessage(state.error, language)} showIcon />}
       <Button
         type="primary"
         htmlType="submit"
         loading={state.isLoading}
         disabled={uploadState.isLoading || removeState.isLoading}
       >
-        Gửi khiếu nại
+        {tx('Gửi khiếu nại', 'Submit complaint')}
       </Button>
     </Form>
   );

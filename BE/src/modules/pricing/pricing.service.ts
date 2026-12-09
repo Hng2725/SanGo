@@ -49,10 +49,26 @@ export class PricingService {
     const db = tx ?? this.prisma;
     const court = await db.court.findUnique({
       where: { id: courtId },
-      include: { priceRules: true, venue: { select: { status: true } } },
+      include: {
+        priceRules: true,
+        venue: {
+          select: {
+            status: true,
+            owner: { select: { status: true, ownerStatus: true } },
+          },
+        },
+      },
     });
 
-    if (!court || !court.isActive || court.venue.status !== 'ACTIVE') {
+    const isOwnerActiveAndApproved =
+      court?.venue.owner?.status === 'ACTIVE' && court?.venue.owner?.ownerStatus === 'APPROVED';
+
+    if (
+      !court ||
+      !court.isActive ||
+      court.venue.status !== 'ACTIVE' ||
+      (!tx && !isOwnerActiveAndApproved)
+    ) {
       throw new AppException(
         HttpStatus.NOT_FOUND,
         'NOT_FOUND',
@@ -145,40 +161,55 @@ export class PricingService {
   ): Promise<void> {
     await this.courtsService.getCourtForOwner(sourceCourtId, ownerId);
 
-    // Kiểm tra tất cả targetCourtIds đều phải thuộc quyền sở hữu của ownerId
-    const targetCourts = await this.prisma.court.findMany({
-      where: {
-        id: { in: targetCourtIds },
-        venue: { ownerId },
-      },
-      select: { id: true },
-    });
-
-    if (targetCourts.length !== targetCourtIds.length) {
-      throw new AppException(
-        HttpStatus.FORBIDDEN,
-        'FORBIDDEN',
-        'Một số sân con đích không thuộc quyền sở hữu của bạn',
-      );
+    const uniqueTargets = [...new Set(targetCourtIds)].filter((id) => id !== sourceCourtId);
+    if (uniqueTargets.length === 0) {
+      return;
     }
 
-    const sourceCourt = await this.prisma.court.findUniqueOrThrow({
-      where: { id: sourceCourtId },
-      include: { priceRules: true },
-    });
-
     await this.prisma.$transaction(async (tx) => {
-      for (const targetId of targetCourtIds) {
-        await tx.court.update({
-          where: { id: targetId },
-          data: { basePricePerHour: sourceCourt.basePricePerHour },
-        });
+      const sourceCourt = await tx.court.findUnique({
+        where: { id: sourceCourtId },
+        include: { priceRules: true, venue: { select: { ownerId: true } } },
+      });
+      if (!sourceCourt) {
+        throw new AppException(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Sân con không tồn tại');
+      }
+      if (sourceCourt.venue.ownerId !== ownerId) {
+        throw new AppException(
+          HttpStatus.FORBIDDEN,
+          'FORBIDDEN',
+          'Bạn không có quyền quản lý sân con này',
+        );
+      }
 
-        await tx.priceRule.deleteMany({ where: { courtId: targetId } });
+      // Kiểm tra tất cả sân đích duy nhất đều phải thuộc quyền sở hữu của ownerId
+      const targetCourts = await tx.court.findMany({
+        where: {
+          id: { in: uniqueTargets },
+          venue: { ownerId },
+        },
+        select: { id: true },
+      });
 
-        if (sourceCourt.priceRules.length > 0) {
-          await tx.priceRule.createMany({
-            data: sourceCourt.priceRules.map((rule) => ({
+      if (targetCourts.length !== uniqueTargets.length) {
+        throw new AppException(
+          HttpStatus.FORBIDDEN,
+          'FORBIDDEN',
+          'Một số sân con đích không thuộc quyền sở hữu của bạn',
+        );
+      }
+
+      await tx.court.updateMany({
+        where: { id: { in: uniqueTargets } },
+        data: { basePricePerHour: sourceCourt.basePricePerHour },
+      });
+
+      await tx.priceRule.deleteMany({ where: { courtId: { in: uniqueTargets } } });
+
+      if (sourceCourt.priceRules.length > 0) {
+        await tx.priceRule.createMany({
+          data: uniqueTargets.flatMap((targetId) =>
+            sourceCourt.priceRules.map((rule) => ({
               courtId: targetId,
               dayType: rule.dayType,
               startMinute: rule.startMinute,
@@ -186,8 +217,8 @@ export class PricingService {
               pricePerHour: rule.pricePerHour,
               label: rule.label,
             })),
-          });
-        }
+          ),
+        });
       }
     });
   }

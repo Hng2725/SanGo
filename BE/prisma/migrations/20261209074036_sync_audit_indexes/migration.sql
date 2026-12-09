@@ -1,0 +1,2 @@
+-- RenameIndex
+ALTER INDEX "BookingPayment_verificationEnabled_paidAt_submittedAt_completio" RENAME TO "BookingPayment_verificationEnabled_paidAt_submittedAt_compl_idx";

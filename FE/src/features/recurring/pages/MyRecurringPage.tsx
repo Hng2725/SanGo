@@ -86,7 +86,7 @@ export default function MyRecurringPage() {
               {series.payment && (
                 <p>
                   <CustomerPaymentStatus payment={series.payment} />
-                  {' · '}{series.payment.code}
+                  {' · '}{series.payment.transferContent ?? series.payment.code}
                 </p>
               )}
               {series.status === 'ACTIVE' && (

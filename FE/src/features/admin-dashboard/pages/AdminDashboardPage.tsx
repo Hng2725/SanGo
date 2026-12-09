@@ -32,6 +32,7 @@ import { SportIcon } from '@/components/icons/SportIcon';
 import { useApproveOwnerMutation, useUsersQuery } from '@/features/admin-users/api/adminUsersApi';
 import { useOverviewQuery } from '../api/adminDashboardApi';
 import { BookingChart } from '../components/BookingChart';
+import { RecentAuditLogsSection } from '../components/RecentAuditLogsSection';
 
 dayjs.extend(relativeTime);
 type PendingAction = { user: UserDto; decision: 'APPROVED' | 'REJECTED' };
@@ -39,6 +40,7 @@ const statusTone: Record<BookingStatus, string> = {
   PENDING: 'warning',
   CONFIRMED: 'success',
   COMPLETED: 'done',
+  NO_SHOW: 'error',
   CANCELLED: 'muted',
   REJECTED: 'error',
 };
@@ -119,7 +121,7 @@ export default function AdminDashboardPage() {
         <Alert
           type="error"
           showIcon
-          message={getErrorMessage(error, language)}
+          title={getErrorMessage(error, language)}
           action={<Button onClick={() => refetch()}>{tx('Thử lại', 'Retry')}</Button>}
         />
       </>
@@ -127,7 +129,7 @@ export default function AdminDashboardPage() {
 
   const totalBookings = data.last7Days.reduce((sum, day) => sum + day.bookings, 0);
   const totalStatuses = BOOKING_STATUSES.reduce(
-    (sum, status) => sum + data.bookingsByStatus[status],
+    (sum, status) => sum + (data.bookingsByStatus[status] ?? 0),
     0,
   );
   const totalSport = data.bySport.reduce((sum, item) => sum + item.bookings, 0);
@@ -209,10 +211,16 @@ export default function AdminDashboardPage() {
           <div>
             <small>{tx('Doanh thu hôm nay', "Today's revenue")}</small>
             <strong>{formatCompactCurrency(data.today.revenue, language)}</strong>
-            <span className={data.today.revenueDeltaPct < 0 ? 'scoreboard-down' : 'scoreboard-up'}>
-              {data.today.revenueDeltaPct < 0 ? <CaretDownOutlined /> : <CaretUpOutlined />}
-              {Math.abs(data.today.revenueDeltaPct)}% {tx('so với hôm qua', 'vs yesterday')}
-            </span>
+            {data.today.revenueDeltaPct === null ? (
+              <span>{data.today.revenue > 0 ? tx('Mới', 'New') : '—'}</span>
+            ) : (
+              <span
+                className={data.today.revenueDeltaPct < 0 ? 'scoreboard-down' : 'scoreboard-up'}
+              >
+                {data.today.revenueDeltaPct < 0 ? <CaretDownOutlined /> : <CaretUpOutlined />}
+                {Math.abs(data.today.revenueDeltaPct)}% {tx('so với hôm qua', 'vs yesterday')}
+              </span>
+            )}
           </div>
           <div>
             <small>{tx('Đơn chờ chủ sân xác nhận', 'Pending owner confirmation')}</small>
@@ -364,7 +372,9 @@ export default function AdminDashboardPage() {
                   <span
                     key={status}
                     className={`status-segment-${statusTone[status]}`}
-                    style={{ width: `${(data.bookingsByStatus[status] / totalStatuses) * 100}%` }}
+                    style={{
+                      width: `${((data.bookingsByStatus[status] ?? 0) / totalStatuses) * 100}%`,
+                    }}
                   />
                 ))}
               </div>
@@ -373,7 +383,9 @@ export default function AdminDashboardPage() {
                   <li key={status}>
                     <span className={`status-legend-dot status-segment-${statusTone[status]}`} />
                     <span>{getBookingStatusLabel(status, language)}</span>
-                    <strong>{data.bookingsByStatus[status].toLocaleString(numberLocale)}</strong>
+                    <strong>
+                      {(data.bookingsByStatus[status] ?? 0).toLocaleString(numberLocale)}
+                    </strong>
                   </li>
                 ))}
               </ul>
@@ -400,7 +412,12 @@ export default function AdminDashboardPage() {
               title: <span className="venue-name-heading">{tx('Cụm sân', 'Venue')}</span>,
               width: 320,
               render: (_, venue) => (
-                <Link className="venue-table-name" to={`/venues/${venue.slug}`} target="_blank">
+                <Link
+                  className="venue-table-name"
+                  to={`/venues/${venue.slug}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
                   <span className="venue-thumbnail">
                     {venue.imageUrl ? (
                       <img src={venue.imageUrl} alt="" loading="lazy" width={64} height={44} />
@@ -463,6 +480,7 @@ export default function AdminDashboardPage() {
           ]}
         />
       </Section>
+      <RecentAuditLogsSection />
       <ConfirmAction
         open={!!action}
         title={tx(
@@ -491,7 +509,7 @@ export default function AdminDashboardPage() {
             placeholder={tx('Lý do từ chối', 'Rejection reason')}
           />
         )}
-        {actionError && <Alert type="error" message={actionError} />}
+        {actionError && <Alert type="error" title={actionError} />}
       </ConfirmAction>
     </>
   );

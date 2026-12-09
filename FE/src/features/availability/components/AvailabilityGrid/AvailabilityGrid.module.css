@@ -362,6 +362,11 @@
   opacity: 0.34;
 }
 
+.ownerSlot[data-highlighted='true'] {
+  outline: 2px solid var(--sg-primary);
+  outline-offset: -2px;
+}
+
 .ownerAvailablePrice {
   max-width: 100%;
   overflow: hidden;

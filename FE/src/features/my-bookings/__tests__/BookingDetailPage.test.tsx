@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/test-utils';
 import { server } from '@/test/msw/server';
@@ -118,5 +118,177 @@ describe('BookingDetailPage', () => {
     await user.click(screen.getByRole('button', { name: 'Xác nhận hủy' }));
 
     expect(await screen.findByText('Đã quá hạn hủy')).toBeInTheDocument();
+  });
+
+  it('cho phép đổi giờ đơn sắp tới cùng mức giá và gửi mốc UTC chuẩn', async () => {
+    const user = userEvent.setup();
+    const upcomingBooking = {
+      ...booking,
+      startAt: '2099-11-20T11:00:00.000Z',
+      endAt: '2099-11-20T12:00:00.000Z',
+      cancelDeadline: '2099-11-20T08:00:00.000Z',
+    };
+    let payload: unknown;
+    server.use(
+      http.get('/api/bookings/booking-1', () => HttpResponse.json({ data: upcomingBooking })),
+      http.post('/api/pricing/quote', () =>
+        HttpResponse.json({
+          data: {
+            total: 300000,
+            breakdown: [
+              {
+                startAt: '2099-11-21T11:00:00.000Z',
+                endAt: '2099-11-21T12:00:00.000Z',
+                price: 300000,
+                label: 'Giờ thường',
+              },
+            ],
+          },
+        }),
+      ),
+      http.patch('/api/bookings/booking-1/reschedule', async ({ request }) => {
+        payload = await request.json();
+        return HttpResponse.json({
+          data: {
+            ...upcomingBooking,
+            startAt: '2099-11-21T11:00:00.000Z',
+            endAt: '2099-11-21T12:00:00.000Z',
+          },
+        });
+      }),
+    );
+
+    renderWithProviders(<BookingDetailPage />, { route: '/me/bookings/booking-1', path: '/me/bookings/:id' });
+    await user.click(await screen.findByRole('button', { name: 'Đổi giờ' }));
+
+    // Ban đầu chưa đổi lịch -> nút xác nhận bị vô hiệu hóa
+    expect(screen.getByRole('button', { name: 'Xác nhận đổi giờ' })).toBeDisabled();
+
+    const dateInput = await screen.findByLabelText('Ngày chơi mới');
+    expect(dateInput).toHaveValue('2099-11-20');
+    fireEvent.change(dateInput, { target: { value: '2099-11-21' } });
+
+    expect(await screen.findByText(/Cùng mức giá/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đổi giờ' }));
+
+    await waitFor(() =>
+      expect(payload).toEqual({
+        startAt: '2099-11-21T11:00:00.000Z',
+        endAt: '2099-11-21T12:00:00.000Z',
+      }),
+    );
+  });
+
+  it('chặn đổi giờ khi khung giờ mới lệch giá trên đơn đã xác nhận và ẩn nút khi quá hạn hủy', async () => {
+    const user = userEvent.setup();
+    const upcomingBooking = {
+      ...booking,
+      startAt: '2099-11-20T11:00:00.000Z',
+      endAt: '2099-11-20T12:00:00.000Z',
+      cancelDeadline: '2099-11-20T08:00:00.000Z',
+    };
+    server.use(
+      http.get('/api/bookings/booking-1', () => HttpResponse.json({ data: upcomingBooking })),
+      http.post('/api/pricing/quote', () =>
+        HttpResponse.json({
+          data: {
+            total: 450000,
+            breakdown: [
+              {
+                startAt: '2099-11-21T11:00:00.000Z',
+                endAt: '2099-11-21T12:00:00.000Z',
+                price: 450000,
+                label: 'Giờ vàng',
+              },
+            ],
+          },
+        }),
+      ),
+    );
+
+    const { unmount } = renderWithProviders(<BookingDetailPage />, {
+      route: '/me/bookings/booking-1',
+      path: '/me/bookings/:id',
+    });
+    await user.click(await screen.findByRole('button', { name: 'Đổi giờ' }));
+
+    const dateInput = await screen.findByLabelText('Ngày chơi mới');
+    fireEvent.change(dateInput, { target: { value: '2099-11-21' } });
+
+    expect(await screen.findByText(/Chênh lệch giá: \+150\.000/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xác nhận đổi giờ' })).toBeDisabled();
+    unmount();
+
+    // Đơn CONFIRMED sắp diễn ra nhưng đã quá hạn cancelDeadline -> ẩn nút Đổi giờ
+    server.use(
+      http.get('/api/bookings/booking-1', () =>
+        HttpResponse.json({
+          data: {
+            ...booking,
+            startAt: '2099-11-20T11:00:00.000Z',
+            endAt: '2099-11-20T12:00:00.000Z',
+            cancelDeadline: '2020-01-01T00:00:00.000Z',
+          },
+        }),
+      ),
+    );
+    renderWithProviders(<BookingDetailPage />, {
+      route: '/me/bookings/booking-1',
+      path: '/me/bookings/:id',
+    });
+    expect(await screen.findByText('Đơn SG0001')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Đổi giờ' })).not.toBeInTheDocument();
+  });
+
+  it('hiển thị lỗi máy chủ khi đổi giờ trùng khung đã có người đặt', async () => {
+    const user = userEvent.setup();
+    const upcomingBooking = {
+      ...booking,
+      startAt: '2099-11-20T11:00:00.000Z',
+      endAt: '2099-11-20T12:00:00.000Z',
+      cancelDeadline: '2099-11-20T08:00:00.000Z',
+    };
+    server.use(
+      http.get('/api/bookings/booking-1', () => HttpResponse.json({ data: upcomingBooking })),
+      http.post('/api/pricing/quote', () =>
+        HttpResponse.json({
+          data: {
+            total: 300000,
+            breakdown: [
+              {
+                startAt: '2099-11-21T11:00:00.000Z',
+                endAt: '2099-11-21T12:00:00.000Z',
+                price: 300000,
+                label: 'Giờ thường',
+              },
+            ],
+          },
+        }),
+      ),
+      http.patch('/api/bookings/booking-1/reschedule', () =>
+        HttpResponse.json(
+          {
+            statusCode: 409,
+            error: 'Conflict',
+            code: 'SLOT_ALREADY_BOOKED',
+            message: 'Khung giờ mới đã có người đặt',
+            path: '/api/bookings/booking-1/reschedule',
+            timestamp: '2099-11-19T00:00:00.000Z',
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+
+    renderWithProviders(<BookingDetailPage />, { route: '/me/bookings/booking-1', path: '/me/bookings/:id' });
+    await user.click(await screen.findByRole('button', { name: 'Đổi giờ' }));
+
+    const dateInput = await screen.findByLabelText('Ngày chơi mới');
+    fireEvent.change(dateInput, { target: { value: '2099-11-21' } });
+
+    expect(await screen.findByText(/Cùng mức giá/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đổi giờ' }));
+
+    expect(await screen.findByText('Khung giờ mới đã có người đặt')).toBeInTheDocument();
   });
 });

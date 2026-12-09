@@ -3,6 +3,7 @@ export const APP_NAME = 'SanGo';
 export * from './constants/roles';
 export * from './constants/sports';
 export * from './constants/booking-status';
+export * from './constants/vietnamese-banks';
 export * from './constants/time';
 export * from './constants/error-codes';
 export * from './types/api';

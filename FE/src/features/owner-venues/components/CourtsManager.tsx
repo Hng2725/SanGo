@@ -188,7 +188,10 @@ export const CourtsManager: React.FC<CourtsManagerProps> = ({ venueId, courts })
           onChange={(checked) => handleToggleActive(record, checked)}
           loading={togglingCourtId === record.id}
           disabled={togglingCourtId !== null && togglingCourtId !== record.id}
-          aria-label={`Trạng thái hoạt động của ${record.name}`}
+          aria-label={tx(
+            `Trạng thái hoạt động của ${record.name}`,
+            `Active status of ${record.name}`,
+          )}
         />
       ),
     },
@@ -293,7 +296,7 @@ export const CourtsManager: React.FC<CourtsManagerProps> = ({ venueId, courts })
             label={tx('Tên sân con', 'Court name')}
             required
             validateStatus={fieldErrors.name ? 'error' : ''}
-            help={fieldErrors.name}
+            help={translateValidationMessage(fieldErrors.name, language)}
           >
             <Input
               value={courtName}
@@ -317,7 +320,7 @@ export const CourtsManager: React.FC<CourtsManagerProps> = ({ venueId, courts })
             label={tx('Giá mặc định / giờ (₫)', 'Default price / hour (₫)')}
             required
             validateStatus={fieldErrors.basePricePerHour ? 'error' : ''}
-            help={fieldErrors.basePricePerHour}
+            help={translateValidationMessage(fieldErrors.basePricePerHour, language)}
           >
             <InputNumber
               value={basePrice}

@@ -66,6 +66,7 @@ export function VenueGallery({ venueName, imageUrls }: VenueGalleryProps) {
             <div key={`${src}-${index}`}>
               <Image
                 src={src}
+                fallback={VENUE_PLACEHOLDER_IMAGE}
                 alt={
                   hasMultipleImages
                     ? tx(`Ảnh ${index + 1} của ${venueName}`, `Photo ${index + 1} of ${venueName}`)
@@ -115,7 +116,18 @@ export function VenueGallery({ venueName, imageUrls }: VenueGalleryProps) {
               style={{ borderRadius: token.borderRadiusSM }}
               onClick={() => carousel.current?.goTo(index)}
             >
-              <img src={src} alt="" loading="lazy" width={72} height={52} />
+              <img
+                src={src}
+                alt=""
+                loading="lazy"
+                width={72}
+                height={52}
+                onError={(event) => {
+                  if (event.currentTarget.src !== VENUE_PLACEHOLDER_IMAGE) {
+                    event.currentTarget.src = VENUE_PLACEHOLDER_IMAGE;
+                  }
+                }}
+              />
             </button>
           ))}
         </div>

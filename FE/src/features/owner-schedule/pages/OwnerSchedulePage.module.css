@@ -44,6 +44,93 @@
   min-width: 0;
 }
 
+.searchField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 220px;
+  max-width: 300px;
+  min-width: 0;
+}
+
+.searchMeta {
+  color: var(--sg-primary);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpiStrip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.kpiCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--sg-line);
+  border-radius: 10px;
+  background: var(--sg-surface);
+  text-align: start;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpiCardInteractive {
+  cursor: pointer;
+  transition:
+    border-color var(--motion-fast, 120ms) var(--ease-out, ease-out),
+    background-color var(--motion-fast, 120ms) var(--ease-out, ease-out);
+}
+
+.kpiCardInteractive:enabled:hover {
+  border-color: var(--sg-warning);
+}
+
+.kpiCardInteractive[aria-pressed='true'] {
+  border-color: var(--sg-warning);
+  background: color-mix(in srgb, var(--sg-warning) 12%, var(--sg-surface));
+}
+
+.kpiCardInteractive:disabled {
+  cursor: default;
+}
+
+.kpiCardInteractive:focus-visible {
+  outline: 2px solid var(--sg-primary);
+  outline-offset: -2px;
+}
+
+.kpiLabel {
+  color: var(--sg-stone);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.kpiValue {
+  color: var(--sg-ink);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.kpiValueWarning {
+  color: var(--sg-warning);
+}
+
+.kpiValuePrimary {
+  color: var(--sg-primary);
+}
+
+.kpiSub {
+  color: var(--sg-stone);
+  font-size: 12px;
+}
+
 .weekStats {
   display: flex;
   flex-wrap: wrap;
@@ -117,13 +204,20 @@
   margin-bottom: 12px;
 }
 
+@media (max-width: 640px) {
+  .kpiStrip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 575px) {
   .controls {
     padding: 16px;
   }
 
   .venueField,
-  .modeField {
+  .modeField,
+  .searchField {
     width: 100%;
     max-width: none;
   }

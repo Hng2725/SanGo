@@ -39,6 +39,7 @@ function providerError() {
 @Injectable()
 export class BankHubClient {
   private token?: { mode: BankHubMode; value: string; expiresAt: number };
+  private pendingToken?: { mode: BankHubMode; promise: Promise<string> };
 
   constructor(private readonly config: ConfigService<Env>) {}
 
@@ -123,8 +124,23 @@ export class BankHubClient {
     return this.parse(response, schema);
   }
 
-  private async accessToken(mode: BankHubMode) {
-    if (this.token?.mode === mode && this.token.expiresAt > Date.now()) return this.token.value;
+  private accessToken(mode: BankHubMode): Promise<string> {
+    if (this.token?.mode === mode && this.token.expiresAt > Date.now()) {
+      return Promise.resolve(this.token.value);
+    }
+    if (this.pendingToken?.mode === mode) {
+      return this.pendingToken.promise;
+    }
+    const promise = this.fetchAccessToken(mode).finally(() => {
+      if (this.pendingToken?.promise === promise) {
+        this.pendingToken = undefined;
+      }
+    });
+    this.pendingToken = { mode, promise };
+    return promise;
+  }
+
+  private async fetchAccessToken(mode: BankHubMode): Promise<string> {
     const id = this.config.getOrThrow<string>('SEPAY_BANK_HUB_CLIENT_ID');
     const secret = this.config.getOrThrow<string>('SEPAY_BANK_HUB_CLIENT_SECRET');
     const credentials = Buffer.from(id + ':' + secret).toString('base64');

@@ -29,9 +29,21 @@ export class AdminStatsService {
       yesterday = addDaysToDateStr(today, -1);
     const startToday = vnDateMinuteToUtc(today, 0),
       endToday = vnDateMinuteToUtc(tomorrow, 0),
+      endOperatingDay = vnDateMinuteToUtc(today, MAX_CLOSE_MINUTE),
       startYesterday = vnDateMinuteToUtc(yesterday, 0);
     const start7 = vnDateMinuteToUtc(addDaysToDateStr(today, -6), 0),
       startMonth = vnDateMinuteToUtc(`${today.slice(0, 7)}-01`, 0);
+    const revenueBookingFilter = {
+      OR: [
+        { status: 'COMPLETED' as const },
+        {
+          status: 'NO_SHOW' as const,
+          payment: { paidAt: { not: null } },
+          refundStatus: 'NONE' as const,
+        },
+      ],
+    };
+
     const [
       recent,
       monthly,
@@ -45,15 +57,24 @@ export class AdminStatsService {
       activeCourts,
     ] = await this.prisma.$transaction([
       this.prisma.booking.findMany({
-        where: { createdAt: { gte: start7, lt: endToday } },
+        where: {
+          createdAt: { gte: start7, lt: endToday },
+          status: { in: ['PENDING', 'CONFIRMED', 'COMPLETED', 'NO_SHOW'] },
+        },
         select: { createdAt: true },
       }),
       this.prisma.booking.findMany({
-        where: { startAt: { gte: startMonth, lt: endToday } },
+        where: {
+          startAt: { gte: startMonth, lt: endToday },
+          status: { in: ['CONFIRMED', 'COMPLETED', 'NO_SHOW'] },
+        },
         select: {
           startAt: true,
           status: true,
           totalPrice: true,
+          sportSnapshot: true,
+          refundStatus: true,
+          payment: { select: { paidAt: true } },
           court: {
             select: {
               sport: true,
@@ -67,6 +88,10 @@ export class AdminStatsService {
                   imageUrls: true,
                   avgRating: true,
                   owner: { select: { fullName: true } },
+                  courts: {
+                    where: { isActive: true },
+                    select: { sport: true },
+                  },
                 },
               },
             },
@@ -78,7 +103,9 @@ export class AdminStatsService {
         orderBy: { status: 'asc' },
         _count: { _all: true },
       }),
-      this.prisma.user.count({ where: { role: 'OWNER', ownerStatus: 'PENDING' } }),
+      this.prisma.user.count({
+        where: { role: 'OWNER', status: 'ACTIVE', ownerStatus: 'PENDING' },
+      }),
       this.prisma.complaint.count({ where: { status: 'OPEN' } }),
       this.prisma.booking.count({ where: { status: 'PENDING' } }),
       this.prisma.booking.count({
@@ -89,28 +116,41 @@ export class AdminStatsService {
       }),
       this.prisma.booking.aggregate({
         where: {
-          status: { in: ['CONFIRMED', 'COMPLETED'] },
+          ...revenueBookingFilter,
           startAt: { gte: startToday, lt: endToday },
         },
         _sum: { totalPrice: true },
       }),
       this.prisma.booking.aggregate({
         where: {
-          status: { in: ['CONFIRMED', 'COMPLETED'] },
+          ...revenueBookingFilter,
           startAt: { gte: startYesterday, lt: startToday },
         },
         _sum: { totalPrice: true },
       }),
       this.prisma.court.findMany({
-        where: { isActive: true, venue: { status: 'ACTIVE' } },
+        where: {
+          isActive: true,
+          venue: {
+            status: 'ACTIVE',
+            owner: { status: 'ACTIVE', ownerStatus: 'APPROVED' },
+          },
+        },
         select: {
           venue: { select: { openingHours: true } },
           slotLocks: {
             where: {
-              startAt: { gte: startToday, lt: vnDateMinuteToUtc(today, MAX_CLOSE_MINUTE) },
-              booking: { status: { in: ['PENDING', 'CONFIRMED', 'COMPLETED'] } },
+              startAt: { gte: startToday, lt: endOperatingDay },
+              booking: { status: { in: ['CONFIRMED', 'COMPLETED', 'NO_SHOW'] } },
             },
             select: { startAt: true },
+          },
+          maintenanceBlocks: {
+            where: {
+              startAt: { lt: endOperatingDay },
+              endAt: { gt: startToday },
+            },
+            select: { startAt: true, endAt: true },
           },
         },
       }),
@@ -120,17 +160,26 @@ export class AdminStatsService {
       today,
       7,
     );
-    const yesterdayBookings = await this.prisma.booking.count({
-      where: { createdAt: { gte: startYesterday, lt: startToday } },
-    });
+    const yesterdayBookings = last7Days[5].bookings;
     const todayBookings = last7Days[6].bookings;
     const yesterdayAmount = yesterdayRevenue._sum.totalPrice ?? 0,
       todayAmount = todayRevenue._sum.totalPrice ?? 0;
     const bySport = new Map<Sport, number>();
     const byVenue = new Map<string, AdminOverviewDto['topVenues'][number]>();
     for (const booking of monthly) {
-      bySport.set(booking.court.sport, (bySport.get(booking.court.sport) ?? 0) + 1);
+      if (
+        booking.status !== 'CONFIRMED' &&
+        booking.status !== 'COMPLETED' &&
+        booking.status !== 'NO_SHOW'
+      ) {
+        continue;
+      }
+      const sport = booking.sportSnapshot ?? booking.court.sport;
+      bySport.set(sport, (bySport.get(sport) ?? 0) + 1);
       const venue = booking.court.venue;
+      const venueSports = Array.isArray(venue.courts)
+        ? [...new Set(venue.courts.map((c) => c.sport))]
+        : [];
       const item = byVenue.get(venue.id) ?? {
         id: venue.id,
         slug: venue.slug,
@@ -138,16 +187,20 @@ export class AdminStatsService {
         district: venue.district,
         city: venue.city,
         imageUrl: venue.imageUrls[0] ?? null,
-        sports: [],
+        sports: venueSports,
         ownerName: venue.owner.fullName,
         bookings: 0,
         revenue: 0,
         avgRating: venue.avgRating,
       };
       item.bookings += 1;
-      if (booking.status === 'CONFIRMED' || booking.status === 'COMPLETED')
-        item.revenue += booking.totalPrice;
-      if (!item.sports.includes(booking.court.sport)) item.sports.push(booking.court.sport);
+      const earnsRevenue =
+        booking.status === 'COMPLETED' ||
+        (booking.status === 'NO_SHOW' &&
+          booking.payment?.paidAt != null &&
+          booking.refundStatus === 'NONE');
+      if (earnsRevenue) item.revenue += booking.totalPrice;
+      if (!item.sports.includes(sport)) item.sports.push(sport);
       byVenue.set(venue.id, item);
     }
     const bookingsByStatus = Object.fromEntries(
@@ -160,10 +213,25 @@ export class AdminStatsService {
     let bookedSlots = 0;
     for (const court of activeCourts) {
       const slots = generateDaySlots(court.venue.openingHours, today);
+      const blocks = court.maintenanceBlocks ?? [];
+      const availableSlots = slots.filter(
+        (slot) =>
+          !blocks.some(
+            (block) =>
+              block.startAt.getTime() < slot.endAt.getTime() &&
+              block.endAt.getTime() > slot.startAt.getTime(),
+          ),
+      );
       const occupied = new Set(court.slotLocks.map((lock) => lock.startAt.getTime()));
-      totalSlots += slots.length;
-      bookedSlots += slots.filter((slot) => occupied.has(slot.startAt.getTime())).length;
+      totalSlots += availableSlots.length;
+      bookedSlots += availableSlots.filter((slot) => occupied.has(slot.startAt.getTime())).length;
     }
+    const revenueDeltaPct =
+      yesterdayAmount > 0
+        ? Math.round(((todayAmount - yesterdayAmount) / yesterdayAmount) * 100)
+        : todayAmount > 0
+          ? null
+          : 0;
     return {
       today: {
         date: today,
@@ -171,9 +239,7 @@ export class AdminStatsService {
         newBookingsDelta: todayBookings - yesterdayBookings,
         occupancyRate: totalSlots ? bookedSlots / totalSlots : 0,
         revenue: todayAmount,
-        revenueDeltaPct: yesterdayAmount
-          ? Math.round(((todayAmount - yesterdayAmount) / yesterdayAmount) * 100)
-          : 0,
+        revenueDeltaPct,
         pendingConfirm,
         startingSoon,
       },

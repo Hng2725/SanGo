@@ -37,6 +37,7 @@ import {
   useConfirmSeriesMutation,
   useGetOwnerBookingsPageQuery,
   useRejectBookingMutation,
+  useRejectRecurringSeriesMutation,
 } from '../api/ownerBookingsApi';
 import '../components/OwnerBookingsList.css';
 
@@ -49,6 +50,9 @@ export default function OwnerBookingsPage() {
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [rejectError, setRejectError] = useState('');
+  const [rejectSeriesId, setRejectSeriesId] = useState<string | null>(null);
+  const [rejectSeriesReason, setRejectSeriesReason] = useState('');
+  const [rejectSeriesError, setRejectSeriesError] = useState('');
   const mobile = useMediaQuery('(max-width: 991px)');
   const venues = useListOwnerVenuesQuery();
   const venueId = params.get('venueId') ?? undefined;
@@ -72,6 +76,7 @@ export default function OwnerBookingsPage() {
   const [complete] = useCompleteBookingMutation();
   const [reject, rejectState] = useRejectBookingMutation();
   const [confirmSeries] = useConfirmSeriesMutation();
+  const [rejectRecurringSeries, rejectSeriesState] = useRejectRecurringSeriesMutation();
   const update = (patch: Record<string, string | undefined>) => {
     const next = new URLSearchParams(params);
     for (const [key, value] of Object.entries(patch)) {
@@ -117,6 +122,51 @@ export default function OwnerBookingsPage() {
       setRejectError(getErrorMessage(error, language));
     }
   };
+  const openRejectSeries = (id: string) => {
+    setRejectSeriesId(id);
+    setRejectSeriesReason('');
+    setRejectSeriesError('');
+  };
+  const submitRejectSeries = async () => {
+    if (!rejectSeriesId) return;
+    const parsed = rejectBookingSchema.safeParse({ reason: rejectSeriesReason });
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      const enMessage =
+        issue?.code === 'too_big'
+          ? 'Rejection reason must be at most 300 characters'
+          : issue?.code === 'too_small'
+            ? 'Rejection reason must be at least 3 characters'
+            : 'Please enter a rejection reason';
+      setRejectSeriesError(language === 'en' ? enMessage : issue.message);
+      return;
+    }
+    setRejectSeriesError('');
+    try {
+      const result = await rejectRecurringSeries({
+        id: rejectSeriesId,
+        reason: parsed.data.reason,
+      }).unwrap();
+      if (result.rejectedCount > 0) {
+        void message.success(
+          tx(
+            `Đã từ chối ${result.rejectedCount} buổi chờ xác nhận trong chuỗi`,
+            `Rejected ${result.rejectedCount} pending sessions in the series`,
+          ),
+        );
+      } else {
+        void message.info(
+          tx(
+            'Không còn buổi nào đang chờ để từ chối trong chuỗi',
+            'No pending sessions remain to reject in this series',
+          ),
+        );
+      }
+      setRejectSeriesId(null);
+    } catch (error) {
+      setRejectSeriesError(getErrorMessage(error, language));
+    }
+  };
   const data = bookings.data;
   const from = params.get('from');
   const to = params.get('to');
@@ -147,7 +197,10 @@ export default function OwnerBookingsPage() {
           { key: 'ALL', label: tx('Tất cả', 'All') },
           ...BOOKING_STATUSES.map((value) => ({
             key: value,
-            label: getBookingStatusLabel(value, language),
+            label:
+              value === 'NO_SHOW'
+                ? tx('Không đến sân', 'No-show')
+                : getBookingStatusLabel(value, language),
           })),
         ]}
       />
@@ -218,6 +271,7 @@ export default function OwnerBookingsPage() {
                   void run(() => complete(id).unwrap(), tx('Đã hoàn thành đơn', 'Booking completed'))
                 }
                 onReject={openReject}
+                onRejectSeries={openRejectSeries}
                 onConfirmSeries={(id) => {
                   void (async () => {
                     try {
@@ -286,6 +340,30 @@ export default function OwnerBookingsPage() {
           maxLength={300}
           showCount
           placeholder={tx('Lý do từ chối, tối thiểu 3 ký tự', 'Rejection reason, at least 3 characters')}
+        />
+      </Modal>
+      <Modal
+        title={tx('Từ chối cả chuỗi', 'Reject series')}
+        open={Boolean(rejectSeriesId)}
+        confirmLoading={rejectSeriesState.isLoading}
+        okText={tx('Từ chối cả chuỗi', 'Reject series')}
+        cancelText={tx('Đóng', 'Close')}
+        okButtonProps={{ danger: true }}
+        onCancel={() => setRejectSeriesId(null)}
+        onOk={() => void submitRejectSeries()}
+        destroyOnHidden
+      >
+        {rejectSeriesError && <Alert type="error" showIcon title={rejectSeriesError} />}
+        <Input.TextArea
+          aria-label={tx('Lý do từ chối cả chuỗi', 'Series rejection reason')}
+          value={rejectSeriesReason}
+          onChange={(event) => setRejectSeriesReason(event.target.value)}
+          maxLength={300}
+          showCount
+          placeholder={tx(
+            'Lý do từ chối cả chuỗi, tối thiểu 3 ký tự',
+            'Series rejection reason, at least 3 characters',
+          )}
         />
       </Modal>
     </div>

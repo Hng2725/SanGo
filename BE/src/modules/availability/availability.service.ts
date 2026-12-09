@@ -82,12 +82,15 @@ export class AvailabilityService {
     weekStart: string,
     viewer?: AuthUser,
   ): Promise<CourtWeekAvailabilityDto> {
-    // 1 query: court + venue + openingHours
+    // 1 query: court + venue + owner + openingHours
     const court = await this.prisma.court.findUnique({
       where: { id: courtId },
       include: {
         venue: {
-          include: { openingHours: true },
+          include: {
+            openingHours: true,
+            owner: { select: { status: true, ownerStatus: true } },
+          },
         },
       },
     });
@@ -97,8 +100,13 @@ export class AvailabilityService {
     }
 
     const isOwner = viewer?.role === 'OWNER' && court.venue.ownerId === viewer.id;
+    const isAdmin = viewer?.role === 'ADMIN';
+    const canInspect = isOwner || isAdmin;
+    const ownerActive =
+      !court.venue.owner ||
+      (court.venue.owner.status === 'ACTIVE' && court.venue.owner.ownerStatus === 'APPROVED');
 
-    if (!isOwner && (court.venue.status !== 'ACTIVE' || !court.isActive)) {
+    if (!canInspect && (court.venue.status !== 'ACTIVE' || !court.isActive || !ownerActive)) {
       throw new AppException(
         HttpStatus.NOT_FOUND,
         'NOT_FOUND',
@@ -106,7 +114,7 @@ export class AvailabilityService {
       );
     }
 
-    const includeBookingInfo = isOwner;
+    const includeBookingInfo = canInspect;
     const weekEndStr = addDaysToDateStr(weekStart, 7);
     const weekStartDate = new Date(`${weekStart}T00:00:00+07:00`);
     const weekEndDate = operatingEnd(
@@ -132,6 +140,8 @@ export class AvailabilityService {
             id: true,
             code: true,
             status: true,
+            isWalkIn: true,
+            walkInCustomerName: true,
             customer: { select: { fullName: true } },
           },
         },
@@ -157,7 +167,10 @@ export class AvailabilityService {
             id: l.booking.id,
             code: l.booking.code,
             status: l.booking.status,
-            customerName: l.booking.customer.fullName,
+            customerName:
+              l.booking.isWalkIn && l.booking.walkInCustomerName
+                ? l.booking.walkInCustomerName
+                : l.booking.customer.fullName,
           }
         : undefined,
     }));
@@ -198,14 +211,14 @@ export class AvailabilityService {
     date: string,
     viewer?: AuthUser,
   ): Promise<VenueDayAvailabilityDto> {
-    // 1 query: venue + openingHours + active courts
+    // 1 query: venue + owner + openingHours + courts
     const venue = await this.prisma.venue.findUnique({
       where: { id: venueId },
       include: {
+        owner: { select: { status: true, ownerStatus: true } },
         openingHours: true,
         courts: {
-          where: { isActive: true },
-          select: { id: true, name: true, sport: true },
+          select: { id: true, name: true, sport: true, isActive: true },
         },
       },
     });
@@ -215,8 +228,12 @@ export class AvailabilityService {
     }
 
     const isOwner = viewer?.role === 'OWNER' && venue.ownerId === viewer.id;
+    const isAdmin = viewer?.role === 'ADMIN';
+    const canInspect = isOwner || isAdmin;
+    const ownerActive =
+      !venue.owner || (venue.owner.status === 'ACTIVE' && venue.owner.ownerStatus === 'APPROVED');
 
-    if (!isOwner && venue.status !== 'ACTIVE') {
+    if (!canInspect && (venue.status !== 'ACTIVE' || !ownerActive)) {
       throw new AppException(
         HttpStatus.NOT_FOUND,
         'NOT_FOUND',
@@ -224,10 +241,13 @@ export class AvailabilityService {
       );
     }
 
-    const includeBookingInfo = isOwner;
-    const courtIds = venue.courts.map((c) => c.id);
+    const includeBookingInfo = canInspect;
+    const candidateCourts = canInspect
+      ? venue.courts
+      : venue.courts.filter((c) => c.isActive !== false);
+    const candidateCourtIds = candidateCourts.map((c) => c.id);
 
-    if (courtIds.length === 0) {
+    if (candidateCourtIds.length === 0) {
       return { venueId, date, courts: [] };
     }
 
@@ -239,13 +259,10 @@ export class AvailabilityService {
       new Date(`${dayEndStr}T00:00:00+07:00`),
     );
 
-    // 1 query: pricing tất cả courts
-    const pricingMap = await this.pricingService.getCourtPricing(courtIds);
-
-    // 1 query: SlotLock tất cả courts trong ngày
+    // 1 query: SlotLock tất cả courts ứng viên trong ngày
     const locks = await this.prisma.slotLock.findMany({
       where: {
-        courtId: { in: courtIds },
+        courtId: { in: candidateCourtIds },
         startAt: { gte: dayStartDate, lt: dayEndDate },
       },
       include: {
@@ -255,22 +272,38 @@ export class AvailabilityService {
             id: true,
             code: true,
             status: true,
+            isWalkIn: true,
+            walkInCustomerName: true,
             customer: { select: { fullName: true } },
           },
         },
       },
     });
 
-    // 1 query: MaintenanceBlock tất cả courts trong ngày
+    // OWNER/ADMIN thấy sân active + các sân đã ngừng hoạt động nhưng vẫn có đơn trong ngày
+    const bookedCourtIds = new Set(locks.filter((l) => l.bookingId !== null).map((l) => l.courtId));
+    const visibleCourts = canInspect
+      ? candidateCourts.filter((c) => c.isActive !== false || bookedCourtIds.has(c.id))
+      : candidateCourts;
+    const visibleCourtIds = visibleCourts.map((c) => c.id);
+
+    if (visibleCourtIds.length === 0) {
+      return { venueId, date, courts: [] };
+    }
+
+    // 1 query: pricing tất cả courts hiển thị
+    const pricingMap = await this.pricingService.getCourtPricing(visibleCourtIds);
+
+    // 1 query: MaintenanceBlock tất cả courts hiển thị trong ngày
     const maintenanceBlocks = await this.maintenanceService.findOverlapping(
-      courtIds,
+      visibleCourtIds,
       dayStartDate,
       dayEndDate,
     );
 
     const now = new Date();
 
-    const courts: VenueDayAvailabilityDto['courts'] = venue.courts.map((court) => {
+    const courts: VenueDayAvailabilityDto['courts'] = visibleCourts.map((court) => {
       const courtLocks: SlotStatusContext['locks'] = locks
         .filter((l) => l.courtId === court.id)
         .map((l) => ({
@@ -283,7 +316,10 @@ export class AvailabilityService {
                 id: l.booking.id,
                 code: l.booking.code,
                 status: l.booking.status,
-                customerName: l.booking.customer.fullName,
+                customerName:
+                  l.booking.isWalkIn && l.booking.walkInCustomerName
+                    ? l.booking.walkInCustomerName
+                    : l.booking.customer.fullName,
               }
             : undefined,
         }));

@@ -35,6 +35,7 @@ const BOOKING_STATUS_EN: Record<BookingStatus, string> = {
   PENDING: 'Pending',
   CONFIRMED: 'Confirmed',
   COMPLETED: 'Completed',
+  NO_SHOW: 'No-show',
   CANCELLED: 'Cancelled',
   REJECTED: 'Rejected',
 };
@@ -144,6 +145,7 @@ const ERROR_CODE_EN: Record<ErrorCode, string> = {
   MAINTENANCE_CONFLICT: 'The maintenance window overlaps with existing active bookings.',
   REVIEW_NOT_ALLOWED: 'You can only review a completed booking once.',
   CONFLICT: 'A conflict occurred while saving your changes.',
+  TOO_MANY_REQUESTS: 'Too many requests. Please wait a moment and try again.',
   INTERNAL_ERROR: 'An unexpected server error occurred. Please try again later.',
 };
 

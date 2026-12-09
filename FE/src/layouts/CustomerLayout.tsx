@@ -30,7 +30,12 @@ function CustomerLayoutBase({ children }: { children?: ReactNode }) {
           { key: 'profile', href: '/me/profile', label: t('profile'), icon: <UserOutlined /> },
           {
             key: 'management',
-            href: user?.role === 'ADMIN' ? '/admin' : '/owner',
+            href:
+              user?.role === 'ADMIN'
+                ? '/admin'
+                : user?.ownerStatus === 'APPROVED'
+                  ? '/owner'
+                  : '/owner/pending',
             label: t('backManagement'),
             icon: <CalendarOutlined />,
           },
@@ -50,4 +55,4 @@ function CustomerLayoutBase({ children }: { children?: ReactNode }) {
     </DashboardShell>
   );
 }
-export default withAuthGuard(CustomerLayoutBase);
+export default withAuthGuard(CustomerLayoutBase, { allowUnapprovedOwner: true });

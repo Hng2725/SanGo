@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { skipToken } from '@reduxjs/toolkit/query';
 import {
@@ -16,6 +16,7 @@ import {
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { baseApi } from '@/common/api/baseApi';
 import {
   useLanguage,
   type Language,
@@ -42,6 +43,8 @@ import styles from './CheckoutPage.module.css';
 import {
   draftCleared,
   holdAttached,
+  holdCleared,
+  paymentSessionSaved,
   selectDraft,
   selectDraftHoldExpiresAt,
   selectDraftHoldId,
@@ -54,6 +57,7 @@ import {
   useDeleteHoldMutation,
   useGetHoldPaymentQuery,
 } from '../api/holdApi';
+import { useGetPaymentStatusQuery } from '../api/paymentApi';
 import { CheckoutPaymentStep } from '../components/CheckoutPaymentStep';
 import { useQuotePriceMutation } from '@/features/pricing/api/pricingApi';
 import { availabilityApi } from '@/features/availability/api/availabilityApi';
@@ -123,8 +127,22 @@ export default function CheckoutPage() {
 
   const [countdown, setCountdown] = useState<number>(0);
   const [holdExpired, setHoldExpired] = useState(false);
-  const [paymentContact, setPaymentContact] = useState<CheckoutFormValues | null>(null);
+  const [paymentContact, setPaymentContact] = useState<CheckoutFormValues | null>(() =>
+    draft.contact
+      ? { contactPhone: draft.contact.contactPhone, note: draft.contact.note ?? '' }
+      : null,
+  );
+  const [resumingPaymentCode] = useState<string | null>(() => draft.paymentCode ?? null);
   const [paymentConflict, setPaymentConflict] = useState<string>();
+  const resumePaymentQuery = useGetPaymentStatusQuery(resumingPaymentCode ?? skipToken, {
+    refetchOnMountOrArgChange: true,
+  });
+  const isCheckingResumedPayment =
+    Boolean(resumingPaymentCode) &&
+    (resumePaymentQuery.isLoading ||
+      (resumePaymentQuery.currentData?.status === 'PAID' &&
+        Boolean(resumePaymentQuery.currentData.bookingId)));
+
   const paymentRequested = searchParams.get('step') === 'payment';
   const showingPayment = paymentRequested && paymentContact !== null;
   const holdDeadline =
@@ -132,7 +150,9 @@ export default function CheckoutPage() {
       ? Math.min(Date.parse(holdExpiresAt), Date.parse(draftRange.startAt))
       : null;
   const paymentQuery = useGetHoldPaymentQuery(
-    showingPayment && holdId && paymentContact ? { id: holdId, contact: paymentContact } : skipToken,
+    !isCheckingResumedPayment && showingPayment && holdId && paymentContact
+      ? { id: holdId, contact: paymentContact }
+      : skipToken,
     { refetchOnMountOrArgChange: true },
   );
   const payment =
@@ -150,9 +170,35 @@ export default function CheckoutPage() {
   const finalizingRef = useRef(false);
   const mountedRef = useRef(false);
 
+  const openBooking = useCallback(
+    (id: string) => {
+      if (bookingSucceededRef.current) return;
+      bookingSucceededRef.current = true;
+      dispatch(draftCleared());
+      dispatch(baseApi.util.invalidateTags(['Booking', 'Availability']));
+      void message.success(tx('Đã đặt sân', 'Booking submitted'));
+      navigate(`/me/bookings/${id}`, { replace: true, viewTransition: true });
+    },
+    [dispatch, message, navigate, tx],
+  );
+
   useEffect(() => {
     holdIdRef.current = holdId;
   }, [holdId]);
+
+  useEffect(() => {
+    const resumed = resumePaymentQuery.currentData;
+    if (resumed?.status === 'PAID' && resumed.bookingId) {
+      openBooking(resumed.bookingId);
+    }
+  }, [resumePaymentQuery.currentData, openBooking]);
+
+  useEffect(() => {
+    const code = payment?.vietQr?.code;
+    if (code && code !== draft.paymentCode) {
+      dispatch(paymentSessionSaved({ paymentCode: code }));
+    }
+  }, [payment?.vietQr?.code, draft.paymentCode, dispatch]);
 
   const {
     control,
@@ -161,8 +207,8 @@ export default function CheckoutPage() {
   } = useForm<CheckoutFormValues>({
     resolver: zodResolver(contactSchema),
     defaultValues: {
-      contactPhone: currentUser?.phone ?? '',
-      note: '',
+      contactPhone: draft.contact?.contactPhone ?? currentUser?.phone ?? '',
+      note: draft.contact?.note ?? '',
     },
   });
 
@@ -175,10 +221,10 @@ export default function CheckoutPage() {
   }, [paymentRequested, paymentContact, searchParams, setSearchParams]);
 
   useEffect(() => {
-    if (!bookingSucceededRef.current && (!draft.court || draft.slots.length === 0)) {
+    if (!isCheckingResumedPayment && !bookingSucceededRef.current && (!draft.court || draft.slots.length === 0)) {
       navigate('/venues', { replace: true, viewTransition: true });
     }
-  }, [draft, navigate]);
+  }, [draft, isCheckingResumedPayment, navigate]);
 
   // Quote price khi có đủ thông tin
   useEffect(() => {
@@ -222,10 +268,11 @@ export default function CheckoutPage() {
       queueMicrotask(() => {
         if (!mountedRef.current && exitingHoldId && !bookingSucceededRef.current) {
           void deleteHold(exitingHoldId);
+          dispatch(holdCleared());
         }
       });
     };
-  }, [deleteHold]);
+  }, [deleteHold, dispatch]);
 
   const beginPayment = async (values: CheckoutFormValues) => {
     if (!draft.court || !draftRange || holdExpired) return;
@@ -244,6 +291,14 @@ export default function CheckoutPage() {
         return;
       }
     }
+    dispatch(
+      paymentSessionSaved({
+        contact: {
+          contactPhone: values.contactPhone,
+          note: values.note || undefined,
+        },
+      }),
+    );
     setPaymentContact(values);
     setPaymentConflict(undefined);
     const next = new URLSearchParams(searchParams);
@@ -320,15 +375,6 @@ export default function CheckoutPage() {
     }
   };
 
-  function openBooking(id: string) {
-    if (bookingSucceededRef.current) return;
-    bookingSucceededRef.current = true;
-    dispatch(draftCleared());
-    dispatch(availabilityApi.util.invalidateTags(['Availability']));
-    void message.success(tx('Đã đặt sân', 'Booking submitted'));
-    navigate(`/me/bookings/${id}`, { replace: true, viewTransition: true });
-  }
-
   const handleChooseAgain = () => {
     dispatch(availabilityApi.util.invalidateTags(['Availability']));
     if (showingPayment && draft.venue?.slug) {
@@ -338,7 +384,7 @@ export default function CheckoutPage() {
     navigate(-1);
   };
 
-  if (!draft.court || draft.slots.length === 0) {
+  if (isCheckingResumedPayment || !draft.court || draft.slots.length === 0) {
     return <FullPageSpinner />;
   }
 

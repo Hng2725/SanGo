@@ -36,13 +36,22 @@ export function computeSlotStatus(
   slot: SlotTemplate,
   ctx: SlotStatusContext,
 ): { status: SlotStatus; booking?: SlotBookingInfo } {
-  // 1. PAST: startAt đã qua
-  if (slot.startAt.getTime() <= ctx.now.getTime()) {
-    return { status: 'PAST' };
-  }
-
   // Tìm lock khớp startAt
   const lock = ctx.locks.find((l) => l.startAt.getTime() === slot.startAt.getTime());
+
+  // 1. PAST: startAt đã qua — với OWNER/ADMIN (includeBookingInfo = true), giữ trạng thái BOOKED + booking info cho đơn đang/đã diễn ra
+  if (slot.startAt.getTime() <= ctx.now.getTime()) {
+    if (ctx.includeBookingInfo && lock?.bookingId) {
+      const result: { status: SlotStatus; booking?: SlotBookingInfo } = {
+        status: 'BOOKED',
+      };
+      if (lock.booking) {
+        result.booking = lock.booking;
+      }
+      return result;
+    }
+    return { status: 'PAST' };
+  }
 
   // 2. BOOKED: lock có bookingId
   if (lock?.bookingId) {

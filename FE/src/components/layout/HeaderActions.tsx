@@ -6,7 +6,7 @@ import {
   MoonOutlined,
   SunOutlined,
 } from '@ant-design/icons';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useAppSelector } from '@/app/hooks';
 import { useTheme } from '@/common/contexts/ThemeContext';
 import { useLanguage } from '@/common/contexts/LanguageContext';
@@ -18,6 +18,7 @@ export function HeaderActions({ dashboard = false }: { dashboard?: boolean }) {
   const { mode, toggle } = useTheme();
   const { language, setLanguage, t, tx } = useLanguage();
   const user = useAppSelector(selectCurrentUser);
+  const navigate = useNavigate();
   const signOut = useSignOut();
   const { message } = App.useApp();
   const logout = () => {
@@ -25,7 +26,13 @@ export function HeaderActions({ dashboard = false }: { dashboard?: boolean }) {
     signOut();
   };
   const rolePath =
-    user?.role === 'ADMIN' ? '/admin' : user?.role === 'OWNER' ? '/owner' : '/me/bookings';
+    user?.role === 'ADMIN'
+      ? '/admin'
+      : user?.role === 'OWNER'
+        ? user.ownerStatus === 'APPROVED'
+          ? '/owner'
+          : '/owner/pending'
+        : '/me/bookings';
   const roleLabel =
     user?.role === 'ADMIN'
       ? tx('Trang quản trị', 'Admin portal')
@@ -134,9 +141,9 @@ export function HeaderActions({ dashboard = false }: { dashboard?: boolean }) {
           <Link to="/login" viewTransition>
             {t('login')}
           </Link>
-          <Link to="/register" viewTransition>
-            <Button type="primary">{t('register')}</Button>
-          </Link>
+          <Button type="primary" onClick={() => navigate('/register', { viewTransition: true })}>
+            {t('register')}
+          </Button>
         </>
       )}
     </Space>

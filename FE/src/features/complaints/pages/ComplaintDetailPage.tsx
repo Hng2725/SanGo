@@ -14,28 +14,36 @@ import {
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import {
-  COMPLAINT_DESIRED_RESOLUTION_LABELS,
   COMPLAINT_RESOLUTION_TYPES,
-  COMPLAINT_RESOLUTION_TYPE_LABELS,
-  COMPLAINT_STATUS_LABELS,
   COMPLAINT_TRANSITIONS,
-  COMPLAINT_TYPE_LABELS,
   getComplaintSlaInfo,
   updateComplaintSchema,
   type ComplaintStatus,
   type UpdateComplaintInput,
 } from '@sango/shared';
 import { getErrorMessage } from '@/common/api/errors';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
+import { translateValidationMessage } from '@/common/i18n/validation';
 import { formatCurrency, formatDateTime } from '@/common/utils/format';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Section } from '@/components/layout/Section';
 import { useGetComplaintQuery, useUpdateComplaintMutation } from '../api/complaintsApi';
 import { ComplaintAttachment } from '../components/ComplaintAttachment';
 import { useComplaintClock } from '../hooks/useComplaintClock';
+import {
+  getAssigneeRoleLabel,
+  getComplaintDesiredResolutionLabel,
+  getComplaintPaymentStatusLabel,
+  getComplaintResolutionTypeLabel,
+  getComplaintSlaLabel,
+  getComplaintStatusLabel,
+  getComplaintTypeLabel,
+} from '../utils/complaintLabels';
 import './AdminComplaintsPage.css';
 
 function HandleForm({ complaintId, role }: { complaintId: string; role: 'admin' | 'owner' }) {
+  const { language, tx } = useLanguage();
   const detail = useGetComplaintQuery({ id: complaintId, role });
   const [update, state] = useUpdateComplaintMutation();
   const { message } = App.useApp();
@@ -49,18 +57,33 @@ function HandleForm({ complaintId, role }: { complaintId: string; role: 'admin' 
   if (!detail.data) return null;
   const item = detail.data;
   if (COMPLAINT_TRANSITIONS[item.status].length === 0) {
-    return <Section title="Xử lý khiếu nại"><Alert type="info" showIcon title="Khiếu nại đã được đóng" description="Bạn có thể xem lại thông tin và lịch sử xử lý." /></Section>;
+    return (
+      <Section title={tx('Xử lý khiếu nại', 'Handle complaint')}>
+        <Alert
+          type="info"
+          showIcon
+          title={tx('Khiếu nại đã được đóng', 'Complaint closed')}
+          description={tx(
+            'Bạn có thể xem lại thông tin và lịch sử xử lý.',
+            'You can review the complaint details and handling history.',
+          )}
+        />
+      </Section>
+    );
   }
   const save = async (draft: boolean) => {
     setValidationError('');
     const values = form.getFieldsValue();
     const parsed = updateComplaintSchema.safeParse({ ...values, isDraft: draft });
     if (!parsed.success) {
-      setValidationError(parsed.error.issues[0]?.message ?? 'Vui lòng kiểm tra thông tin xử lý');
+      const firstMsg =
+        translateValidationMessage(parsed.error.issues[0]?.message, language) ??
+        tx('Vui lòng kiểm tra thông tin xử lý', 'Please check the handling details');
+      setValidationError(firstMsg);
       form.setFields(
         parsed.error.issues.map((issue) => ({
           name: issue.path[0] as keyof UpdateComplaintInput,
-          errors: [issue.message],
+          errors: [translateValidationMessage(issue.message, language) ?? issue.message],
         })),
       );
       return;
@@ -70,10 +93,12 @@ function HandleForm({ complaintId, role }: { complaintId: string; role: 'admin' 
       parsed.data.refundAmount &&
       parsed.data.refundAmount > item.booking.totalPrice
     ) {
-      form.setFields([
-        { name: 'refundAmount', errors: ['Số tiền hoàn không được vượt quá giá trị đơn.'] },
-      ]);
-      setValidationError('Số tiền hoàn không được vượt quá giá trị đơn.');
+      const msg = tx(
+        'Số tiền hoàn không được vượt quá giá trị đơn.',
+        'Refund amount cannot exceed the booking total.',
+      );
+      form.setFields([{ name: 'refundAmount', errors: [msg] }]);
+      setValidationError(msg);
       return;
     }
     if (
@@ -83,21 +108,27 @@ function HandleForm({ complaintId, role }: { complaintId: string; role: 'admin' 
       item.booking &&
       parsed.data.refundAmount !== item.booking.totalPrice
     ) {
-      form.setFields([
-        { name: 'refundAmount', errors: ['Hoàn tiền toàn phần phải bằng tổng tiền đơn đặt.'] },
-      ]);
-      setValidationError('Hoàn tiền toàn phần phải bằng tổng tiền đơn đặt.');
+      const msg = tx(
+        'Hoàn tiền toàn phần phải bằng tổng tiền đơn đặt.',
+        'Full refund must equal the booking total.',
+      );
+      form.setFields([{ name: 'refundAmount', errors: [msg] }]);
+      setValidationError(msg);
       return;
     }
     try {
       await update({ role, id: complaintId, input: parsed.data }).unwrap();
-      void message.success(draft ? 'Đã lưu nháp' : 'Đã cập nhật khiếu nại');
+      void message.success(
+        draft
+          ? tx('Đã lưu nháp', 'Draft saved')
+          : tx('Đã cập nhật khiếu nại', 'Complaint updated'),
+      );
     } catch (error) {
-      void message.error(getErrorMessage(error));
+      void message.error(getErrorMessage(error, language));
     }
   };
   return (
-    <Section title="Xử lý khiếu nại">
+    <Section title={tx('Xử lý khiếu nại', 'Handle complaint')}>
       <Form
         form={form}
         layout="vertical"
@@ -111,38 +142,38 @@ function HandleForm({ complaintId, role }: { complaintId: string; role: 'admin' 
           rejectReason: item.draftRejectReason ?? item.rejectReason ?? '',
         }}
       >
-        <Form.Item name="assigneeId" label="Người phụ trách">
+        <Form.Item name="assigneeId" label={tx('Người phụ trách', 'Assignee')}>
           <Select
             allowClear
-            placeholder="Chọn người phụ trách"
+            placeholder={tx('Chọn người phụ trách', 'Select assignee')}
             options={item.assigneeOptions.map((p) => ({
               value: p.id,
-              label: `${p.fullName} (${p.roleLabel})`,
+              label: `${p.fullName} (${getAssigneeRoleLabel(p.roleLabel, language)})`,
             }))}
           />
         </Form.Item>
-        <Form.Item name="status" label="Chuyển trạng thái">
+        <Form.Item name="status" label={tx('Chuyển trạng thái', 'Change status')}>
           <Select
-            placeholder="Chọn trạng thái"
+            placeholder={tx('Chọn trạng thái', 'Select status')}
             options={COMPLAINT_TRANSITIONS[item.status].map((value) => ({
               value,
-              label: COMPLAINT_STATUS_LABELS[value],
+              label: getComplaintStatusLabel(value, language),
             }))}
           />
         </Form.Item>
         {status === 'RESOLVED' && (
           <>
-            <Form.Item name="resolutionType" label="Hình thức giải quyết">
+            <Form.Item name="resolutionType" label={tx('Hình thức giải quyết', 'Resolution type')}>
               <Select
                 options={COMPLAINT_RESOLUTION_TYPES.map((value) => ({
                   value,
-                  label: COMPLAINT_RESOLUTION_TYPE_LABELS[value],
+                  label: getComplaintResolutionTypeLabel(value, language),
                 }))}
               />
             </Form.Item>
             {(resolution === 'FULL_REFUND' || resolution === 'PARTIAL_REFUND') && (
               <>
-                <Form.Item name="refundAmount" label="Số tiền hoàn">
+                <Form.Item name="refundAmount" label={tx('Số tiền hoàn', 'Refund amount')}>
                   <InputNumber
                     min={1}
                     max={item.booking?.totalPrice}
@@ -153,28 +184,34 @@ function HandleForm({ complaintId, role }: { complaintId: string; role: 'admin' 
                 <Alert
                   type="warning"
                   showIcon
-                  title="Số tiền hoàn cần được xử lý thủ công"
-                  description="Xác nhận khiếu nại chỉ ghi nhận yêu cầu hoàn tiền, không tự chuyển tiền."
+                  title={tx(
+                    'Số tiền hoàn cần được xử lý thủ công',
+                    'Refund must be processed manually',
+                  )}
+                  description={tx(
+                    'Xác nhận khiếu nại chỉ ghi nhận yêu cầu hoàn tiền, không tự chuyển tiền.',
+                    'Confirming this complaint records the refund request only and does not transfer funds automatically.',
+                  )}
                 />
               </>
             )}
           </>
         )}
         {status === 'REJECTED' && (
-          <Form.Item name="rejectReason" label="Lý do từ chối">
+          <Form.Item name="rejectReason" label={tx('Lý do từ chối', 'Rejection reason')}>
             <Input.TextArea rows={3} maxLength={2000} showCount />
           </Form.Item>
         )}
-        <Form.Item name="adminResponse" label="Phản hồi gửi khách">
+        <Form.Item name="adminResponse" label={tx('Phản hồi gửi khách', 'Response to customer')}>
           <Input.TextArea rows={4} maxLength={2000} showCount />
         </Form.Item>
-        <Form.Item name="internalNote" label="Ghi chú nội bộ">
+        <Form.Item name="internalNote" label={tx('Ghi chú nội bộ', 'Internal note')}>
           <Input.TextArea rows={3} maxLength={2000} showCount />
         </Form.Item>
         {validationError && <Alert type="error" showIcon title={validationError} />}
         <div className="complaint-actions">
           <Button loading={state.isLoading} onClick={() => void save(true)}>
-            Lưu nháp
+            {tx('Lưu nháp', 'Save draft')}
           </Button>
           <Button
             type="primary"
@@ -182,7 +219,7 @@ function HandleForm({ complaintId, role }: { complaintId: string; role: 'admin' 
             disabled={COMPLAINT_TRANSITIONS[item.status].length === 0}
             onClick={() => void save(false)}
           >
-            Xác nhận &amp; gửi khách
+            {tx('Xác nhận & gửi khách', 'Confirm & notify customer')}
           </Button>
         </div>
       </Form>
@@ -191,19 +228,20 @@ function HandleForm({ complaintId, role }: { complaintId: string; role: 'admin' 
 }
 
 export default function ComplaintDetailPage() {
+  const { language, tx } = useLanguage();
   const now = useComplaintClock();
   const { id = '' } = useParams();
   const role = useLocation().pathname.startsWith('/owner') ? 'owner' : 'admin';
   const result = useGetComplaintQuery({ id, role }, { skip: !id });
-  useDocumentTitle('Chi tiết khiếu nại');
+  useDocumentTitle(tx('Chi tiết khiếu nại', 'Complaint details'));
   if (result.isLoading) return <Skeleton active />;
   if (result.isError || !result.data)
     return (
       <Alert
         type="error"
         showIcon
-        title={getErrorMessage(result.error)}
-        action={<Button onClick={() => void result.refetch()}>Thử lại</Button>}
+        title={getErrorMessage(result.error, language)}
+        action={<Button onClick={() => void result.refetch()}>{tx('Thử lại', 'Retry')}</Button>}
       />
     );
   const item = result.data;
@@ -222,40 +260,57 @@ export default function ComplaintDetailPage() {
         : 2;
   return (
     <div className="complaint-detail">
-      <Link to={`/${role}/complaints`}>← Quay lại danh sách</Link>
+      <Link to={`/${role}/complaints`}>
+        {tx('← Quay lại danh sách', '← Back to list')}
+      </Link>
       <PageHeader
-        title={`Khiếu nại ${item.code}`}
-        description={`${COMPLAINT_TYPE_LABELS[item.type]} · ${item.author.fullName} · ${formatDateTime(item.createdAt)}`}
-        extra={<Tag>{COMPLAINT_STATUS_LABELS[item.status]}</Tag>}
+        title={tx(`Khiếu nại ${item.code}`, `Complaint ${item.code}`)}
+        description={`${getComplaintTypeLabel(item.type, language)} · ${item.author.fullName} · ${formatDateTime(item.createdAt)}`}
+        extra={<Tag>{getComplaintStatusLabel(item.status, language)}</Tag>}
       />
       <Steps
         size="small"
         current={step}
         items={[
-          { title: 'Mới gửi' },
-          { title: 'Đang xử lý' },
-          { title: item.status === 'REJECTED' ? 'Từ chối' : 'Đã giải quyết' },
+          { title: tx('Mới gửi', 'Submitted') },
+          { title: tx('Đang xử lý', 'In progress') },
+          {
+            title:
+              item.status === 'REJECTED'
+                ? tx('Từ chối', 'Rejected')
+                : tx('Đã giải quyết', 'Resolved'),
+          },
         ]}
       />
       <div className="complaint-detail-grid">
         <div className="complaint-detail-column">
-          <Section title="Nội dung khiếu nại">
+          <Section title={tx('Nội dung khiếu nại', 'Complaint content')}>
             <p>
-              <strong>{item.title || COMPLAINT_TYPE_LABELS[item.type]}</strong>
+              <strong>{item.title || getComplaintTypeLabel(item.type, language)}</strong>
             </p>
             <p>{item.content}</p>
-            <p>Mong muốn: {COMPLAINT_DESIRED_RESOLUTION_LABELS[item.desiredResolution]}</p>
+            <p>
+              {tx('Mong muốn:', 'Desired resolution:')}{' '}
+              {getComplaintDesiredResolutionLabel(item.desiredResolution, language)}
+            </p>
             {item.requestedAmount != null && (
-              <p>Số tiền đề nghị: {formatCurrency(item.requestedAmount)}</p>
+              <p>
+                {tx('Số tiền đề nghị:', 'Requested amount:')}{' '}
+                {formatCurrency(item.requestedAmount)}
+              </p>
             )}
-            {item.contactPhone && <p>Liên hệ: {item.contactPhone}</p>}
+            {item.contactPhone && (
+              <p>
+                {tx('Liên hệ:', 'Contact:')} {item.contactPhone}
+              </p>
+            )}
             <div className="complaint-attachments">
               {item.attachments.map((file) => (
                 <ComplaintAttachment key={file.id} {...file} />
               ))}
             </div>
           </Section>
-          <Section title="Đơn liên quan">
+          <Section title={tx('Đơn liên quan', 'Related booking')}>
             {item.booking ? (
               <>
                 <p>
@@ -272,19 +327,20 @@ export default function ComplaintDetailPage() {
                   {formatDateTime(item.booking.startAt)} – {formatDateTime(item.booking.endAt)}
                 </p>
                 <p>
-                  {formatCurrency(item.booking.totalPrice)} · {item.booking.paymentStatusLabel}
+                  {formatCurrency(item.booking.totalPrice)} ·{' '}
+                  {getComplaintPaymentStatusLabel(item.booking.paymentStatusLabel, language)}
                 </p>
               </>
             ) : (
-              <p>Không có đơn liên quan.</p>
+              <p>{tx('Không có đơn liên quan.', 'No related booking.')}</p>
             )}
           </Section>
-          <Section title="Lịch sử xử lý">
+          <Section title={tx('Lịch sử xử lý', 'Handling history')}>
             <Timeline
               items={item.events.map((event) => ({
                 children: (
                   <>
-                    <strong>{event.actorName ?? 'Hệ thống'}</strong> ·{' '}
+                    <strong>{event.actorName ?? tx('Hệ thống', 'System')}</strong> ·{' '}
                     {formatDateTime(event.createdAt)}
                     <p>{event.message}</p>
                   </>
@@ -294,10 +350,17 @@ export default function ComplaintDetailPage() {
           </Section>
         </div>
         <div className="complaint-detail-column">
-          <Section title="Thời hạn xử lý">
-            <p className={sla.isOverdue ? 'complaint-overdue' : ''}>{sla.label}</p>
-            <p>Phản hồi đầu tiên: {formatDateTime(item.firstResponseDueAt)}</p>
-            <p>Giải quyết: {formatDateTime(item.dueAt)}</p>
+          <Section title={tx('Thời hạn xử lý', 'SLA deadlines')}>
+            <p className={sla.isOverdue ? 'complaint-overdue' : ''}>
+              {getComplaintSlaLabel(sla, item.status, language)}
+            </p>
+            <p>
+              {tx('Phản hồi đầu tiên:', 'First response due:')}{' '}
+              {formatDateTime(item.firstResponseDueAt)}
+            </p>
+            <p>
+              {tx('Giải quyết:', 'Resolution due:')} {formatDateTime(item.dueAt)}
+            </p>
           </Section>
           <HandleForm key={`${item.id}-${item.updatedAt}`} complaintId={id} role={role} />
         </div>

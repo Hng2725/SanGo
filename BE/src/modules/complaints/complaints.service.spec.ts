@@ -418,4 +418,155 @@ describe('ComplaintsService', () => {
     });
     expect(eventEmitter.emit.mock.calls).toHaveLength(0);
   });
+
+  it('chặn gửi trùng khiếu nại tự do (bookingId = null) đang mở trên cùng cụm sân (409 CONFLICT)', async () => {
+    prisma.venue.findUnique.mockResolvedValue({
+      id: 'venue-1',
+      status: 'ACTIVE',
+      ownerId: 'owner-1',
+    } as never);
+    prisma.complaint.findFirst.mockResolvedValue({ id: 'cmp-open' } as never);
+
+    await expect(
+      service.create('user-1', {
+        venueId: 'venue-1',
+        type: 'OTHER',
+        content: 'Nội dung phản ánh chung về chất lượng sân tập kéo dài hơn 20 ký tự.',
+        desiredResolution: 'NOTE_ONLY',
+        attachments: [],
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'CONFLICT' },
+    });
+    expect(prisma.complaint.create.mock.calls).toHaveLength(0);
+  });
+
+  it('chặn duyệt hoàn tiền cho đơn chưa thanh toán online hoặc đã hoàn tiền ở Booking (P0 Double-Refund)', async () => {
+    const adminUser = {
+      id: 'admin-1',
+      email: 'admin@sango.vn',
+      fullName: 'Admin',
+      role: 'ADMIN' as const,
+      ownerStatus: 'NONE' as const,
+    };
+
+    // 1. Đơn chưa thanh toán online -> 409 CONFLICT
+    prisma.complaint.findUnique.mockResolvedValueOnce(
+      makeComplaintRecord({
+        status: 'IN_PROGRESS',
+        booking: {
+          id: 'bk-1',
+          code: 'SG1',
+          status: 'COMPLETED',
+          startAt: new Date('2026-11-20T07:00:00.000Z'),
+          endAt: new Date('2026-11-20T08:00:00.000Z'),
+          totalPrice: 200_000,
+          isWalkIn: false,
+          refundStatus: 'NONE',
+          refundAmount: 0,
+          payment: null,
+          court: { name: 'Sân 1' },
+        },
+      }) as never,
+    );
+    await expect(
+      service.manageUpdate('cmp-1', adminUser, {
+        status: 'RESOLVED',
+        resolutionType: 'FULL_REFUND',
+        refundAmount: 200_000,
+        adminResponse: 'Duyệt hoàn tiền toàn phần cho khách.',
+      }),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'CONFLICT' } });
+
+    // 2. Đơn đã thanh toán 200k nhưng Booking đã hoàn 200k -> 409 CONFLICT (chặn hoàn lần 2)
+    prisma.complaint.findUnique.mockResolvedValueOnce(
+      makeComplaintRecord({
+        status: 'IN_PROGRESS',
+        booking: {
+          id: 'bk-1',
+          code: 'SG1',
+          status: 'CANCELLED',
+          startAt: new Date('2026-11-20T07:00:00.000Z'),
+          endAt: new Date('2026-11-20T08:00:00.000Z'),
+          totalPrice: 200_000,
+          isWalkIn: false,
+          refundStatus: 'COMPLETED',
+          refundAmount: 200_000,
+          payment: {
+            paidAt: new Date('2026-11-19T10:00:00.000Z'),
+            amount: 200_000,
+            receivedAmount: 200_000,
+          },
+          court: { name: 'Sân 1' },
+        },
+      }) as never,
+    );
+    prisma.complaint.aggregate.mockResolvedValueOnce({ _sum: { refundAmount: 0 } } as never);
+
+    await expect(
+      service.manageUpdate('cmp-1', adminUser, {
+        status: 'RESOLVED',
+        resolutionType: 'FULL_REFUND',
+        refundAmount: 200_000,
+        adminResponse: 'Duyệt hoàn tiền toàn phần lần 2.',
+      }),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'CONFLICT' } });
+  });
+
+  it('chặn OWNER xử lý khiếu nại đã được khách phản đối (appealCount >= 1) với 403 FORBIDDEN', async () => {
+    prisma.complaint.findUnique.mockResolvedValueOnce(
+      makeComplaintRecord({ status: 'OPEN', appealCount: 1 }) as never,
+    );
+    await expect(
+      service.manageUpdate(
+        'cmp-1',
+        {
+          id: 'owner-1',
+          email: 'owner@sango.vn',
+          fullName: 'Owner',
+          role: 'OWNER',
+          ownerStatus: 'APPROVED',
+        },
+        { status: 'IN_PROGRESS', adminResponse: 'Chủ sân tự mở lại xử lý' },
+      ),
+    ).rejects.toMatchObject({ status: 403, response: { code: 'FORBIDDEN' } });
+  });
+
+  it('không ghi resolutionType/refundAmount vào cột live khi isDraft = true và từ chối file giả mạo magic bytes', async () => {
+    prisma.complaint.findUnique.mockResolvedValue(makeComplaintRecord() as never);
+    prisma.complaint.updateMany.mockResolvedValueOnce({ count: 1 });
+    prisma.user.findMany.mockResolvedValueOnce([]);
+    await service.manageUpdate(
+      'cmp-1',
+      {
+        id: 'owner-1',
+        email: 'o@sango.vn',
+        fullName: 'Owner',
+        role: 'OWNER',
+        ownerStatus: 'APPROVED',
+      },
+      {
+        isDraft: true,
+        resolutionType: 'FULL_REFUND',
+        refundAmount: 999_999_999,
+        adminResponse: 'Nháp',
+      },
+    );
+    const updateData = prisma.complaint.updateMany.mock.calls[0]?.[0].data as Record<
+      string,
+      unknown
+    >;
+    expect(updateData).not.toHaveProperty('resolutionType');
+    expect(updateData).not.toHaveProperty('refundAmount');
+
+    await expect(
+      service.uploadAttachment('user-1', {
+        originalname: 'fake.png',
+        mimetype: 'image/png',
+        size: 16,
+        buffer: Buffer.from('<script>alert(1)</script>'),
+      }),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'VALIDATION_ERROR' } });
+  });
 });

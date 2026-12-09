@@ -34,10 +34,21 @@ export class StatsService {
       ...(query.venueId ? { venueId: query.venueId } : {}),
     };
 
+    const revenueBookingFilter = {
+      OR: [
+        { status: 'COMPLETED' as const },
+        {
+          status: 'NO_SHOW' as const,
+          payment: { paidAt: { not: null } },
+          refundStatus: 'NONE' as const,
+        },
+      ],
+    };
+
     const [completedRows, expectedAgg] = await Promise.all([
       this.prisma.booking.findMany({
         where: {
-          status: 'COMPLETED',
+          ...revenueBookingFilter,
           court: courtFilter,
           startAt: { gte: fromUtc, lt: toUtc },
         },
@@ -47,7 +58,8 @@ export class StatsService {
         where: {
           status: 'CONFIRMED',
           court: courtFilter,
-          startAt: { gte: now },
+          endAt: { gt: now },
+          startAt: { gte: fromUtc, lt: toUtc },
         },
         _sum: { totalPrice: true },
       }),
@@ -75,7 +87,20 @@ export class StatsService {
     const monthStart = vnDateMinuteToUtc(monthStartStr, 0);
 
     const yesterdayStart = vnDateMinuteToUtc(addDaysToDateStr(dateStr, -1), 0);
+    const todayMaxEnd = vnDateMinuteToUtc(dateStr, MAX_CLOSE_MINUTE);
     const ownerCourt = { venue: { ownerId } };
+    const activeBookingStatuses = ['PENDING', 'CONFIRMED', 'COMPLETED', 'NO_SHOW'] as const;
+    const revenueBookingFilter = {
+      OR: [
+        { status: 'COMPLETED' as const },
+        {
+          status: 'NO_SHOW' as const,
+          payment: { paidAt: { not: null } },
+          refundStatus: 'NONE' as const,
+        },
+      ],
+    };
+
     const [
       todayBookings,
       pendingCount,
@@ -87,83 +112,110 @@ export class StatsService {
       yesterdayRevenue,
       startingSoon,
       courts,
-    ] = await Promise.all([
-      this.prisma.booking.count({
-        where: {
-          court: { venue: { ownerId } },
-          status: { in: ['PENDING', 'CONFIRMED', 'COMPLETED'] },
-          startAt: { gte: todayStart, lt: todayEnd },
-        },
-      }),
-      this.prisma.booking.count({
-        where: {
-          court: { venue: { ownerId } },
-          status: 'PENDING',
-        },
-      }),
-      this.prisma.booking.aggregate({
-        where: {
-          court: { venue: { ownerId } },
-          status: 'COMPLETED',
-          startAt: { gte: monthStart, lte: now },
-        },
-        _sum: { totalPrice: true },
-      }),
-      this.prisma.venue.findMany({
-        where: { ownerId },
-        select: { avgRating: true, reviewCount: true },
-      }),
-      this.prisma.booking.count({
-        where: { court: ownerCourt, createdAt: { gte: todayStart, lt: todayEnd } },
-      }),
-      this.prisma.booking.count({
-        where: { court: ownerCourt, createdAt: { gte: yesterdayStart, lt: todayStart } },
-      }),
-      this.prisma.booking.aggregate({
-        where: {
-          court: ownerCourt,
-          status: { in: ['CONFIRMED', 'COMPLETED'] },
-          startAt: { gte: todayStart, lt: todayEnd },
-        },
-        _sum: { totalPrice: true },
-      }),
-      this.prisma.booking.aggregate({
-        where: {
-          court: ownerCourt,
-          status: { in: ['CONFIRMED', 'COMPLETED'] },
-          startAt: { gte: yesterdayStart, lt: todayStart },
-        },
-        _sum: { totalPrice: true },
-      }),
-      this.prisma.booking.count({
-        where: {
-          court: ownerCourt,
-          status: 'PENDING',
-          startAt: { gte: now, lte: new Date(now.getTime() + 3 * 3600000) },
-        },
-      }),
-      this.prisma.court.findMany({
-        where: { isActive: true, venue: { ownerId, status: 'ACTIVE' } },
-        select: {
-          venue: { select: { openingHours: true } },
-          slotLocks: {
-            where: {
-              startAt: { gte: todayStart, lt: vnDateMinuteToUtc(dateStr, MAX_CLOSE_MINUTE) },
-              booking: { status: { in: ['PENDING', 'CONFIRMED', 'COMPLETED'] } },
-            },
-            select: { startAt: true },
+    ] = await this.prisma.$transaction(async (tx) =>
+      Promise.all([
+        tx.booking.count({
+          where: {
+            court: ownerCourt,
+            status: { in: [...activeBookingStatuses] },
+            startAt: { gte: todayStart, lt: todayEnd },
           },
-        },
-      }),
-    ]);
+        }),
+        tx.booking.count({
+          where: {
+            court: ownerCourt,
+            status: 'PENDING',
+            startAt: { gt: now },
+          },
+        }),
+        tx.booking.aggregate({
+          where: {
+            court: ownerCourt,
+            ...revenueBookingFilter,
+            startAt: { gte: monthStart, lte: now },
+          },
+          _sum: { totalPrice: true },
+        }),
+        tx.venue.findMany({
+          where: { ownerId },
+          select: { avgRating: true, reviewCount: true },
+        }),
+        tx.booking.count({
+          where: {
+            court: ownerCourt,
+            status: { in: [...activeBookingStatuses] },
+            createdAt: { gte: todayStart, lt: todayEnd },
+          },
+        }),
+        tx.booking.count({
+          where: {
+            court: ownerCourt,
+            status: { in: [...activeBookingStatuses] },
+            createdAt: { gte: yesterdayStart, lt: todayStart },
+          },
+        }),
+        tx.booking.aggregate({
+          where: {
+            court: ownerCourt,
+            ...revenueBookingFilter,
+            startAt: { gte: todayStart, lt: todayEnd },
+          },
+          _sum: { totalPrice: true },
+        }),
+        tx.booking.aggregate({
+          where: {
+            court: ownerCourt,
+            ...revenueBookingFilter,
+            startAt: { gte: yesterdayStart, lt: todayStart },
+          },
+          _sum: { totalPrice: true },
+        }),
+        tx.booking.count({
+          where: {
+            court: ownerCourt,
+            status: 'PENDING',
+            startAt: { gte: now, lte: new Date(now.getTime() + 3 * 3600000) },
+          },
+        }),
+        tx.court.findMany({
+          where: { isActive: true, venue: { ownerId, status: 'ACTIVE' } },
+          select: {
+            venue: { select: { openingHours: true } },
+            slotLocks: {
+              where: {
+                startAt: { gte: todayStart, lt: todayMaxEnd },
+                booking: { status: { in: ['CONFIRMED', 'COMPLETED', 'NO_SHOW'] } },
+              },
+              select: { startAt: true },
+            },
+            maintenanceBlocks: {
+              where: {
+                startAt: { lt: todayMaxEnd },
+                endAt: { gt: todayStart },
+              },
+              select: { startAt: true, endAt: true },
+            },
+          },
+        }),
+      ]),
+    );
 
     let totalSlots = 0;
     let bookedSlots = 0;
     for (const court of courts) {
       const slots = generateDaySlots(court.venue.openingHours, dateStr);
+      const maintenanceBlocks = court.maintenanceBlocks ?? [];
+      const availableSlots = slots.filter(
+        (slot) =>
+          !maintenanceBlocks.some(
+            (block) =>
+              block.startAt.getTime() < slot.endAt.getTime() &&
+              block.endAt.getTime() > slot.startAt.getTime(),
+          ),
+      );
       const occupied = new Set(court.slotLocks.map((lock) => lock.startAt.getTime()));
-      totalSlots += slots.length;
-      bookedSlots += slots.filter((slot) => occupied.has(slot.startAt.getTime())).length;
+      totalSlots += availableSlots.length;
+      bookedSlots += availableSlots.filter((slot) => occupied.has(slot.startAt.getTime())).length;
     }
     const todayAmount = todayRevenue._sum.totalPrice ?? 0;
     const yesterdayAmount = yesterdayRevenue._sum.totalPrice ?? 0;

@@ -20,15 +20,16 @@ import {
   PhoneOutlined,
   StarOutlined,
 } from '@ant-design/icons';
-import { formatMinute, SPORT_LABELS, type OwnerVenueDetailDto } from '@sango/shared';
+import { formatMinute, type OwnerVenueDetailDto } from '@sango/shared';
 import { getErrorMessage } from '@/common/api/errors';
+import { useLanguage } from '@/common/contexts/LanguageContext';
+import { getSportLabel, getWeekdayLabel } from '@/common/i18n/labels';
 import { formatCurrency } from '@/common/utils/format';
 import { StatusDot } from '@/components/feedback/StatusDot';
 import { VenueMap } from '@/features/map';
 import { useGetOwnerVenueQuery } from '../api/ownerVenueApi';
 import {
   VENUE_PLACEHOLDER_IMAGE,
-  VN_DAY_NAMES,
   VN_DISPLAY_DAYS,
 } from '../constants/venueDisplay';
 import styles from './OwnerVenuePreviewModal.module.css';
@@ -45,6 +46,7 @@ interface VenuePreviewBodyProps {
 
 const VenuePreviewBody: React.FC<VenuePreviewBodyProps> = ({ venue }) => {
   const { token } = theme.useToken();
+  const { language, tx } = useLanguage();
   const [activeImageIndex, setActiveImageIndex] = useState(0);
 
   const images = venue.imageUrls.length > 0 ? venue.imageUrls : [VENUE_PLACEHOLDER_IMAGE];
@@ -84,7 +86,7 @@ const VenuePreviewBody: React.FC<VenuePreviewBodyProps> = ({ venue }) => {
                 key={`${src}-${index}`}
                 type="button"
                 className={styles.thumbnailBtn}
-                aria-label={`Xem ảnh ${index + 1}`}
+                aria-label={tx(`Xem ảnh ${index + 1}`, `View photo ${index + 1}`)}
                 aria-pressed={index === activeImageIndex}
                 onClick={() => setActiveImageIndex(index)}
                 style={{
@@ -105,7 +107,11 @@ const VenuePreviewBody: React.FC<VenuePreviewBodyProps> = ({ venue }) => {
             {venue.name}
           </Typography.Title>
           <StatusDot
-            label={venue.status === 'ACTIVE' ? 'Đang hoạt động' : 'Tạm ẩn'}
+            label={
+              venue.status === 'ACTIVE'
+                ? tx('Đang hoạt động', 'Active')
+                : tx('Tạm ẩn', 'Hidden')
+            }
             tone={venue.status === 'ACTIVE' ? 'success' : 'muted'}
           />
         </div>
@@ -117,12 +123,15 @@ const VenuePreviewBody: React.FC<VenuePreviewBodyProps> = ({ venue }) => {
               <>
                 <span>{venue.avgRating.toFixed(1)}</span>
                 <Typography.Text type="secondary" style={{ fontWeight: 'normal' }}>
-                  ({venue.reviewCount} đánh giá)
+                  {tx(
+                    `(${venue.reviewCount} đánh giá)`,
+                    `(${venue.reviewCount} ${venue.reviewCount === 1 ? 'review' : 'reviews'})`,
+                  )}
                 </Typography.Text>
               </>
             ) : (
               <Typography.Text type="secondary" style={{ fontWeight: 'normal' }}>
-                Chưa có đánh giá
+                {tx('Chưa có đánh giá', 'No reviews yet')}
               </Typography.Text>
             )}
           </Space>
@@ -131,7 +140,7 @@ const VenuePreviewBody: React.FC<VenuePreviewBodyProps> = ({ venue }) => {
             <Space size={6} wrap>
               {allSports.map((sport) => (
                 <Tag key={sport} color="blue" style={{ margin: 0 }}>
-                  {SPORT_LABELS[sport]}
+                  {getSportLabel(sport, language)}
                 </Tag>
               ))}
             </Space>
@@ -150,7 +159,7 @@ const VenuePreviewBody: React.FC<VenuePreviewBodyProps> = ({ venue }) => {
           <EnvironmentOutlined style={{ color: token.colorPrimary, marginTop: 3 }} />
           <div>
             <Typography.Text strong style={{ display: 'block' }}>
-              Địa chỉ
+              {tx('Địa chỉ', 'Address')}
             </Typography.Text>
             <Typography.Text type="secondary">
               {venue.address}, {venue.district}, {venue.city}
@@ -162,10 +171,13 @@ const VenuePreviewBody: React.FC<VenuePreviewBodyProps> = ({ venue }) => {
           <InfoCircleOutlined style={{ color: token.colorInfo, marginTop: 3 }} />
           <div>
             <Typography.Text strong style={{ display: 'block' }}>
-              Chính sách hủy
+              {tx('Chính sách hủy', 'Cancellation policy')}
             </Typography.Text>
             <Typography.Text type="secondary">
-              Hủy miễn phí trước giờ chơi {venue.cancelBeforeHours} giờ
+              {tx(
+                `Hủy miễn phí trước giờ chơi ${venue.cancelBeforeHours} giờ`,
+                `Free cancellation up to ${venue.cancelBeforeHours} hours before play`,
+              )}
             </Typography.Text>
           </div>
         </div>
@@ -175,7 +187,7 @@ const VenuePreviewBody: React.FC<VenuePreviewBodyProps> = ({ venue }) => {
             <PhoneOutlined style={{ color: token.colorSuccess, marginTop: 3 }} />
             <div>
               <Typography.Text strong style={{ display: 'block' }}>
-                Điện thoại
+                {tx('Điện thoại', 'Phone')}
               </Typography.Text>
               <Typography.Link href={`tel:${venue.phone}`}>{venue.phone}</Typography.Link>
             </div>
@@ -187,10 +199,12 @@ const VenuePreviewBody: React.FC<VenuePreviewBodyProps> = ({ venue }) => {
 
       <div>
         <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 10 }}>
-          Danh sách sân con ({venue.courts.length})
+          {tx(`Danh sách sân con (${venue.courts.length})`, `Courts (${venue.courts.length})`)}
         </Typography.Title>
         {venue.courts.length === 0 ? (
-          <Typography.Text type="secondary">Chưa có sân con nào trong cụm sân này.</Typography.Text>
+          <Typography.Text type="secondary">
+            {tx('Chưa có sân con nào trong cụm sân này.', 'No courts in this venue yet.')}
+          </Typography.Text>
         ) : (
           <div className={styles.courtList}>
             {venue.courts.map((court) => (
@@ -206,15 +220,20 @@ const VenuePreviewBody: React.FC<VenuePreviewBodyProps> = ({ venue }) => {
                 <div className={styles.courtMeta}>
                   <Typography.Text strong>{court.name}</Typography.Text>
                   <Tag color="cyan" style={{ margin: 0 }}>
-                    {SPORT_LABELS[court.sport]}
+                    {getSportLabel(court.sport, language)}
                   </Tag>
                   <StatusDot
-                    label={court.isActive ? 'Hoạt động' : 'Tạm dừng'}
+                    label={
+                      court.isActive ? tx('Hoạt động', 'Active') : tx('Tạm dừng', 'Inactive')
+                    }
                     tone={court.isActive ? 'success' : 'muted'}
                   />
                 </div>
                 <Typography.Text strong style={{ color: token.colorPrimary }}>
-                  {formatCurrency(court.basePricePerHour)}/giờ
+                  {tx(
+                    `${formatCurrency(court.basePricePerHour)}/giờ`,
+                    `${formatCurrency(court.basePricePerHour)}/hr`,
+                  )}
                 </Typography.Text>
               </div>
             ))}
@@ -225,7 +244,7 @@ const VenuePreviewBody: React.FC<VenuePreviewBodyProps> = ({ venue }) => {
       <div>
         <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 10 }}>
           <ClockCircleOutlined style={{ marginRight: 6 }} />
-          Giờ mở cửa trong tuần
+          {tx('Giờ mở cửa trong tuần', 'Weekly opening hours')}
         </Typography.Title>
         <div className={styles.hoursGrid}>
           {VN_DISPLAY_DAYS.map((dayOfWeek) => {
@@ -240,10 +259,12 @@ const VenuePreviewBody: React.FC<VenuePreviewBodyProps> = ({ venue }) => {
                   borderRadius: token.borderRadiusSM,
                 }}
               >
-                <Typography.Text strong>{VN_DAY_NAMES[dayOfWeek]}</Typography.Text>
+                <Typography.Text strong>
+                  {getWeekdayLabel(dayOfWeek, language, 'full')}
+                </Typography.Text>
                 {!hour || hour.isClosed ? (
                   <Tag color="default" style={{ margin: 0 }}>
-                    Nghỉ
+                    {tx('Nghỉ', 'Closed')}
                   </Tag>
                 ) : (
                   <Typography.Text>
@@ -258,7 +279,7 @@ const VenuePreviewBody: React.FC<VenuePreviewBodyProps> = ({ venue }) => {
 
       <div>
         <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 10 }}>
-          Vị trí bản đồ
+          {tx('Vị trí bản đồ', 'Map location')}
         </Typography.Title>
         <VenueMap
           latitude={venue.latitude}
@@ -278,6 +299,7 @@ export const OwnerVenuePreviewModal: React.FC<OwnerVenuePreviewModalProps> = ({
   onClose,
 }) => {
   const navigate = useNavigate();
+  const { language, tx } = useLanguage();
   const {
     data: venue,
     isLoading,
@@ -296,14 +318,18 @@ export const OwnerVenuePreviewModal: React.FC<OwnerVenuePreviewModalProps> = ({
     <Modal
       open={open}
       onCancel={onClose}
-      title={resolvedVenue ? `Chi tiết cụm sân: ${resolvedVenue.name}` : 'Chi tiết cụm sân'}
+      title={
+        resolvedVenue
+          ? tx(`Chi tiết cụm sân: ${resolvedVenue.name}`, `Venue details: ${resolvedVenue.name}`)
+          : tx('Chi tiết cụm sân', 'Venue details')
+      }
       width={760}
       destroyOnHidden
       centered
       styles={{ body: { maxHeight: '75vh', overflowY: 'auto', paddingTop: 12 } }}
       footer={[
         <Button key="close" onClick={onClose}>
-          Đóng
+          {tx('Đóng', 'Close')}
         </Button>,
         resolvedVenue ? (
           <Button
@@ -315,7 +341,7 @@ export const OwnerVenuePreviewModal: React.FC<OwnerVenuePreviewModalProps> = ({
               navigate(`/owner/venues/${resolvedVenue.id}`, { viewTransition: true });
             }}
           >
-            Chỉnh sửa cụm sân
+            {tx('Chỉnh sửa cụm sân', 'Edit venue')}
           </Button>
         ) : null,
       ]}
@@ -326,11 +352,11 @@ export const OwnerVenuePreviewModal: React.FC<OwnerVenuePreviewModalProps> = ({
         <Alert
           type="error"
           showIcon
-          title="Không thể tải thông tin cụm sân"
-          description={getErrorMessage(error)}
+          title={tx('Không thể tải thông tin cụm sân', 'Unable to load venue details')}
+          description={getErrorMessage(error, language)}
           action={
             <Button size="small" onClick={() => refetch()}>
-              Thử lại
+              {tx('Thử lại', 'Retry')}
             </Button>
           }
         />

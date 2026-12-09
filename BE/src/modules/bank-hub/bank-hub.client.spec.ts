@@ -51,4 +51,30 @@ describe('Bank Hub provider client', () => {
       new BankHubClient(config).createLink('sandbox', companyXid, callback),
     ).rejects.toThrow();
   });
+
+  it('deduplicates concurrent accessToken requests', async () => {
+    let resolveToken!: (value: Response) => void;
+    const tokenPromise = new Promise<Response>((resolve) => {
+      resolveToken = resolve;
+    });
+    const toUrl = (input: string | URL | Request) =>
+      typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const fetchSpy = jest.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      if (toUrl(input).endsWith('/v1/token')) {
+        return tokenPromise;
+      }
+      return Promise.resolve(Response.json({ hosted_link_url: url }));
+    });
+    const client = new BankHubClient(config);
+
+    const req1 = client.createLink('sandbox', companyXid, callback);
+    const req2 = client.createLink('sandbox', companyXid, callback);
+    resolveToken(Response.json({ access_token: 'shared-token', ttl: 60 }));
+
+    await expect(Promise.all([req1, req2])).resolves.toEqual([{ url }, { url }]);
+    const tokenCalls = fetchSpy.mock.calls.filter(([endpoint]) =>
+      toUrl(endpoint).endsWith('/v1/token'),
+    );
+    expect(tokenCalls).toHaveLength(1);
+  });
 });

@@ -52,8 +52,48 @@ export class UsersService {
       );
     await this.prisma.user.update({
       where: { id },
-      data: { passwordHash: await hash(input.newPassword, 10) },
+      data: {
+        passwordHash: await hash(input.newPassword, 10),
+        tokenVersion: { increment: 1 },
+      },
     });
     return { changed: true };
+  }
+  async incrementTokenVersion(id: string): Promise<void> {
+    await this.prisma.user.update({
+      where: { id },
+      data: { tokenVersion: { increment: 1 } },
+    });
+  }
+  async setPasswordResetToken(id: string, tokenHash: string, expiresAt: Date): Promise<void> {
+    await this.prisma.user.update({
+      where: { id },
+      data: {
+        passwordResetTokenHash: tokenHash,
+        passwordResetExpiresAt: expiresAt,
+      },
+    });
+  }
+  async consumePasswordReset(
+    id: string,
+    tokenHash: string,
+    now: Date,
+    passwordHash: string,
+  ): Promise<number> {
+    const result = await this.prisma.user.updateMany({
+      where: {
+        id,
+        status: 'ACTIVE',
+        passwordResetTokenHash: tokenHash,
+        passwordResetExpiresAt: { gt: now },
+      },
+      data: {
+        passwordHash,
+        passwordResetTokenHash: null,
+        passwordResetExpiresAt: null,
+        tokenVersion: { increment: 1 },
+      },
+    });
+    return result.count;
   }
 }

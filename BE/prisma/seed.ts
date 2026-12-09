@@ -7,6 +7,8 @@ import { seedReviewsAndComplaints } from './seed/reviews-complaints.seed';
 const prisma = new PrismaClient();
 async function main(): Promise<void> {
   await prisma.$transaction(async (tx) => {
+    await tx.auditLog.deleteMany();
+    await tx.paymentTransaction.deleteMany();
     await tx.complaint.deleteMany();
     await tx.review.deleteMany();
     await tx.slotLock.deleteMany();

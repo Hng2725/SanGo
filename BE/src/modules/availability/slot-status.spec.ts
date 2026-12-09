@@ -46,6 +46,45 @@ describe('computeSlotStatus', () => {
       };
       expect(computeSlotStatus(futureSlot, ctx)).toEqual({ status: 'PAST' });
     });
+
+    it('vẫn trả PAST cho CUSTOMER (includeBookingInfo = false) ngay cả khi slot đã qua có booking', () => {
+      const ctx: SlotStatusContext = {
+        now: new Date('2026-11-26T03:30:00.000Z'),
+        locks: [
+          {
+            startAt: futureSlot.startAt,
+            bookingId: 'booking-1',
+            holdUserId: null,
+            expiresAt: null,
+            booking: bookingInfo,
+          },
+        ],
+        maintenance: [],
+        includeBookingInfo: false,
+      };
+      expect(computeSlotStatus(futureSlot, ctx)).toEqual({ status: 'PAST' });
+    });
+
+    it('trả BOOKED kèm booking info cho OWNER/ADMIN (includeBookingInfo = true) khi slot đang hoặc đã diễn ra có booking', () => {
+      const ctx: SlotStatusContext = {
+        now: new Date('2026-11-26T03:30:00.000Z'),
+        locks: [
+          {
+            startAt: futureSlot.startAt,
+            bookingId: 'booking-1',
+            holdUserId: null,
+            expiresAt: null,
+            booking: bookingInfo,
+          },
+        ],
+        maintenance: [],
+        includeBookingInfo: true,
+      };
+      expect(computeSlotStatus(futureSlot, ctx)).toEqual({
+        status: 'BOOKED',
+        booking: bookingInfo,
+      });
+    });
   });
 
   describe('BOOKED', () => {

@@ -57,7 +57,16 @@ export function evaluateComplaintEligibility(input: {
   now: Date;
   hasOpenComplaint: boolean;
   issueType?: ComplaintType;
+  isWalkIn?: boolean;
 }): ComplaintEligibilityResult {
+  if (input.isWalkIn) {
+    return {
+      allowed: false,
+      reason: 'PENDING_STATUS',
+      message: 'Không thể gửi khiếu nại cho đơn đặt trực tiếp tại sân.',
+    };
+  }
+
   if (input.hasOpenComplaint) {
     return {
       allowed: false,
@@ -71,6 +80,14 @@ export function evaluateComplaintEligibility(input: {
       allowed: false,
       reason: 'PENDING_STATUS',
       message: 'Đơn đang chờ xác nhận, chưa thể gửi khiếu nại.',
+    };
+  }
+
+  if (input.status === 'NO_SHOW') {
+    return {
+      allowed: false,
+      reason: 'PENDING_STATUS',
+      message: 'Đơn bị đánh dấu không đến sân không đủ điều kiện gửi khiếu nại.',
     };
   }
 

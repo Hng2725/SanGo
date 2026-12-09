@@ -62,4 +62,22 @@ describe('OwnerPendingPage', () => {
     await userEvent.click(check);
     expect(await screen.findByText('Không kiểm tra được trạng thái')).toBeInTheDocument();
   });
+  it('shows a rejected message instead of pending when application was rejected', async () => {
+    server.use(http.get('/api/auth/me', () => HttpResponse.json({ data: owner })));
+    const store = renderPage();
+    const check = await screen.findByRole('button', { name: /Kiểm tra lại/ });
+    await waitFor(() =>
+      expect(authApi.endpoints.me.select()(store.getState()).isSuccess).toBe(true),
+    );
+    server.use(
+      http.get('/api/auth/me', () =>
+        HttpResponse.json({
+          data: { ...owner, ownerStatus: 'REJECTED', ownerNote: 'Thiếu giấy tờ' },
+        }),
+      ),
+    );
+    await userEvent.click(check);
+    expect(await screen.findByText(/Hồ sơ chủ sân đã bị từ chối/)).toBeInTheDocument();
+    expect(screen.queryByText('Hồ sơ vẫn đang chờ duyệt')).not.toBeInTheDocument();
+  });
 });

@@ -3,6 +3,7 @@ import { Alert, App, Button, Flex, Tag, Typography } from 'antd';
 import { useCallback, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { getErrorMessage } from '@/common/api/errors';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import {
   useGetBankHubStatusQuery,
   useRefreshBankHubStatusMutation,
@@ -17,6 +18,7 @@ interface BankHubSettingsProps {
 
 export function BankHubSettings({ ownerId, hasPaymentSettings }: BankHubSettingsProps) {
   const { message } = App.useApp();
+  const { language, tx } = useLanguage();
   const { currentData: status, isError, refetch } = useGetBankHubStatusQuery(ownerId);
   const [startLink, linkRequest] = useStartBankHubLinkMutation();
   const [refresh, refreshRequest] = useRefreshBankHubStatusMutation();
@@ -28,17 +30,30 @@ export function BankHubSettings({ ownerId, hasPaymentSettings }: BankHubSettings
     async (returnAction?: string) => {
       try {
         const result = await refresh(ownerId).unwrap();
-        if (result.linked) void message.success('Đã liên kết tài khoản với SePay Bank Hub');
-        else if (returnAction === 'unlinked' && !result.canUnlink) {
-          void message.success('Đã ngắt liên kết tài khoản ngân hàng');
+        if (result.linked) {
+          void message.success(
+            tx(
+              'Đã liên kết tài khoản với SePay Bank Hub',
+              'Account linked with SePay Bank Hub',
+            ),
+          );
+        } else if (returnAction === 'unlinked' && !result.canUnlink) {
+          void message.success(
+            tx('Đã ngắt liên kết tài khoản ngân hàng', 'Bank account unlinked'),
+          );
         } else {
-          void message.info('Chưa tìm thấy liên kết khớp với thông tin chuyển khoản đã lưu');
+          void message.info(
+            tx(
+              'Chưa tìm thấy liên kết khớp với thông tin chuyển khoản đã lưu',
+              'No link found matching your saved bank transfer details',
+            ),
+          );
         }
       } catch (error) {
-        void message.error(getErrorMessage(error));
+        void message.error(getErrorMessage(error, language));
       }
     },
-    [message, ownerId, refresh],
+    [language, message, ownerId, refresh, tx],
   );
 
   useEffect(() => {
@@ -65,7 +80,7 @@ export function BankHubSettings({ ownerId, hasPaymentSettings }: BankHubSettings
       const { url } = await startLink(action).unwrap();
       window.location.assign(url);
     } catch (error) {
-      void message.error(getErrorMessage(error));
+      void message.error(getErrorMessage(error, language));
     }
   };
 
@@ -75,10 +90,13 @@ export function BankHubSettings({ ownerId, hasPaymentSettings }: BankHubSettings
         className={styles.bankHub}
         type="error"
         showIcon
-        title="Không tải được trạng thái SePay Bank Hub"
+        title={tx(
+          'Không tải được trạng thái SePay Bank Hub',
+          'Unable to load SePay Bank Hub status',
+        )}
         action={
           <Button size="small" onClick={() => void refetch()}>
-            Thử lại
+            {tx('Thử lại', 'Retry')}
           </Button>
         }
       />
@@ -93,18 +111,34 @@ export function BankHubSettings({ ownerId, hasPaymentSettings }: BankHubSettings
         <BankOutlined aria-hidden="true" />
         <Typography.Text strong>SePay Bank Hub</Typography.Text>
         <Tag color={status.linked ? 'success' : undefined}>
-          {!status.mode ? 'Chưa bật' : status.linked ? 'Đã liên kết' : 'Chưa liên kết'}
+          {!status.mode
+            ? tx('Chưa bật', 'Not enabled')
+            : status.linked
+              ? tx('Đã liên kết', 'Linked')
+              : tx('Chưa liên kết', 'Not linked')}
         </Tag>
         {status.mode === 'sandbox' && <Tag color="warning">Sandbox</Tag>}
       </Flex>
       <Typography.Text type="secondary">
         {!status.mode
-          ? 'SanGo cần cấu hình SePay Bank Hub để bật liên kết ngân hàng.'
+          ? tx(
+              'SanGo cần cấu hình SePay Bank Hub để bật liên kết ngân hàng.',
+              'SanGo requires SePay Bank Hub configuration to enable bank linking.',
+            )
           : status.linked
-            ? 'SanGo tự xác nhận đúng giao dịch chuyển khoản cho lượt đặt sân.'
+            ? tx(
+                'SanGo tự xác nhận đúng giao dịch chuyển khoản cho lượt đặt sân.',
+                'SanGo automatically confirms matching bank transfers for bookings.',
+              )
             : status.canUnlink
-              ? 'Tài khoản đang liên kết khác với thông tin nhận tiền đã lưu.'
-              : 'Lưu thông tin nhận tiền rồi xác minh đúng tài khoản đó trên trang bảo mật của SePay.'}
+              ? tx(
+                  'Tài khoản đang liên kết khác với thông tin nhận tiền đã lưu.',
+                  'The linked bank account differs from your saved transfer details.',
+                )
+              : tx(
+                  'Lưu thông tin nhận tiền rồi xác minh đúng tài khoản đó trên trang bảo mật của SePay.',
+                  'Save your bank transfer details, then verify that exact account on SePay.',
+                )}
       </Typography.Text>
       {status.mode && (
         <Flex gap={8} wrap>
@@ -114,7 +148,7 @@ export function BankHubSettings({ ownerId, hasPaymentSettings }: BankHubSettings
               disabled={!hasPaymentSettings || busy}
               onClick={() => void open('link')}
             >
-              Liên kết ngân hàng
+              {tx('Liên kết ngân hàng', 'Link bank account')}
             </Button>
           )}
           <Button
@@ -123,11 +157,11 @@ export function BankHubSettings({ ownerId, hasPaymentSettings }: BankHubSettings
             disabled={busy}
             onClick={() => void sync()}
           >
-            Kiểm tra liên kết
+            {tx('Kiểm tra liên kết', 'Check link status')}
           </Button>
           {status.canUnlink && (
             <Button danger disabled={busy} onClick={() => void open('unlink')}>
-              Ngắt liên kết
+              {tx('Ngắt liên kết', 'Unlink')}
             </Button>
           )}
         </Flex>

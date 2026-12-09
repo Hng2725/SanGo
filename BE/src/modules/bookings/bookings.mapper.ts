@@ -49,5 +49,11 @@ export function toBookingDto(booking: BookingWithRelations): BookingDto {
     recurringSeriesId: booking.recurringSeriesId,
     createdAt: booking.createdAt.toISOString(),
     payment: booking.payment ? toPaymentStatus(booking.payment, new Date()) : undefined,
+    refundStatus: booking.refundStatus,
+    refundAmount: booking.refundAmount,
+    refundedAt: booking.refundedAt ? booking.refundedAt.toISOString() : null,
+    refundNote: booking.refundNote,
+    isWalkIn: booking.isWalkIn,
+    walkInCustomerName: booking.walkInCustomerName,
   };
 }

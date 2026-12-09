@@ -1,26 +1,44 @@
+import { useState } from 'react';
 import { Alert, Button, Collapse, Form } from 'antd';
 import { LockOutlined, MailOutlined } from '@ant-design/icons';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { loginSchema, type LoginInput, type Role } from '@sango/shared';
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { loginSchema, type LoginInput, type OwnerStatus, type Role } from '@sango/shared';
+import { useAppDispatch } from '@/app/hooks';
 import { getErrorCode, getErrorMessage } from '@/common/api/errors';
 import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { RHFInput, RHFPassword } from '@/components/forms/RHFFields';
 import { useLoginMutation } from '../api/authApi';
-import { credentialsReceived, selectSignedOutManually } from '../model/authSlice';
+import { ForgotPasswordModal } from '../components/ForgotPasswordModal';
+import { credentialsReceived } from '../model/authSlice';
 
-function returnPath(redirect: string | null, role: Role) {
-  if (!redirect?.startsWith('/') || redirect.startsWith('//')) return '/';
-  const target = new URL(redirect, window.location.origin);
-  if (target.origin !== window.location.origin) return '/';
+function defaultHomePath(role: Role, ownerStatus?: OwnerStatus) {
+  if (role === 'ADMIN') return '/admin';
+  if (role === 'OWNER') return ownerStatus === 'APPROVED' ? '/owner' : '/owner/pending';
+  return '/';
+}
+
+function returnPath(redirect: string | null, role: Role, ownerStatus?: OwnerStatus) {
+  const fallback = defaultHomePath(role, ownerStatus);
+  if (role === 'OWNER' && ownerStatus !== 'APPROVED') return '/owner/pending';
+  if (!redirect?.startsWith('/') || redirect.startsWith('//')) return fallback;
+  let target: URL;
+  try {
+    target = new URL(redirect, window.location.origin);
+  } catch {
+    return fallback;
+  }
+  if (target.origin !== window.location.origin) return fallback;
 
   const [, area, section] = target.pathname.toLowerCase().split('/');
-  if (area === 'admin' && role !== 'ADMIN') return '/';
-  if (area === 'owner' && role !== 'OWNER') return '/';
-  if ((area === 'booking' || (area === 'me' && section !== 'profile')) && role !== 'CUSTOMER') return '/';
+  if (['login', 'register', '403'].includes(area)) return fallback;
+  if (area === 'admin' && role !== 'ADMIN') return fallback;
+  if (area === 'owner' && role !== 'OWNER') return fallback;
+  if ((area === 'booking' || (area === 'me' && section !== 'profile')) && role !== 'CUSTOMER') {
+    return fallback;
+  }
   return target.pathname + target.search + target.hash;
 }
 export default function LoginPage() {
@@ -29,8 +47,8 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const dispatch = useAppDispatch();
-  const signedOutManually = useAppSelector(selectSignedOutManually);
-  const { control, handleSubmit, setValue } = useForm<LoginInput>({
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const { control, handleSubmit, setValue, getValues } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
     defaultValues: { email: '', password: '' },
   });
@@ -39,7 +57,11 @@ export default function LoginPage() {
     try {
       const result = await login(values).unwrap();
       dispatch(credentialsReceived(result));
-      const destination = signedOutManually ? '/' : returnPath(params.get('redirect'), result.user.role);
+      const destination = returnPath(
+        params.get('redirect'),
+        result.user.role,
+        result.user.ownerStatus,
+      );
       navigate(destination, { replace: true, viewTransition: true });
     } catch {
       /* error rendered below */
@@ -74,7 +96,7 @@ export default function LoginPage() {
         onSubmitCapture={submit}
         className="auth-form"
       >
-        {error && <Alert type="error" showIcon message={message} />}
+        {error && <Alert type="error" showIcon title={message} />}
         <RHFInput
           control={control}
           name="email"
@@ -90,10 +112,29 @@ export default function LoginPage() {
           autoComplete="current-password"
           prefix={<LockOutlined />}
         />
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: -8 }}>
+          <Button
+            type="link"
+            size="small"
+            style={{ paddingInline: 0 }}
+            onClick={() => setForgotOpen(true)}
+          >
+            {tx('Quên mật khẩu?', 'Forgot password?')}
+          </Button>
+        </div>
         <Button type="primary" htmlType="submit" block size="large" loading={isLoading}>
           {tx('Đăng nhập', 'Sign in')}
         </Button>
       </Form>
+      <ForgotPasswordModal
+        open={forgotOpen}
+        initialEmail={getValues('email')}
+        onClose={() => setForgotOpen(false)}
+        onPasswordReset={(email) => {
+          setValue('email', email);
+          setValue('password', '');
+        }}
+      />
       {import.meta.env.VITE_SHOW_DEMO_ACCOUNTS === 'true' && (
         <Collapse
           className="demo-accounts"

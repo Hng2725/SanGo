@@ -20,6 +20,7 @@ export const bookingLifecycleInclude = {
       id: true,
       name: true,
       sport: true,
+      isActive: true,
       venue: {
         select: {
           id: true,
@@ -27,6 +28,7 @@ export const bookingLifecycleInclude = {
           slug: true,
           address: true,
           ownerId: true,
+          status: true,
           cancelBeforeHours: true,
         },
       },
@@ -59,7 +61,7 @@ export type BookingLifecycleRecord = Prisma.BookingGetPayload<{
 }>;
 
 function mapReview(record: BookingLifecycleRecord): ReviewDto | null {
-  if (!record.review) return null;
+  if (!record.review || record.review.deletedAt) return null;
   return {
     id: record.review.id,
     bookingId: record.review.bookingId,
@@ -89,6 +91,9 @@ function buildTimeline(record: BookingLifecycleRecord): BookingTimelineItem[] {
   if (record.completedAt) {
     items.push({ status: 'COMPLETED', at: record.completedAt.toISOString() });
   }
+  if (record.status === 'NO_SHOW') {
+    items.push({ status: 'NO_SHOW', at: record.updatedAt.toISOString() });
+  }
   if (record.cancelledAt) {
     items.push({ status: 'CANCELLED', at: record.cancelledAt.toISOString() });
   }
@@ -98,18 +103,25 @@ function buildTimeline(record: BookingLifecycleRecord): BookingTimelineItem[] {
   return items;
 }
 
+export function resolveBookingCancelBeforeHours(record: BookingLifecycleRecord): number {
+  return record.cancelBeforeHours ?? record.court.venue.cancelBeforeHours;
+}
+
 export function toBookingListItemDto(
   record: BookingLifecycleRecord,
   actor: BookingActor,
   now: Date,
 ): BookingListItemDto {
+  const cancelBeforeHours = resolveBookingCancelBeforeHours(record);
+  const isPaid = record.payment?.paidAt != null;
   const allowedActions = getAllowedActions(
     { status: record.status, startAt: record.startAt, endAt: record.endAt },
     actor,
     {
       now,
-      cancelBeforeHours: record.court.venue.cancelBeforeHours,
+      cancelBeforeHours,
       hasReview: record.review !== null,
+      isPaid,
     },
   );
 
@@ -120,7 +132,7 @@ export function toBookingListItemDto(
     court: {
       id: record.court.id,
       name: record.court.name,
-      sport: record.court.sport,
+      sport: record.sportSnapshot ?? record.court.sport,
     },
     venue: {
       id: record.court.venue.id,
@@ -145,6 +157,16 @@ export function toBookingListItemDto(
     createdAt: record.createdAt.toISOString(),
     allowedActions,
     payment: record.payment ? toPaymentStatus(record.payment, now) : undefined,
+    ...(record.refundStatus !== undefined ? { refundStatus: record.refundStatus } : {}),
+    ...(record.refundAmount !== undefined ? { refundAmount: record.refundAmount } : {}),
+    ...(record.refundedAt !== undefined
+      ? { refundedAt: record.refundedAt ? record.refundedAt.toISOString() : null }
+      : {}),
+    ...(record.refundNote !== undefined ? { refundNote: record.refundNote } : {}),
+    ...(record.isWalkIn !== undefined ? { isWalkIn: record.isWalkIn } : {}),
+    ...(record.walkInCustomerName !== undefined
+      ? { walkInCustomerName: record.walkInCustomerName }
+      : {}),
   };
 }
 
@@ -154,9 +176,10 @@ export function toBookingDetailDto(
   now: Date,
 ): BookingDetailDto {
   const base = toBookingListItemDto(record, actor, now);
-  const cancelBeforeHours = record.court.venue.cancelBeforeHours;
+  const cancelBeforeHours = resolveBookingCancelBeforeHours(record);
+  const isPaid = record.payment?.paidAt != null;
   const cancelDeadline =
-    record.status === 'CONFIRMED'
+    record.status === 'CONFIRMED' || (record.status === 'PENDING' && isPaid)
       ? getCancelDeadline(record.startAt, cancelBeforeHours).toISOString()
       : null;
 
@@ -172,7 +195,8 @@ export function toBookingDetailDto(
     startAt: record.startAt,
     now,
     hasOpenComplaint,
-    issueType: 'PAYMENT_REFUND',
+    isWalkIn: record.isWalkIn,
+    issueType: isPaid ? 'PAYMENT_REFUND' : undefined,
   });
 
   return {

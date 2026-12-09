@@ -1,5 +1,9 @@
 import { baseApi } from '@/common/api/baseApi';
-import type { BookingDto, CreateBookingInput } from '@sango/shared';
+import type {
+  BookingDto,
+  CreateBookingInput,
+  CreateWalkInBookingInput,
+} from '@sango/shared';
 
 export const bookingApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
@@ -11,7 +15,15 @@ export const bookingApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ['Booking', 'Availability'],
     }),
+    createWalkInBooking: build.mutation<BookingDto, CreateWalkInBookingInput>({
+      query: (body) => ({
+        url: '/owner/bookings/walk-in',
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Booking', 'Availability'],
+    }),
   }),
 });
 
-export const { useCreateBookingMutation } = bookingApi;
+export const { useCreateBookingMutation, useCreateWalkInBookingMutation } = bookingApi;

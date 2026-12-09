@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/test-utils';
@@ -67,5 +67,45 @@ describe('BookingDetailDrawer', () => {
     await user.click(screen.getByRole('button', { name: 'Xác nhận từ chối' }));
     expect(await screen.findByText('Đơn vừa thay đổi')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Lý do từ chối' })).toHaveValue('Sân cần bảo trì');
+  });
+
+  it('rejects a pending recurring series with a mandatory reason', async () => {
+    const user = userEvent.setup();
+    let rejected = false;
+    let receivedBody: { reason?: string } | null = null;
+    server.use(
+      http.get('/api/bookings/booking-1', () =>
+        HttpResponse.json({
+          data: rejected
+            ? { ...booking, recurringSeriesId: 'series-1', status: 'REJECTED', allowedActions: [] }
+            : { ...booking, recurringSeriesId: 'series-1' },
+        }),
+      ),
+      http.patch('/api/owner/recurring/series-1/reject', async ({ request }) => {
+        receivedBody = (await request.json()) as { reason?: string };
+        rejected = true;
+        return HttpResponse.json({ data: { series: { id: 'series-1' }, rejectedCount: 3 } });
+      }),
+    );
+
+    renderWithProviders(<BookingDetailDrawer bookingId="booking-1" onClose={vi.fn()} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Từ chối cả chuỗi' }));
+    await user.type(screen.getByRole('textbox', { name: 'Lý do từ chối cả chuỗi' }), 'ab');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận từ chối cả chuỗi' }));
+    expect(receivedBody).toBeNull();
+
+    await user.clear(screen.getByRole('textbox', { name: 'Lý do từ chối cả chuỗi' }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'Lý do từ chối cả chuỗi' }),
+      'Sân bảo trì định kỳ',
+    );
+    await user.click(screen.getByRole('button', { name: 'Xác nhận từ chối cả chuỗi' }));
+
+    await waitFor(() => {
+      expect(receivedBody).toEqual({ reason: 'Sân bảo trì định kỳ' });
+      expect(screen.queryByRole('button', { name: 'Từ chối cả chuỗi' })).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('Từ chối')).toBeInTheDocument();
   });
 });

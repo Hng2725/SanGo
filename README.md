@@ -51,21 +51,21 @@ npm run build
 
 ## Cấu trúc
 
-- `shared/src`: constants, DTO, Zod schemas, tiện ích giờ Việt Nam.
-- `BE/src/common`: guard, pipe, filter, interceptor, phân trang, event.
-- `BE/src/modules`: health, auth, users, admin, mail.
+- `shared/src`: constants (bao gồm danh sách ngân hàng/BIN VietQR, trạng thái đơn/hoàn tiền), DTO, Zod schemas, máy trạng thái đơn, tiện ích giờ Việt Nam.
+- `BE/src/common`: guard (`RateLimitGuard`, `JwtAuthGuard`, `RolesGuard`), pipe, filter, interceptor, phân trang, event.
+- `BE/src/modules`: `health`, `auth`, `users`, `admin`, `mail`, `venues`, `courts`, `pricing`, `maintenance`, `search`, `availability`, `bookings`, `holds`, `booking-lifecycle`, `recurring`, `reviews`, `complaints`, `stats`, `payments`, `bank-hub`.
 - `FE/src/app`: store, providers, router.
-- `FE/src/components`: UI dùng chung, chia thành branding, feedback, forms, icons và layout; xem [hướng dẫn components](FE/src/components/README.md).
-- `FE/src/common`: API, hook, context, HOC, theme và tiện ích dùng chung.
+- `FE/src/components`: UI dùng chung, chia thành branding, feedback (`ErrorBoundary`, `OfflineBanner`, `EmptyState`, `ConfirmAction`), forms, icons và layout; xem [hướng dẫn components](FE/src/components/README.md).
+- `FE/src/common`: API, hook, context (Theme, Language VI/EN), HOC, theme và tiện ích dùng chung.
 - `FE/src/layouts`: layout của route, kết hợp các component dùng chung.
-- `FE/src/features`: xác thực, hồ sơ, quản trị người dùng và dashboard.
+- `FE/src/features`: `auth`, `profile`, `search`, `venue-detail`, `map`, `availability`, `booking`, `my-bookings`, `recurring`, `reviews`, `complaints`, `owner-venues`, `pricing`, `maintenance`, `owner-schedule`, `owner-bookings`, `stats`, `admin-users`, `admin-dashboard`.
 - `FE/src/features/<feature>/components`: component riêng của từng chức năng.
-- `docs/Đề bài`, `docs/Phân chia`, `docs/Thiết kế`: yêu cầu, phân công, giao diện.
+- `docs/Đề bài`, `docs/Phân chia`, `docs/Thiết kế`, `docs/bao-cao`: yêu cầu, phân công, giao diện, báo cáo.
 
 ## Triển khai
 
 1. PostgreSQL: tạo Neon, đặt `DATABASE_URL` có `sslmode=require`, chạy `npm run prisma:deploy -w @sango/be` rồi `npm run db:seed` nếu cần dữ liệu demo.
-2. API: trên Render, build từ gốc bằng `npm ci && npm run build:shared && npm run build -w @sango/be && npm run prisma:deploy -w @sango/be`; start `node BE/dist/main.js`. Cấu hình các biến trong `BE/.env.example`, đặc biệt `JWT_SECRET`, `CORS_ORIGIN`, `APP_URL`, `PUBLIC_API_URL`, `MAIL_PROVIDER=brevo`, `BREVO_API_KEY`. Đặt `PUBLIC_API_URL` thành URL công khai của Render có hậu tố `/api` để website hiển thị được ảnh tải lên.
+2. API: trên Render, build từ gốc bằng `npm ci && npm run build:shared && npm run build -w @sango/be && npm run prisma:deploy -w @sango/be`; start `node BE/dist/main.js`. Cấu hình các biến trong `BE/.env.example`, đặc biệt `JWT_SECRET`, `CORS_ORIGIN`, `APP_URL`, `PUBLIC_API_URL`, `TRUST_PROXY=1`, `MAIL_PROVIDER=brevo`, `BREVO_API_KEY`. Đặt `PUBLIC_API_URL` thành URL công khai của Render có hậu tố `/api` để website hiển thị được ảnh tải lên.
 3. Giao diện: trên Vercel, chọn root directory `FE`, build command `cd .. && npm ci && npm run build -w @sango/fe`, output `dist` và đặt `VITE_API_URL` thành URL `/api` của Render. `FE/vercel.json` hỗ trợ route SPA.
 
 Link triển khai sẽ được bổ sung sau khi nhóm tạo các dịch vụ đám mây.
@@ -90,4 +90,4 @@ Các biến sau chỉ cần cho kết nối SePay thí điểm đã có:
 2. Tạo webhook **Tiền vào** cho tài khoản này, URL `https://<render-app>.onrender.com/api/payments/sepay/webhook`, Content-Type `application/json` và xác thực **HMAC-SHA256**. Bật gửi lại khi lỗi. Đặt cùng khóa ký trong `SEPAY_WEBHOOK_SECRET` trên Render và redeploy.
 3. Mở một đơn thử trên SanGo. Kiểm tra số tiền, tài khoản và mã chuyển khoản khi quét QR. Dùng thông báo thử có chữ ký trước khi chạy thử giao dịch thật do chính chủ tài khoản thực hiện.
 
-Với tài khoản đã liên kết, SanGo lưu thông tin đặt sân khi mở QR. Webhook hợp lệ tạo đơn sau khi SanGo đối chiếu tài khoản nhận, số tiền, mã và thời điểm giao dịch. Trang thanh toán tự mở đơn hoặc danh sách lịch cố định. Giao dịch sai số tiền, đến sau hạn hoặc không còn lịch trống có trạng thái **Giao dịch cần đối soát**. Đơn thanh toán thành công vẫn đi qua bước chủ sân duyệt lịch. Với sân chưa liên kết, khách gửi đơn rồi liên hệ chủ sân để thanh toán.
+Với tài khoản đã liên kết SePay, SanGo lưu thông tin đặt sân khi mở QR. Webhook hợp lệ tự động tạo và xác nhận đơn (`CONFIRMED`) sau khi đối chiếu tài khoản nhận, số tiền, mã và thời điểm giao dịch; trang thanh toán tự mở đơn hoặc danh sách lịch cố định. Giao dịch sai số tiền, đến sau hạn hoặc không còn lịch trống được ghi nhận vào `PaymentTransaction` với trạng thái **Giao dịch cần đối soát** (`REVIEW`). Với chế độ mặc định (chưa liên kết SePay nhưng chủ sân đã lưu số tài khoản ngân hàng), SanGo vẫn tự sinh **VietQR động** kèm đúng số tiền và mã chuyển khoản; khách gửi đơn (`PENDING`) rồi chủ sân kiểm tra và duyệt lịch. Với sân chưa cấu hình ngân hàng, khách gửi đơn rồi liên hệ chủ sân để thanh toán.

@@ -30,7 +30,8 @@ export default function MyBookingsPage() {
     page: Number.isInteger(page) && page > 0 ? page : 1,
     pageSize: 10,
     upcoming: tab === 'upcoming' ? true : tab === 'past' ? false : undefined,
-    status: tab === 'cancelled' ? status ?? 'CANCELLED' : status ?? undefined,
+    status: status ?? undefined,
+    statuses: tab === 'cancelled' && !status ? ['CANCELLED', 'REJECTED'] : undefined,
   };
   const bookings = useGetMyBookingsQuery(query);
 
@@ -50,7 +51,7 @@ export default function MyBookingsPage() {
         description={tx('Theo dõi các đơn đặt sân của bạn.', 'Track all of your court bookings.')}
       />
       <Section>
-        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+        <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
           <Segmented
             value={tab}
             options={[
@@ -67,14 +68,17 @@ export default function MyBookingsPage() {
             style={{ maxWidth: 240, width: '100%' }}
             options={BOOKING_STATUSES.map((value) => ({
               value,
-              label: getBookingStatusLabel(value, language),
+              label:
+                value === 'NO_SHOW'
+                  ? tx('Không đến sân', 'No-show')
+                  : getBookingStatusLabel(value, language),
             }))}
             onChange={(value) => updateParams({ status: value, page: '1' })}
           />
         </Space>
       </Section>
       {bookings.isLoading ? (
-        <Space direction="vertical" style={{ width: '100%' }}>
+        <Space orientation="vertical" style={{ width: '100%' }}>
           <Skeleton active />
           <Skeleton active />
         </Space>
@@ -87,16 +91,16 @@ export default function MyBookingsPage() {
         <EmptyState
           description={tx('Chưa có đơn đặt sân phù hợp.', 'No matching bookings found.')}
           action={
-            <Link to="/venues">
-              <Button type="primary">{tx('Tìm sân', 'Find a court')}</Button>
+            <Link to="/venues" className="ant-btn ant-btn-primary">
+              {tx('Tìm sân', 'Find a court')}
             </Link>
           }
         />
       ) : (
-        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+        <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
           {bookings.data.items.map((booking) => (
             <Card key={booking.id} title={booking.code} extra={<BookingStatusBadge status={booking.status} />}>
-              <Space direction="vertical" size={4}>
+              <Space orientation="vertical" size={4}>
                 <strong>{booking.venue.name} · {booking.court.name}</strong>
                 <span>{formatTimeRange(booking.startAt, booking.endAt)}</span>
                 <span>{formatCurrency(booking.totalPrice)}</span>

@@ -27,13 +27,35 @@ export class JwtAuthGuard implements CanActivate {
     }
     try {
       const payload = await this.jwt.verifyAsync<JwtPayload>(token);
-      const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
+      const user = await this.prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          role: true,
+          status: true,
+          ownerStatus: true,
+          tokenVersion: true,
+        },
+      });
       if (!user)
         throw new AppException(
           HttpStatus.UNAUTHORIZED,
           'UNAUTHORIZED',
           'Phiên đăng nhập không hợp lệ',
         );
+      if (
+        typeof payload.tokenVersion === 'number' &&
+        typeof user.tokenVersion === 'number' &&
+        payload.tokenVersion !== user.tokenVersion
+      ) {
+        throw new AppException(
+          HttpStatus.UNAUTHORIZED,
+          'UNAUTHORIZED',
+          'Phiên đăng nhập đã hết hiệu lực. Vui lòng đăng nhập lại.',
+        );
+      }
       if (user.status === 'LOCKED')
         throw new AppException(HttpStatus.FORBIDDEN, 'ACCOUNT_LOCKED', 'Tài khoản đã bị khóa');
       request.user = {

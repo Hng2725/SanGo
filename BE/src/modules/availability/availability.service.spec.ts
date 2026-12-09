@@ -79,6 +79,17 @@ function customerViewer(): AuthUser {
   };
 }
 
+/** AuthUser ADMIN */
+function adminViewer(): AuthUser {
+  return {
+    id: 'admin-1',
+    email: 'admin@test.com',
+    fullName: 'Admin',
+    role: 'ADMIN',
+    ownerStatus: 'NONE',
+  };
+}
+
 describe('AvailabilityService', () => {
   let service: AvailabilityService;
   let prisma: DeepMockProxy<PrismaService>;
@@ -113,18 +124,30 @@ describe('AvailabilityService', () => {
       reviewCount: 0,
       createdAt: new Date(),
       updatedAt: new Date(),
+      owner: { status: 'ACTIVE' as const, ownerStatus: 'APPROVED' as const },
       openingHours: makeOpeningHours(),
     },
   };
 
   const provideCourt = (
     value: Prisma.CourtGetPayload<{
-      include: { venue: { include: { openingHours: true } } };
+      include: {
+        venue: {
+          include: {
+            openingHours: true;
+            owner: { select: { status: true; ownerStatus: true } };
+          };
+        };
+      };
     }> | null,
   ) => prisma.court.findUnique.mockResolvedValue(value);
   const provideVenue = (
     value: Prisma.VenueGetPayload<{
-      include: { openingHours: true; courts: { select: { id: true; name: true; sport: true } } };
+      include: {
+        owner: { select: { status: true; ownerStatus: true } };
+        openingHours: true;
+        courts: { select: { id: true; name: true; sport: true; isActive: true } };
+      };
     }> | null,
   ) => prisma.venue.findUnique.mockResolvedValue(value);
 
@@ -392,8 +415,9 @@ describe('AvailabilityService', () => {
       reviewCount: 0,
       createdAt: new Date(),
       updatedAt: new Date(),
+      owner: { status: 'ACTIVE' as const, ownerStatus: 'APPROVED' as const },
       openingHours: makeOpeningHours(),
-      courts: [{ id: 'court-1', name: 'Sân A', sport: 'BADMINTON' as const }],
+      courts: [{ id: 'court-1', name: 'Sân A', sport: 'BADMINTON' as const, isActive: true }],
     };
 
     beforeEach(() => {
@@ -514,6 +538,64 @@ describe('AvailabilityService', () => {
       expect(result.courts).toHaveLength(0);
       // pricingService should NOT be called if no courts
       expect(pricingService.getCourtPricing.mock.calls).toHaveLength(0);
+    });
+
+    it('rejects public viewer when owner is LOCKED or not APPROVED, but allows ADMIN with booking info', async () => {
+      provideVenue({
+        ...mockVenue,
+        owner: { status: 'LOCKED' as const, ownerStatus: 'APPROVED' as const },
+      });
+      await expect(service.getVenueDay('venue-1', date)).rejects.toBeInstanceOf(AppException);
+
+      const futureSlot = new Date('2026-11-27T01:00:00.000Z');
+      prisma.slotLock.findMany.mockResolvedValue([
+        makeLock({
+          courtId: 'court-1',
+          startAt: futureSlot,
+          bookingId: 'booking-1',
+          booking: {
+            id: 'booking-1',
+            code: 'BK001',
+            status: 'CONFIRMED',
+            customer: { fullName: 'Nguyễn Văn A' },
+          },
+        }),
+      ]);
+      const adminResult = await service.getVenueDay('venue-1', '2026-11-27', adminViewer());
+      const bookedSlot = adminResult.courts
+        .flatMap((c) => c.slots)
+        .find((s) => s.status === 'BOOKED');
+      expect(bookedSlot?.booking?.code).toBe('BK001');
+    });
+
+    it('shows inactive court that still has bookings on that day to OWNER and ADMIN', async () => {
+      provideVenue({
+        ...mockVenue,
+        courts: [
+          { id: 'court-1', name: 'Sân A', sport: 'BADMINTON' as const, isActive: true },
+          { id: 'court-inactive', name: 'Sân cũ', sport: 'BADMINTON' as const, isActive: false },
+        ],
+      });
+      const futureSlot = new Date('2026-11-27T01:00:00.000Z');
+      prisma.slotLock.findMany.mockResolvedValue([
+        makeLock({
+          courtId: 'court-inactive',
+          startAt: futureSlot,
+          bookingId: 'booking-old',
+          booking: {
+            id: 'booking-old',
+            code: 'BKOLD',
+            status: 'CONFIRMED',
+            customer: { fullName: 'Khách cũ' },
+          },
+        }),
+      ]);
+
+      const ownerResult = await service.getVenueDay('venue-1', '2026-11-27', ownerViewer());
+      expect(ownerResult.courts.map((c) => c.court.id)).toEqual(['court-1', 'court-inactive']);
+
+      const guestResult = await service.getVenueDay('venue-1', '2026-11-27');
+      expect(guestResult.courts.map((c) => c.court.id)).toEqual(['court-1']);
     });
   });
 });

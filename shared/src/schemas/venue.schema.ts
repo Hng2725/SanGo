@@ -19,6 +19,22 @@ const latLngIssue = {
   message: 'Kinh độ và vĩ độ phải cùng có hoặc cùng để trống',
 };
 
+const venueImageUrlSchema = z
+  .string()
+  .trim()
+  .refine(
+    (value) => {
+      if (value.startsWith('/api/venue-images/')) return true;
+      try {
+        const parsed = new URL(value);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+      } catch {
+        return false;
+      }
+    },
+    'URL ảnh phải dùng http://, https:// hoặc ảnh đã tải lên',
+  );
+
 export const baseVenueSchema = z.object({
   name: z.string().trim().min(3, 'Tên cụm sân từ 3 đến 100 ký tự').max(100, 'Tên cụm sân từ 3 đến 100 ký tự'),
   description: z.string().trim().max(2000, 'Mô tả tối đa 2000 ký tự').optional().nullable(),
@@ -26,7 +42,7 @@ export const baseVenueSchema = z.object({
   district: z.string().trim().min(1, 'Quận/Huyện không được để trống').max(100),
   city: z.string().trim().min(1, 'Tỉnh/Thành phố không được để trống').max(100),
   phone: phoneVnSchema.optional().nullable(),
-  imageUrls: z.array(z.string().url('URL ảnh không hợp lệ'))
+  imageUrls: z.array(venueImageUrlSchema)
     .max(MAX_VENUE_IMAGES, `Tối đa ${MAX_VENUE_IMAGES} ảnh`).default([]),
   latitude: z.number().min(-90, 'Vĩ độ từ -90 đến 90').max(90, 'Vĩ độ từ -90 đến 90').optional().nullable(),
   longitude: z.number().min(-180, 'Kinh độ từ -180 đến 180').max(180, 'Kinh độ từ -180 đến 180').optional().nullable(),

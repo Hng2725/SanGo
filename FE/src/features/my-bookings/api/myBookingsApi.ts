@@ -1,9 +1,11 @@
 import type {
   BookingDetailDto,
+  BookingDto,
   BookingListItemDto,
   CancelBookingInput,
   MyBookingsQuery,
   Paginated,
+  RescheduleBookingInput,
 } from '@sango/shared';
 import { baseApi } from '@/common/api/baseApi';
 
@@ -12,6 +14,7 @@ function queryString(query: MyBookingsQuery): string {
   params.set('page', String(query.page));
   params.set('pageSize', String(query.pageSize));
   if (query.status) params.set('status', query.status);
+  if (query.statuses?.length) params.set('statuses', query.statuses.join(','));
   if (query.upcoming !== undefined) params.set('upcoming', String(query.upcoming));
   return params.toString();
 }
@@ -36,7 +39,16 @@ export const myBookingsApi = baseApi.injectEndpoints({
       query: ({ id, input }) => ({ url: `/bookings/${id}/cancel`, method: 'PATCH', body: input }),
       invalidatesTags: ['Booking', 'Availability', 'Recurring', 'Stats', 'AdminStats'],
     }),
+    rescheduleBooking: build.mutation<BookingDto, { id: string; input: RescheduleBookingInput }>({
+      query: ({ id, input }) => ({ url: `/bookings/${id}/reschedule`, method: 'PATCH', body: input }),
+      invalidatesTags: ['Booking', 'Availability'],
+    }),
   }),
 });
 
-export const { useGetMyBookingsQuery, useGetBookingQuery, useCancelBookingMutation } = myBookingsApi;
+export const {
+  useGetMyBookingsQuery,
+  useGetBookingQuery,
+  useCancelBookingMutation,
+  useRescheduleBookingMutation,
+} = myBookingsApi;
