@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router';
+import { useNavigate } from 'react-router';
 import {
+  Alert,
   App,
   Button,
   Card,
@@ -10,7 +11,6 @@ import {
   Popconfirm,
   Row,
   Space,
-  Tag,
   Typography,
   theme,
 } from 'antd';
@@ -18,27 +18,33 @@ import {
   EditOutlined,
   EyeOutlined,
   PlusOutlined,
+  StarOutlined,
   StopOutlined,
 } from '@ant-design/icons';
 import type { VenueDto } from '@sango/shared';
+import { getErrorMessage } from '@/common/api/errors';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { FullPageSpinner } from '@/components/feedback/FullPageSpinner';
+import { StatusDot } from '@/components/feedback/StatusDot';
 import {
   useHideOwnerVenueMutation,
   useListOwnerVenuesQuery,
   useReopenOwnerVenueMutation,
 } from '../api/ownerVenueApi';
+import { VENUE_PLACEHOLDER_IMAGE } from '../constants/venueDisplay';
 import { OwnerVenuePreviewModal } from '../components/OwnerVenuePreviewModal';
 
 export const OwnerVenuesPage: React.FC = () => {
   useDocumentTitle('Quản lý cụm sân – SanGo');
+  const navigate = useNavigate();
   const { message } = App.useApp();
   const { token } = theme.useToken();
 
-  const { data: venues = [], isLoading, refetch } = useListOwnerVenuesQuery();
-  const [hideVenue, { isLoading: isHiding }] = useHideOwnerVenueMutation();
+  const { data: venues = [], isLoading, isError, error, refetch } = useListOwnerVenuesQuery();
+  const [hideVenue, { isLoading: isHiding, originalArgs: hidingVenueId }] =
+    useHideOwnerVenueMutation();
   const [reopenVenue, { isLoading: isReopening, originalArgs: reopeningVenueId }] =
     useReopenOwnerVenueMutation();
   const [previewVenueId, setPreviewVenueId] = useState<string | null>(null);
@@ -51,9 +57,8 @@ export const OwnerVenuesPage: React.FC = () => {
     try {
       await hideVenue(venueId).unwrap();
       message.success('Đã ẩn cụm sân khỏi kết quả tìm kiếm công khai');
-      refetch();
-    } catch {
-      message.error('Không thể ẩn cụm sân');
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err));
     }
   };
 
@@ -61,8 +66,8 @@ export const OwnerVenuesPage: React.FC = () => {
     try {
       await reopenVenue(venueId).unwrap();
       message.success('Đã mở lại cụm sân');
-    } catch {
-      message.error('Không thể mở lại cụm sân');
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err));
     }
   };
 
@@ -72,21 +77,38 @@ export const OwnerVenuesPage: React.FC = () => {
         title="Quản lý cụm sân"
         description="Danh sách các cụm sân thể thao bạn đang làm chủ sở hữu"
         extra={
-          <Link to="/owner/venues/new">
-            <Button type="primary" icon={<PlusOutlined />}>
-              Thêm cụm sân mới
-            </Button>
-          </Link>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => navigate('/owner/venues/new', { viewTransition: true })}
+          >
+            Thêm cụm sân mới
+          </Button>
         }
       />
 
-      {venues.length === 0 ? (
+      {isError ? (
+        <Alert
+          type="error"
+          showIcon
+          title="Không thể tải danh sách cụm sân"
+          description={getErrorMessage(error)}
+          action={
+            <Button size="small" onClick={() => void refetch()}>
+              Thử lại
+            </Button>
+          }
+        />
+      ) : venues.length === 0 ? (
         <EmptyState
           description="Bạn chưa có cụm sân nào. Đăng ký cụm sân đầu tiên để bắt đầu quản lý sân con, bảng giá và nhận đơn đặt sân."
           action={
-            <Link to="/owner/venues/new">
-              <Button type="primary">Tạo cụm sân ngay</Button>
-            </Link>
+            <Button
+              type="primary"
+              onClick={() => navigate('/owner/venues/new', { viewTransition: true })}
+            >
+              Tạo cụm sân ngay
+            </Button>
           }
         />
       ) : (
@@ -99,20 +121,25 @@ export const OwnerVenuesPage: React.FC = () => {
                   <div style={{ height: 180, overflow: 'hidden', background: token.colorFillAlter }}>
                     <Image
                       alt={venue.name}
-                      src={venue.imageUrls[0] || 'https://placehold.co/800x500?text=SanGo'}
+                      src={venue.imageUrls[0] || VENUE_PLACEHOLDER_IMAGE}
+                      fallback={VENUE_PLACEHOLDER_IMAGE}
                       height={180}
                       width="100%"
+                      loading="lazy"
                       style={{ objectFit: 'cover' }}
                       preview={false}
                     />
                   </div>
                 }
                 actions={[
-                  <Link to={`/owner/venues/${venue.id}`} key="edit">
-                    <Button type="link" icon={<EditOutlined />}>
-                      Quản lý
-                    </Button>
-                  </Link>,
+                  <Button
+                    key="edit"
+                    type="link"
+                    icon={<EditOutlined />}
+                    onClick={() => navigate(`/owner/venues/${venue.id}`, { viewTransition: true })}
+                  >
+                    Quản lý
+                  </Button>,
                   <Button
                     key="view"
                     type="link"
@@ -131,7 +158,13 @@ export const OwnerVenuesPage: React.FC = () => {
                       cancelText="Hủy"
                       okButtonProps={{ danger: true }}
                     >
-                      <Button type="link" danger icon={<StopOutlined />} loading={isHiding}>
+                      <Button
+                        type="link"
+                        danger
+                        icon={<StopOutlined />}
+                        loading={isHiding && hidingVenueId === venue.id}
+                        disabled={isHiding && hidingVenueId !== venue.id}
+                      >
                         Ẩn sân
                       </Button>
                     </Popconfirm>
@@ -155,23 +188,33 @@ export const OwnerVenuesPage: React.FC = () => {
                   ),
                 ]}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                   <Typography.Title level={5} ellipsis={{ rows: 1 }} style={{ marginBottom: 4 }}>
                     {venue.name}
                   </Typography.Title>
-                  <Tag color={venue.status === 'ACTIVE' ? 'green' : 'default'}>
-                    {venue.status === 'ACTIVE' ? 'Đang hoạt động' : 'Tạm ẩn'}
-                  </Tag>
+                  <StatusDot
+                    label={venue.status === 'ACTIVE' ? 'Đang hoạt động' : 'Tạm ẩn'}
+                    tone={venue.status === 'ACTIVE' ? 'success' : 'muted'}
+                  />
                 </div>
 
                 <Typography.Paragraph type="secondary" ellipsis={{ rows: 2 }} style={{ fontSize: 13, marginBottom: 8, minHeight: 38 }}>
                   {venue.address}, {venue.district}, {venue.city}
                 </Typography.Paragraph>
 
-                <Space style={{ marginTop: 12 }} size="middle">
-                  <Typography.Text style={{ fontSize: 13 }}>
-                    ⭐ {venue.avgRating.toFixed(1)} ({venue.reviewCount} đánh giá)
-                  </Typography.Text>
+                <Space style={{ marginTop: 12 }} size="middle" wrap>
+                  <Space size={4} style={{ fontSize: 13 }}>
+                    <StarOutlined style={{ color: token.colorWarning }} />
+                    {venue.reviewCount > 0 ? (
+                      <Typography.Text style={{ fontSize: 13 }}>
+                        {venue.avgRating.toFixed(1)} ({venue.reviewCount} đánh giá)
+                      </Typography.Text>
+                    ) : (
+                      <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                        Chưa có đánh giá
+                      </Typography.Text>
+                    )}
+                  </Space>
                   <Typography.Text type="secondary" style={{ fontSize: 13 }}>
                     Hủy trước: {venue.cancelBeforeHours}h
                   </Typography.Text>

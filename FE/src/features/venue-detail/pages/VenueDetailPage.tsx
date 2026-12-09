@@ -1,5 +1,5 @@
 import type React from 'react';
-import { Link, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import {
   Alert,
   Button,
@@ -19,7 +19,7 @@ import {
   EnvironmentOutlined,
   InfoCircleOutlined,
   PhoneOutlined,
-  StarFilled,
+  StarOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import { formatMinute, SPORT_LABELS } from '@sango/shared';
@@ -28,25 +28,16 @@ import { FullPageSpinner } from '@/components/feedback/FullPageSpinner';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorNavigation } from '@/components/layout/ErrorNavigation';
 import { VenueMap } from '@/features/map';
+import { VN_DAY_NAMES, VN_DISPLAY_DAYS } from '@/features/owner-venues';
 import { CourtWeekSchedule } from '@/features/availability/components/CourtWeekSchedule';
 import { VenueReviews } from '@/features/reviews';
 import { useGetVenueDetailBySlugQuery } from '../api/venueDetailApi';
 import { CourtPriceSummary } from '../components/CourtPriceSummary';
 import { VenueGallery } from '../components/VenueGallery';
 
-const DAY_NAMES = [
-  'Chủ nhật',
-  'Thứ 2',
-  'Thứ 3',
-  'Thứ 4',
-  'Thứ 5',
-  'Thứ 6',
-  'Thứ 7',
-];
-const DISPLAY_DAYS = [1, 2, 3, 4, 5, 6, 0];
-
 export const VenueDetailPage: React.FC = () => {
   const { token } = theme.useToken();
+  const navigate = useNavigate();
   const { slug = '' } = useParams<{ slug: string }>();
   const { data: venue, isLoading, isError } = useGetVenueDetailBySlugQuery(slug);
 
@@ -63,9 +54,9 @@ export const VenueDetailPage: React.FC = () => {
           <EmptyState
             description="Cụm sân này không tồn tại hoặc đã tạm dừng hoạt động."
             action={
-              <Link to="/venues" viewTransition>
-                <Button type="primary">Về trang chủ tìm kiếm</Button>
-              </Link>
+              <Button type="primary" onClick={() => navigate('/venues', { viewTransition: true })}>
+                Về trang chủ tìm kiếm
+              </Button>
             }
           />
         </div>
@@ -96,11 +87,19 @@ export const VenueDetailPage: React.FC = () => {
 
             <Space size="middle" wrap style={{ marginBottom: 16 }}>
               <Space size={4} style={{ color: token.colorWarning, fontWeight: 600 }}>
-                <StarFilled />
-                <span>{venue.avgRating ? venue.avgRating.toFixed(1) : '5.0'}</span>
-                <Typography.Text type="secondary" style={{ fontWeight: 'normal' }}>
-                  ({venue.reviewCount} đánh giá)
-                </Typography.Text>
+                <StarOutlined />
+                {venue.reviewCount > 0 ? (
+                  <>
+                    <span>{venue.avgRating.toFixed(1)}</span>
+                    <Typography.Text type="secondary" style={{ fontWeight: 'normal' }}>
+                      ({venue.reviewCount} đánh giá)
+                    </Typography.Text>
+                  </>
+                ) : (
+                  <Typography.Text type="secondary" style={{ fontWeight: 'normal' }}>
+                    Chưa có đánh giá
+                  </Typography.Text>
+                )}
               </Space>
 
               <Divider orientation="vertical" />
@@ -142,7 +141,7 @@ export const VenueDetailPage: React.FC = () => {
           {/* Khối Đánh giá */}
           <div>
             <Typography.Title level={4}>
-              <StarFilled style={{ marginRight: 8, color: token.colorWarning }} />
+              <StarOutlined style={{ marginRight: 8, color: token.colorWarning }} />
               Đánh giá từ khách hàng ({venue.reviewCount})
             </Typography.Title>
             <VenueReviews venueId={venue.id} />
@@ -196,7 +195,7 @@ export const VenueDetailPage: React.FC = () => {
 
               {/* Chính sách hủy */}
               <Alert
-                message={`Hủy miễn phí trước giờ chơi ${venue.cancelBeforeHours} giờ`}
+                title={`Hủy miễn phí trước giờ chơi ${venue.cancelBeforeHours} giờ`}
                 type="info"
                 showIcon
                 icon={<InfoCircleOutlined />}
@@ -221,6 +220,7 @@ export const VenueDetailPage: React.FC = () => {
                   icon={<CompassOutlined />}
                   href={`https://www.google.com/maps/dir/?api=1&destination=${venue.latitude},${venue.longitude}`}
                   target="_blank"
+                  rel="noopener noreferrer"
                 >
                   Chỉ đường trên Google Maps
                 </Button>
@@ -230,11 +230,11 @@ export const VenueDetailPage: React.FC = () => {
             {/* Giờ mở cửa */}
             <Card title="Giờ mở cửa trong tuần" variant="borderless">
               <Table
-                dataSource={DISPLAY_DAYS.map((dayOfWeek) => {
+                dataSource={VN_DISPLAY_DAYS.map((dayOfWeek) => {
                   const hour = venue.openingHours.find((h) => h.dayOfWeek === dayOfWeek);
                   return {
                     key: dayOfWeek,
-                    day: DAY_NAMES[dayOfWeek],
+                    day: VN_DAY_NAMES[dayOfWeek],
                     hour,
                   };
                 })}

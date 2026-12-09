@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router';
+import { useParams, useNavigate } from 'react-router';
 import { App, Button, Card, Tabs } from 'antd';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import type { CreateVenueInput, OpeningHoursInput, UpdateVenueInput } from '@sango/shared';
@@ -34,8 +34,6 @@ export const VenueEditorPage: React.FC = () => {
   const navigate = useNavigate();
   const { message } = App.useApp();
 
-  useDocumentTitle(isNew ? 'Thêm cụm sân mới – SanGo' : 'Quản lý cụm sân – SanGo');
-
   const {
     data: venue,
     isLoading: isVenueLoading,
@@ -43,11 +41,27 @@ export const VenueEditorPage: React.FC = () => {
     refetch,
   } = useGetOwnerVenueQuery(id ?? '', { skip: isNew });
 
+  useDocumentTitle(
+    isNew
+      ? 'Thêm cụm sân mới – SanGo'
+      : venue
+        ? `${venue.name} – Quản lý cụm sân`
+        : 'Quản lý cụm sân – SanGo',
+  );
+
   const [createVenue, { isLoading: isCreating }] = useCreateOwnerVenueMutation();
   const [updateVenue, { isLoading: isUpdating }] = useUpdateOwnerVenueMutation();
   const [replaceHours, { isLoading: isReplacingHours }] = useReplaceOpeningHoursMutation();
 
-  const [locationCoords, setLocationCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [pickedLocation, setPickedLocation] = useState<{
+    venueId: string;
+    lat: number;
+    lng: number;
+  } | null>(null);
+  const locationCoords =
+    venue && pickedLocation?.venueId === venue.id
+      ? { lat: pickedLocation.lat, lng: pickedLocation.lng }
+      : null;
 
   if (!isNew && isVenueLoading) {
     return <FullPageSpinner />;
@@ -180,7 +194,9 @@ export const VenueEditorPage: React.FC = () => {
                 ? { lat: venue.latitude, lng: venue.longitude }
                 : null)
             }
-            onChange={(coords) => setLocationCoords(coords)}
+            onChange={(coords) => {
+              if (venue) setPickedLocation({ venueId: venue.id, ...coords });
+            }}
             height={420}
           />
           <Button
@@ -207,9 +223,12 @@ export const VenueEditorPage: React.FC = () => {
             : `${venue?.address}, ${venue?.district}, ${venue?.city}`
         }
         extra={
-          <Link to="/owner/venues">
-            <Button icon={<ArrowLeftOutlined />}>Quay lại danh sách</Button>
-          </Link>
+          <Button
+            icon={<ArrowLeftOutlined />}
+            onClick={() => navigate('/owner/venues', { viewTransition: true })}
+          >
+            Quay lại danh sách
+          </Button>
         }
       />
 
