@@ -5,9 +5,9 @@ import { useNavigate } from 'react-router';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
-import { baseApi } from '@/common/api/baseApi';
 import { useMeQuery } from '../api/authApi';
-import { loggedOut, selectCurrentUser, userUpdated } from '../model/authSlice';
+import { useSignOut } from '../hooks/useSignOut';
+import { selectCurrentUser, userUpdated } from '../model/authSlice';
 
 export default function OwnerPendingPage() {
   const { tx } = useLanguage();
@@ -16,6 +16,7 @@ export default function OwnerPendingPage() {
   const user = useAppSelector(selectCurrentUser);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const logout = useSignOut();
   const { message } = App.useApp();
   const { refetch, isFetching } = useMeQuery(undefined, { refetchOnMountOrArgChange: true });
   const rejected = user?.ownerStatus === 'REJECTED';
@@ -40,12 +41,6 @@ export default function OwnerPendingPage() {
       message.error(tx('Không kiểm tra được trạng thái', 'Unable to check status'));
     }
   };
-  const logout = () => {
-    dispatch(loggedOut());
-    dispatch(baseApi.util.resetApiState());
-    navigate('/login', { viewTransition: true });
-  };
-
   return (
     <div className="pending-page">
       <div

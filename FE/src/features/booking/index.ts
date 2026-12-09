@@ -17,3 +17,4 @@ export { bookingRoutes } from './routes';
 export { useCreateBookingMutation } from './api/bookingApi';
 export { useCreateHoldMutation, useDeleteHoldMutation } from './api/holdApi';
 export { CheckoutPaymentStep } from './components/CheckoutPaymentStep';
+export { CustomerPaymentStatus, PaymentStatusBadge } from './components/PaymentStatusBadge';

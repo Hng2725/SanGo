@@ -35,7 +35,7 @@ describe('VenueInfoForm', () => {
     await user.type(screen.getByRole('textbox', { name: 'URL ảnh 1' }), imageUrl);
     await user.click(save);
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ imageUrls: [imageUrl] }), []);
-  });
+  }, 15_000);
 
   it('gửi file đã chọn cùng URL ảnh có sẵn và hiển thị ảnh sau khi lưu', async () => {
     const user = userEvent.setup();

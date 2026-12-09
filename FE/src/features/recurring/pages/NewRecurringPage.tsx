@@ -87,6 +87,7 @@ export default function NewRecurringPage() {
       const payment = await getPayment({
         ...recurringPreviewSchema.parse(input),
         skipConflicts,
+        contact: { contactPhone: input.contactPhone, note: input.note },
       }).unwrap();
       setReview({ input: { ...input, skipConflicts }, payment });
       setConfirmationError(undefined);
@@ -99,7 +100,7 @@ export default function NewRecurringPage() {
   });
 
   const confirmPayment = async () => {
-    if (!review || confirmationError?.blocked || finalizingRef.current) return;
+    if (!review || review.payment.vietQr?.automatic || confirmationError?.blocked || finalizingRef.current) return;
     finalizingRef.current = true;
     setConfirmationError(undefined);
     try {
@@ -107,6 +108,7 @@ export default function NewRecurringPage() {
         ...review.input,
         expectedTotalPrice: review.payment.totalPrice,
         expectedDates: review.payment.availableDates,
+        paymentCode: review.payment.vietQr?.code,
       }).unwrap();
       void message.success(tx('Đã tạo lịch cố định', 'Recurring booking created'));
       navigate('/me/recurring', { replace: true });
@@ -149,10 +151,15 @@ export default function NewRecurringPage() {
               </Typography.Paragraph>
             )}
             <Typography.Paragraph type="secondary">
-              {tx(
-                'Các khung giờ sẽ được kiểm tra lại khi bạn gửi lịch đặt.',
-                'Time slots will be re-verified when you submit your recurring booking.',
-              )}
+              {payment.vietQr?.automatic
+                ? tx(
+                    'SanGo sẽ kiểm tra lại các khung giờ khi xác nhận thanh toán.',
+                    'SanGo will re-check availability when payment is confirmed.',
+                  )
+                : tx(
+                    'Các khung giờ sẽ được kiểm tra lại khi bạn gửi lịch đặt.',
+                    'Time slots will be re-verified when you submit your recurring booking.',
+                  )}
             </Typography.Paragraph>
           </>
         }
@@ -164,6 +171,10 @@ export default function NewRecurringPage() {
         loading={createState.isLoading}
         onBack={() => navigate(-1)}
         onConfirm={() => void confirmPayment()}
+        onPaid={() => {
+          void message.success('Đã thanh toán và gửi lịch cố định');
+          navigate('/me/recurring', { replace: true });
+        }}
       />
     );
   }

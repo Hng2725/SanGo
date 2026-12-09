@@ -31,6 +31,7 @@ import { ReviewsModule } from './modules/reviews/reviews.module';
 import { ComplaintsModule } from './modules/complaints/complaints.module';
 import { StatsModule } from './modules/stats/stats.module';
 import { RecurringModule } from './modules/recurring/recurring.module';
+import { PaymentCheckoutModule } from './modules/payments/payment-checkout.module';
 
 @Module({
   imports: [
@@ -68,6 +69,7 @@ import { RecurringModule } from './modules/recurring/recurring.module';
     ComplaintsModule,
     StatsModule,
     RecurringModule,
+    PaymentCheckoutModule,
   ],
   controllers: [AppController],
   providers: [

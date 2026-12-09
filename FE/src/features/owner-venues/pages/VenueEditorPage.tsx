@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router';
+import { useParams, useNavigate } from 'react-router';
 import { App, Button, Card, Tabs } from 'antd';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import type { CreateVenueInput, OpeningHoursInput, UpdateVenueInput } from '@sango/shared';
@@ -36,12 +36,6 @@ export const VenueEditorPage: React.FC = () => {
   const { message } = App.useApp();
   const { language, tx } = useLanguage();
 
-  useDocumentTitle(
-    isNew
-      ? tx('Thêm cụm sân mới – SanGo', 'Add new venue – SanGo')
-      : tx('Quản lý cụm sân – SanGo', 'Manage venue – SanGo'),
-  );
-
   const {
     data: venue,
     isLoading: isVenueLoading,
@@ -49,11 +43,27 @@ export const VenueEditorPage: React.FC = () => {
     refetch,
   } = useGetOwnerVenueQuery(id ?? '', { skip: isNew });
 
+  useDocumentTitle(
+    isNew
+      ? tx('Thêm cụm sân mới – SanGo', 'Add new venue – SanGo')
+      : venue
+        ? `${venue.name} – ${tx('Quản lý cụm sân', 'Manage venue')}`
+        : tx('Quản lý cụm sân – SanGo', 'Manage venues – SanGo'),
+  );
+
   const [createVenue, { isLoading: isCreating }] = useCreateOwnerVenueMutation();
   const [updateVenue, { isLoading: isUpdating }] = useUpdateOwnerVenueMutation();
   const [replaceHours, { isLoading: isReplacingHours }] = useReplaceOpeningHoursMutation();
 
-  const [locationCoords, setLocationCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [pickedLocation, setPickedLocation] = useState<{
+    venueId: string;
+    lat: number;
+    lng: number;
+  } | null>(null);
+  const locationCoords =
+    venue && pickedLocation?.venueId === venue.id
+      ? { lat: pickedLocation.lat, lng: pickedLocation.lng }
+      : null;
 
   if (!isNew && isVenueLoading) {
     return <FullPageSpinner />;
@@ -204,7 +214,9 @@ export const VenueEditorPage: React.FC = () => {
                 ? { lat: venue.latitude, lng: venue.longitude }
                 : null)
             }
-            onChange={(coords) => setLocationCoords(coords)}
+            onChange={(coords) => {
+              if (venue) setPickedLocation({ venueId: venue.id, ...coords });
+            }}
             height={420}
           />
           <Button
@@ -238,11 +250,12 @@ export const VenueEditorPage: React.FC = () => {
             : `${venue?.address}, ${venue?.district}, ${venue?.city}`
         }
         extra={
-          <Link to="/owner/venues">
-            <Button icon={<ArrowLeftOutlined />}>
-              {tx('Quay lại danh sách', 'Back to list')}
-            </Button>
-          </Link>
+          <Button
+            icon={<ArrowLeftOutlined />}
+            onClick={() => navigate('/owner/venues', { viewTransition: true })}
+          >
+            {tx('Quay lại danh sách', 'Back to list')}
+          </Button>
         }
       />
 

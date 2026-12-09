@@ -9,6 +9,7 @@ import {
   getRecurringStatusLabel,
   getWeekdayLabel,
 } from '@/common/i18n/labels';
+import { CustomerPaymentStatus } from '@/features/booking';
 import { useCancelRecurringMutation, useGetMyRecurringQuery } from '../api/recurringApi';
 
 const weekdaysVi = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
@@ -67,6 +68,12 @@ export default function MyRecurringPage() {
                 {getBookingStatusLabel('CANCELLED', language)}: {series.bookingStats.cancelled} ·{' '}
                 {getBookingStatusLabel('REJECTED', language)}: {series.bookingStats.rejected}
               </p>
+              {series.payment && (
+                <p>
+                  <CustomerPaymentStatus payment={series.payment} />
+                  {' · '}{series.payment.code}
+                </p>
+              )}
               {series.status === 'ACTIVE' && (
                 <Button danger onClick={() => { state.reset(); setSelected(series.id); }}>
                   {tx('Hủy chuỗi', 'Cancel series')}

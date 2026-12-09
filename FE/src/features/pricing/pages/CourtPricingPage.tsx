@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useParams, useSearchParams, Link } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { App, Button, Space } from 'antd';
 import { ArrowLeftOutlined, CopyOutlined } from '@ant-design/icons';
 import type { PricingConfigInput } from '@sango/shared';
@@ -19,6 +19,7 @@ import { CopyPricingModal } from '../components/CopyPricingModal';
 import styles from './CourtPricingPage.module.css';
 
 export const CourtPricingPage: React.FC = () => {
+  const navigate = useNavigate();
   const { courtId = '' } = useParams<{ courtId: string }>();
   const [searchParams] = useSearchParams();
   const { message } = App.useApp();
@@ -82,11 +83,12 @@ export const CourtPricingPage: React.FC = () => {
         )}
         extra={
           <Space wrap className={styles.actions}>
-            <Link to="/owner/venues">
-              <Button icon={<ArrowLeftOutlined />}>
-                {tx('Quay lại danh sách', 'Back to list')}
-              </Button>
-            </Link>
+            <Button
+              icon={<ArrowLeftOutlined />}
+              onClick={() => navigate('/owner/venues', { viewTransition: true })}
+            >
+              {tx('Quay lại danh sách', 'Back to list')}
+            </Button>
             <Button
               icon={<CopyOutlined />}
               onClick={() => setCopyModalOpen(true)}

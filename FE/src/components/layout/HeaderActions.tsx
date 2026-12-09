@@ -6,26 +6,23 @@ import {
   MoonOutlined,
   SunOutlined,
 } from '@ant-design/icons';
-import { Link, useNavigate } from 'react-router';
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { Link } from 'react-router';
+import { useAppSelector } from '@/app/hooks';
 import { useTheme } from '@/common/contexts/ThemeContext';
 import { useLanguage } from '@/common/contexts/LanguageContext';
 import { getRoleLabel } from '@/common/i18n/labels';
-import { baseApi } from '@/common/api/baseApi';
-import { loggedOut, selectCurrentUser } from '@/features/auth/model/authSlice';
+import { useSignOut } from '@/features/auth/hooks/useSignOut';
+import { selectCurrentUser } from '@/features/auth/model/authSlice';
 
 export function HeaderActions({ dashboard = false }: { dashboard?: boolean }) {
   const { mode, toggle } = useTheme();
   const { language, setLanguage, t, tx } = useLanguage();
   const user = useAppSelector(selectCurrentUser);
-  const dispatch = useAppDispatch();
-  const navigate = useNavigate();
+  const signOut = useSignOut();
   const { message } = App.useApp();
   const logout = () => {
-    dispatch(loggedOut());
-    dispatch(baseApi.util.resetApiState());
     message.success(tx('Đã đăng xuất', 'Signed out'));
-    navigate('/', { viewTransition: true });
+    signOut();
   };
   const rolePath =
     user?.role === 'ADMIN' ? '/admin' : user?.role === 'OWNER' ? '/owner' : '/me/bookings';

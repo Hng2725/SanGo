@@ -1,4 +1,4 @@
-import React, { useRef, useState, type ChangeEvent } from 'react';
+import React, { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   Button, Card, Col, Dropdown, Form, Image, Input, InputNumber, Row, Select, Space, Typography,
 } from 'antd';
@@ -20,6 +20,7 @@ import type { z } from 'zod';
 import { useLanguage } from '@/common/contexts/LanguageContext';
 import { translateValidationMessage } from '@/common/i18n/validation';
 import { RHFInput, RHFTextArea } from '@/components/forms/RHFFields';
+import { IMAGE_ERROR_FALLBACK } from '../constants/venueDisplay';
 import { vietnamProvinceOptions } from '../constants/vietnamProvinceOptions';
 
 function normalizeProvinceName(name: string) {
@@ -73,11 +74,13 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
 
   const { field: { value: imageUrls = [], onChange: setImageUrls } } =
     useController({ control, name: 'imageUrls' });
-  const [files, setFiles] = useState<File[]>([]);
+  const [selectedFiles, setSelectedFiles] = useState<{ file: File; previewUrl: string }[]>([]);
   const [fileError, setFileError] = useState<string>();
   const fileInput = useRef<HTMLInputElement>(null);
+  const selectedFilesRef = useRef(selectedFiles);
+  const files = selectedFiles.map((item) => item.file);
   const isSaving = loading || isSubmitting;
-  const imageCount = imageUrls.length + files.length;
+  const imageCount = imageUrls.length + selectedFiles.length;
   const canAddImage = imageCount < MAX_VENUE_IMAGES;
   const imageCountValidation = venueImageCountSchema.safeParse(imageCount);
 
@@ -97,6 +100,19 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
     : undefined;
   const imageError = translateImageError(fileError ?? countError);
 
+  useEffect(() => {
+    selectedFilesRef.current = selectedFiles;
+  }, [selectedFiles]);
+
+  useEffect(
+    () => () => {
+      selectedFilesRef.current.forEach((item) => {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      });
+    },
+    [],
+  );
+
   const selectFiles = (event: ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = '';
@@ -112,7 +128,11 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
       return;
     }
     setFileError(undefined);
-    setFiles([...files, ...selected]);
+    const nextEntries = selected.map((file) => ({
+      file,
+      previewUrl: typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : '',
+    }));
+    setSelectedFiles([...selectedFiles, ...nextEntries]);
   };
 
   const saveInfo = async (values: CreateVenueInput) => {
@@ -120,7 +140,10 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
     const savedUrls = await onSubmit(values, files);
     if (savedUrls) {
       setImageUrls(savedUrls);
-      setFiles([]);
+      selectedFiles.forEach((item) => {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      });
+      setSelectedFiles([]);
       setFileError(undefined);
     }
   };
@@ -240,7 +263,7 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
             control={control}
             name="cancelBeforeHours"
             render={({ field }) => (
-              <Space.Compact style={{ width: 200 }}>
+              <Space.Compact style={{ width: '100%', maxWidth: 200 }}>
                 <InputNumber
                   {...field}
                   id="venue-cancel-before"
@@ -326,8 +349,18 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
               )}
           </Typography.Paragraph>
 
-          {files.map((file, index) => (
-            <Space key={index} wrap style={{ display: 'flex', marginBottom: 8 }}>
+          {selectedFiles.map(({ file, previewUrl }, index) => (
+            <Space key={`${file.name}-${index}`} wrap align="center" style={{ display: 'flex', marginBottom: 8 }}>
+              {previewUrl && (
+                <Image
+                  src={previewUrl}
+                  alt={`Xem trước ${file.name}`}
+                  width={36}
+                  height={36}
+                  style={{ objectFit: 'cover', borderRadius: 4 }}
+                  fallback={IMAGE_ERROR_FALLBACK}
+                />
+              )}
               <Typography.Text>{file.name}</Typography.Text>
               <Button
                 type="text"
@@ -336,7 +369,8 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
                 aria-label={tx(`Bỏ ảnh ${file.name}`, `Remove photo ${file.name}`)}
                 disabled={isSaving}
                 onClick={() => {
-                  setFiles(files.filter((_, i) => i !== index));
+                  if (previewUrl) URL.revokeObjectURL(previewUrl);
+                  setSelectedFiles(selectedFiles.filter((_, i) => i !== index));
                   setFileError(undefined);
                 }}
               />
@@ -370,7 +404,7 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
                     width={36}
                     height={36}
                     style={{ objectFit: 'cover', borderRadius: 4 }}
-                    fallback="https://placehold.co/100x100?text=Error"
+                    fallback={IMAGE_ERROR_FALLBACK}
                   />
                 )}
               </Col>

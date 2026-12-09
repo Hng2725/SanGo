@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useParams, Link } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import {
   Alert,
   App,
@@ -47,6 +47,7 @@ const HOUR_OPTIONS = Array.from({ length: 24 }, (_, i) => ({
 }));
 
 export const CourtMaintenancePage: React.FC = () => {
+  const navigate = useNavigate();
   const { courtId = '' } = useParams<{ courtId: string }>();
   const { message } = App.useApp();
   const { language, tx } = useLanguage();
@@ -54,14 +55,17 @@ export const CourtMaintenancePage: React.FC = () => {
 
   const { data: blocks = [], isLoading, isError, refetch } = useListCourtMaintenanceQuery(courtId);
   const [createMaintenance, { isLoading: isCreating }] = useCreateCourtMaintenanceMutation();
-  const [deleteMaintenance, { isLoading: isDeleting }] = useDeleteCourtMaintenanceMutation();
+  const [deleteMaintenance, { isLoading: isDeleting, originalArgs: deletingId }] =
+    useDeleteCourtMaintenanceMutation();
 
   const [date, setDate] = useState<dayjs.Dayjs | null>(() =>
     dayjs(toVnParts(new Date()).dateStr).add(1, 'day'),
   );
+  const [endDate, setEndDate] = useState<dayjs.Dayjs | null>(() =>
+    dayjs(toVnParts(new Date()).dateStr).add(1, 'day'),
+  );
   const [startMinute, setStartMinute] = useState<number>(480); // 08:00
   const [endMinute, setEndMinute] = useState<number>(720); // 12:00
-  const [isNextDayEnd, setIsNextDayEnd] = useState<boolean>(false);
   const [reason, setReason] = useState<string>('');
   const [conflictedCodes, setConflictedCodes] = useState<string[] | null>(null);
   const [conflictMessage, setConflictMessage] = useState('');
@@ -83,26 +87,23 @@ export const CourtMaintenancePage: React.FC = () => {
   }
 
   const handleCreate = async () => {
-    if (!date) {
-      message.error(tx('Vui lòng chọn ngày bảo trì', 'Please select a maintenance date'));
+    if (!date || !endDate) {
+      message.error(tx('Vui lòng chọn ngày bắt đầu và kết thúc bảo trì', 'Please select start and end dates'));
       return;
     }
 
-    const dateStr = date.format('YYYY-MM-DD');
-    const finalEndMinute = isNextDayEnd ? endMinute + 1440 : endMinute;
+    const startDateStr = date.format('YYYY-MM-DD');
+    const endDateStr = endDate.format('YYYY-MM-DD');
+    const startAtDate = vnDateMinuteToUtc(startDateStr, startMinute);
+    const endAtDate = vnDateMinuteToUtc(endDateStr, endMinute);
 
-    if (finalEndMinute <= startMinute) {
-      message.error(
-        tx(
-          'Thời gian kết thúc phải sau thời gian bắt đầu',
-          'End time must be after start time',
-        ),
-      );
+    if (endAtDate.getTime() <= startAtDate.getTime()) {
+      message.error(tx('Thời gian kết thúc phải sau thời gian bắt đầu', 'End time must be after start time'));
       return;
     }
 
-    const startAt = vnDateMinuteToUtc(dateStr, startMinute).toISOString();
-    const endAt = vnDateMinuteToUtc(dateStr, finalEndMinute).toISOString();
+    const startAt = startAtDate.toISOString();
+    const endAt = endAtDate.toISOString();
     const parsed = createMaintenanceSchema.safeParse({
       startAt,
       endAt,
@@ -187,7 +188,13 @@ export const CourtMaintenancePage: React.FC = () => {
           cancelText={tx('Đóng', 'Close')}
           okButtonProps={{ danger: true }}
         >
-          <Button type="text" danger icon={<DeleteOutlined />} loading={isDeleting}>
+          <Button
+            type="text"
+            danger
+            icon={<DeleteOutlined />}
+            loading={isDeleting && deletingId === record.id}
+            disabled={isDeleting && deletingId !== record.id}
+          >
             {tx('Xóa', 'Delete')}
           </Button>
         </Popconfirm>
@@ -204,11 +211,12 @@ export const CourtMaintenancePage: React.FC = () => {
           'Block time slots when the court is unavailable for repairs, upgrades, or private events',
         )}
         extra={
-          <Link to="/owner/venues">
-            <Button icon={<ArrowLeftOutlined />}>
-              {tx('Quay lại danh sách', 'Back to list')}
-            </Button>
-          </Link>
+          <Button
+            icon={<ArrowLeftOutlined />}
+            onClick={() => navigate('/owner/venues', { viewTransition: true })}
+          >
+            {tx('Quay lại danh sách', 'Back to list')}
+          </Button>
         }
       />
 
@@ -248,17 +256,44 @@ export const CourtMaintenancePage: React.FC = () => {
             )}
 
             <Form layout="vertical">
-              <Form.Item label={tx('Ngày bắt đầu bảo trì', 'Maintenance start date')} required>
-                <DatePicker
-                  value={date}
-                  onChange={(d) => setDate(d)}
-                  format="DD/MM/YYYY"
-                  style={{ width: '100%' }}
-                  disabledDate={(current) =>
-                    current && current < dayjs(toVnParts(new Date()).dateStr)
-                  }
-                />
-              </Form.Item>
+              <Row gutter={12}>
+                <Col span={12}>
+                  <Form.Item label={tx('Ngày bắt đầu', 'Start date')} required>
+                    <DatePicker
+                      value={date}
+                      onChange={(d) => {
+                        setDate(d);
+                        if (d && (!endDate || endDate.isBefore(d, 'day'))) {
+                          setEndDate(d);
+                        }
+                      }}
+                      format="DD/MM/YYYY"
+                      style={{ width: '100%' }}
+                      disabledDate={(current) =>
+                        current && current < dayjs(toVnParts(new Date()).dateStr)
+                      }
+                    />
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item label={tx('Ngày kết thúc', 'End date')} required>
+                    <DatePicker
+                      value={endDate}
+                      onChange={(d) => setEndDate(d)}
+                      format="DD/MM/YYYY"
+                      style={{ width: '100%' }}
+                      disabledDate={(current) => {
+                        const minDate = date ?? dayjs(toVnParts(new Date()).dateStr);
+                        return (
+                          current &&
+                          (current.isBefore(minDate, 'day') ||
+                            current.isAfter(minDate.add(30, 'day'), 'day'))
+                        );
+                      }}
+                    />
+                  </Form.Item>
+                </Col>
+              </Row>
 
               <Row gutter={12}>
                 <Col span={12}>
@@ -282,27 +317,6 @@ export const CourtMaintenancePage: React.FC = () => {
                   </Form.Item>
                 </Col>
               </Row>
-
-              <Form.Item>
-                <Select
-                  value={isNextDayEnd ? 'next' : 'same'}
-                  onChange={(val) => setIsNextDayEnd(val === 'next')}
-                  options={[
-                    {
-                      value: 'same',
-                      label: tx('Kết thúc trong cùng ngày', 'Ends on the same day'),
-                    },
-                    {
-                      value: 'next',
-                      label: tx(
-                        'Kết thúc vào ngày hôm sau (+1 ngày)',
-                        'Ends on the next day (+1 day)',
-                      ),
-                    },
-                  ]}
-                  style={{ width: '100%' }}
-                />
-              </Form.Item>
 
               <Form.Item label={tx('Lý do / Ghi chú (tùy chọn)', 'Reason / Note (optional)')}>
                 <Input.TextArea

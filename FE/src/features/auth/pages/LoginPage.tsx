@@ -3,20 +3,33 @@ import { LockOutlined, MailOutlined } from '@ant-design/icons';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { loginSchema, type LoginInput } from '@sango/shared';
-import { useAppDispatch } from '@/app/hooks';
+import { loginSchema, type LoginInput, type Role } from '@sango/shared';
+import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { getErrorCode, getErrorMessage } from '@/common/api/errors';
 import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { RHFInput, RHFPassword } from '@/components/forms/RHFFields';
 import { useLoginMutation } from '../api/authApi';
-import { credentialsReceived } from '../model/authSlice';
+import { credentialsReceived, selectSignedOutManually } from '../model/authSlice';
+
+function returnPath(redirect: string | null, role: Role) {
+  if (!redirect?.startsWith('/') || redirect.startsWith('//')) return '/';
+  const target = new URL(redirect, window.location.origin);
+  if (target.origin !== window.location.origin) return '/';
+
+  const [, area, section] = target.pathname.toLowerCase().split('/');
+  if (area === 'admin' && role !== 'ADMIN') return '/';
+  if (area === 'owner' && role !== 'OWNER') return '/';
+  if ((area === 'booking' || (area === 'me' && section !== 'profile')) && role !== 'CUSTOMER') return '/';
+  return target.pathname + target.search + target.hash;
+}
 export default function LoginPage() {
   const { language, tx } = useLanguage();
   useDocumentTitle(tx('Đăng nhập', 'Sign in'));
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const dispatch = useAppDispatch();
+  const signedOutManually = useAppSelector(selectSignedOutManually);
   const { control, handleSubmit, setValue } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
     defaultValues: { email: '', password: '' },
@@ -26,15 +39,7 @@ export default function LoginPage() {
     try {
       const result = await login(values).unwrap();
       dispatch(credentialsReceived(result));
-      const redirect = params.get('redirect');
-      const destination =
-        redirect?.startsWith('/') && !redirect.startsWith('//')
-          ? redirect
-          : result.user.role === 'ADMIN'
-            ? '/admin'
-            : result.user.role === 'OWNER'
-              ? '/owner'
-              : '/';
+      const destination = signedOutManually ? '/' : returnPath(params.get('redirect'), result.user.role);
       navigate(destination, { replace: true, viewTransition: true });
     } catch {
       /* error rendered below */

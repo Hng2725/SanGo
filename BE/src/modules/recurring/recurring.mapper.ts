@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import type { RecurringSeriesDto } from '@sango/shared';
+import { paymentStatusSelect, toPaymentStatus } from '../payments/payment.mapper';
 
 export const recurringSeriesInclude = {
   court: {
@@ -13,7 +14,7 @@ export const recurringSeriesInclude = {
     },
   },
   bookings: {
-    select: { status: true },
+    select: { status: true, payment: { select: paymentStatusSelect } },
   },
 } satisfies Prisma.RecurringSeriesInclude;
 
@@ -22,6 +23,7 @@ export type RecurringSeriesRecord = Prisma.RecurringSeriesGetPayload<{
 }>;
 
 export function toRecurringSeriesDto(series: RecurringSeriesRecord): RecurringSeriesDto {
+  const payment = series.bookings.find((booking) => booking.payment)?.payment;
   const stats = {
     total: series.bookings.length,
     pending: 0,
@@ -62,5 +64,6 @@ export function toRecurringSeriesDto(series: RecurringSeriesRecord): RecurringSe
     status: series.status,
     createdAt: series.createdAt.toISOString(),
     bookingStats: stats,
+    payment: payment ? toPaymentStatus(payment, new Date()) : undefined,
   };
 }

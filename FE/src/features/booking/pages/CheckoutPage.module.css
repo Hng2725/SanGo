@@ -263,20 +263,19 @@
   text-align: center;
 }
 
-.paymentQr img {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1;
-  object-fit: contain;
-  padding: 8px;
-  border: 1px solid var(--sg-line);
-  border-radius: 8px;
-  background: white;
-}
-
 .paymentQr figcaption {
   margin-top: 6px;
+}
+
+.paymentResolution {
+  display: block;
+  margin-top: 6px;
+}
+
+.bankDetails .paymentDeadline {
+  color: var(--sg-stone);
+  font-size: 13px;
+  font-weight: 400;
 }
 
 .paymentHint {

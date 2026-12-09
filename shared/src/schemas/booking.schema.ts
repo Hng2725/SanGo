@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { idSchema, isoDateTimeSchema, phoneVnSchema } from './common.schema';
 import { MAX_SLOTS_PER_BOOKING, SLOT_MINUTES } from '../constants/time';
+import { paymentCodeSchema } from './payment.schema';
 
 function isAlignedToSlot(isoStr: string): boolean {
   const d = new Date(isoStr);
@@ -16,6 +17,7 @@ export const createBookingSchema = z
     note: z.string().max(500).optional(),
     holdId: idSchema.optional(),
     expectedTotalPrice: z.number().int().nonnegative().optional(),
+    paymentCode: paymentCodeSchema.optional(),
   })
   .superRefine((v, ctx) => {
     const start = new Date(v.startAt);

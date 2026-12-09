@@ -1,6 +1,6 @@
 import type { RecurringStatus } from '../constants/booking-status';
 import type { Sport } from '../constants/sports';
-import type { BookingDto, CheckoutPaymentDto } from './booking';
+import type { BookingDto, CheckoutPaymentDto, PaymentStatusDto } from './booking';
 
 export type RecurringConflictReason = 'BOOKED' | 'MAINTENANCE' | 'CLOSED' | 'PAST';
 
@@ -38,6 +38,7 @@ export interface RecurringSeriesDto {
   weeks: number;
   status: RecurringStatus;
   createdAt: string;
+  payment?: PaymentStatusDto;
   bookingStats: {
     total: number;
     pending: number;

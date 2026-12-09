@@ -1,6 +1,7 @@
-import React from 'react';
-import { Link } from 'react-router';
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router';
 import {
+  Alert,
   App,
   Button,
   Card,
@@ -10,7 +11,6 @@ import {
   Popconfirm,
   Row,
   Space,
-  Tag,
   Typography,
   theme,
 } from 'antd';
@@ -18,30 +18,38 @@ import {
   EditOutlined,
   EyeOutlined,
   PlusOutlined,
+  StarOutlined,
   StopOutlined,
 } from '@ant-design/icons';
 import type { VenueDto } from '@sango/shared';
 import { useLanguage } from '@/common/contexts/LanguageContext';
+import { getErrorMessage } from '@/common/api/errors';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { FullPageSpinner } from '@/components/feedback/FullPageSpinner';
+import { StatusDot } from '@/components/feedback/StatusDot';
 import {
   useHideOwnerVenueMutation,
   useListOwnerVenuesQuery,
   useReopenOwnerVenueMutation,
 } from '../api/ownerVenueApi';
+import { VENUE_PLACEHOLDER_IMAGE } from '../constants/venueDisplay';
+import { OwnerVenuePreviewModal } from '../components/OwnerVenuePreviewModal';
 
 export const OwnerVenuesPage: React.FC = () => {
-  const { tx } = useLanguage();
+  const { language, tx } = useLanguage();
   useDocumentTitle(tx('Quản lý cụm sân – SanGo', 'Manage venues – SanGo'));
+  const navigate = useNavigate();
   const { message } = App.useApp();
   const { token } = theme.useToken();
 
-  const { data: venues = [], isLoading, refetch } = useListOwnerVenuesQuery();
-  const [hideVenue, { isLoading: isHiding }] = useHideOwnerVenueMutation();
+  const { data: venues = [], isLoading, isError, error, refetch } = useListOwnerVenuesQuery();
+  const [hideVenue, { isLoading: isHiding, originalArgs: hidingVenueId }] =
+    useHideOwnerVenueMutation();
   const [reopenVenue, { isLoading: isReopening, originalArgs: reopeningVenueId }] =
     useReopenOwnerVenueMutation();
+  const [previewVenueId, setPreviewVenueId] = useState<string | null>(null);
 
   if (isLoading) {
     return <FullPageSpinner />;
@@ -56,9 +64,8 @@ export const OwnerVenuesPage: React.FC = () => {
           'Venue hidden from public search results',
         ),
       );
-      refetch();
-    } catch {
-      message.error(tx('Không thể ẩn cụm sân', 'Could not hide venue'));
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, language));
     }
   };
 
@@ -66,8 +73,8 @@ export const OwnerVenuesPage: React.FC = () => {
     try {
       await reopenVenue(venueId).unwrap();
       message.success(tx('Đã mở lại cụm sân', 'Venue reopened'));
-    } catch {
-      message.error(tx('Không thể mở lại cụm sân', 'Could not reopen venue'));
+    } catch (err: unknown) {
+      message.error(getErrorMessage(err, language));
     }
   };
 
@@ -80,24 +87,41 @@ export const OwnerVenuesPage: React.FC = () => {
           'Sports venues that you own and manage',
         )}
         extra={
-          <Link to="/owner/venues/new">
-            <Button type="primary" icon={<PlusOutlined />}>
-              {tx('Thêm cụm sân mới', 'Add new venue')}
-            </Button>
-          </Link>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => navigate('/owner/venues/new', { viewTransition: true })}
+          >
+            {tx('Thêm cụm sân mới', 'Add new venue')}
+          </Button>
         }
       />
 
-      {venues.length === 0 ? (
+      {isError ? (
+        <Alert
+          type="error"
+          showIcon
+          title={tx('Không thể tải danh sách cụm sân', 'Could not load venues')}
+          description={getErrorMessage(error, language)}
+          action={
+            <Button size="small" onClick={() => void refetch()}>
+              {tx('Thử lại', 'Retry')}
+            </Button>
+          }
+        />
+      ) : venues.length === 0 ? (
         <EmptyState
           description={tx(
             'Bạn chưa có cụm sân nào. Đăng ký cụm sân đầu tiên để bắt đầu quản lý sân con, bảng giá và nhận đơn đặt sân.',
             'You have no venues yet. Register your first venue to start managing courts, pricing, and bookings.',
           )}
           action={
-            <Link to="/owner/venues/new">
-              <Button type="primary">{tx('Tạo cụm sân ngay', 'Create a venue now')}</Button>
-            </Link>
+            <Button
+              type="primary"
+              onClick={() => navigate('/owner/venues/new', { viewTransition: true })}
+            >
+              {tx('Tạo cụm sân ngay', 'Create a venue now')}
+            </Button>
           }
         />
       ) : (
@@ -110,25 +134,33 @@ export const OwnerVenuesPage: React.FC = () => {
                   <div style={{ height: 180, overflow: 'hidden', background: token.colorFillAlter }}>
                     <Image
                       alt={venue.name}
-                      src={venue.imageUrls[0] || 'https://placehold.co/800x500?text=SanGo'}
+                      src={venue.imageUrls[0] || VENUE_PLACEHOLDER_IMAGE}
+                      fallback={VENUE_PLACEHOLDER_IMAGE}
                       height={180}
                       width="100%"
+                      loading="lazy"
                       style={{ objectFit: 'cover' }}
                       preview={false}
                     />
                   </div>
                 }
                 actions={[
-                  <Link to={`/owner/venues/${venue.id}`} key="edit">
-                    <Button type="link" icon={<EditOutlined />}>
-                      {tx('Quản lý', 'Manage')}
-                    </Button>
-                  </Link>,
-                  <Link to={`/venues/${venue.slug}`} key="view" target="_blank">
-                    <Button type="link" icon={<EyeOutlined />}>
-                      {tx('Xem trang', 'View page')}
-                    </Button>
-                  </Link>,
+                  <Button
+                    key="edit"
+                    type="link"
+                    icon={<EditOutlined />}
+                    onClick={() => navigate(`/owner/venues/${venue.id}`, { viewTransition: true })}
+                  >
+                    {tx('Quản lý', 'Manage')}
+                  </Button>,
+                  <Button
+                    key="view"
+                    type="link"
+                    icon={<EyeOutlined />}
+                    onClick={() => setPreviewVenueId(venue.id)}
+                  >
+                    {tx('Xem sân', 'Preview venue')}
+                  </Button>,
                   venue.status === 'ACTIVE' ? (
                     <Popconfirm
                       key="hide"
@@ -142,7 +174,13 @@ export const OwnerVenuesPage: React.FC = () => {
                       cancelText={tx('Hủy', 'Cancel')}
                       okButtonProps={{ danger: true }}
                     >
-                      <Button type="link" danger icon={<StopOutlined />} loading={isHiding}>
+                      <Button
+                        type="link"
+                        danger
+                        icon={<StopOutlined />}
+                        loading={isHiding && hidingVenueId === venue.id}
+                        disabled={isHiding && hidingVenueId !== venue.id}
+                      >
                         {tx('Ẩn sân', 'Hide venue')}
                       </Button>
                     </Popconfirm>
@@ -166,24 +204,34 @@ export const OwnerVenuesPage: React.FC = () => {
                   ),
                 ]}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                   <Typography.Title level={5} ellipsis={{ rows: 1 }} style={{ marginBottom: 4 }}>
                     {venue.name}
                   </Typography.Title>
-                  <Tag color={venue.status === 'ACTIVE' ? 'green' : 'default'}>
-                    {venue.status === 'ACTIVE' ? tx('Đang hoạt động', 'Active') : tx('Tạm ẩn', 'Hidden')}
-                  </Tag>
+                  <StatusDot
+                    label={venue.status === 'ACTIVE' ? tx('Đang hoạt động', 'Active') : tx('Tạm ẩn', 'Hidden')}
+                    tone={venue.status === 'ACTIVE' ? 'success' : 'muted'}
+                  />
                 </div>
 
                 <Typography.Paragraph type="secondary" ellipsis={{ rows: 2 }} style={{ fontSize: 13, marginBottom: 8, minHeight: 38 }}>
                   {venue.address}, {venue.district}, {venue.city}
                 </Typography.Paragraph>
 
-                <Space style={{ marginTop: 12 }} size="middle">
-                  <Typography.Text style={{ fontSize: 13 }}>
-                    ⭐ {venue.avgRating.toFixed(1)} ({venue.reviewCount}{' '}
-                    {tx('đánh giá', venue.reviewCount === 1 ? 'review' : 'reviews')})
-                  </Typography.Text>
+                <Space style={{ marginTop: 12 }} size="middle" wrap>
+                  <Space size={4} style={{ fontSize: 13 }}>
+                    <StarOutlined style={{ color: token.colorWarning }} />
+                    {venue.reviewCount > 0 ? (
+                      <Typography.Text style={{ fontSize: 13 }}>
+                        {venue.avgRating.toFixed(1)} ({venue.reviewCount}{' '}
+                        {tx('đánh giá', venue.reviewCount === 1 ? 'review' : 'reviews')})
+                      </Typography.Text>
+                    ) : (
+                      <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                        {tx('Chưa có đánh giá', 'No reviews yet')}
+                      </Typography.Text>
+                    )}
+                  </Space>
                   <Typography.Text type="secondary" style={{ fontSize: 13 }}>
                     {tx('Hủy trước:', 'Cancel before:')} {venue.cancelBeforeHours}h
                   </Typography.Text>
@@ -193,6 +241,12 @@ export const OwnerVenuesPage: React.FC = () => {
           ))}
         </Row>
       )}
+
+      <OwnerVenuePreviewModal
+        venueId={previewVenueId}
+        open={Boolean(previewVenueId)}
+        onClose={() => setPreviewVenueId(null)}
+      />
     </div>
   );
 };

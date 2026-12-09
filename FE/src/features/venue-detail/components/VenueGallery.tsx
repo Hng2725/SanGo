@@ -3,6 +3,7 @@ import { LeftOutlined, RightOutlined } from '@ant-design/icons';
 import { Button, Carousel, Image, theme, type CarouselRef } from 'antd';
 import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useMediaQuery } from '@/common/hooks/useMediaQuery';
+import { VENUE_PLACEHOLDER_IMAGE } from '@/features/owner-venues';
 import styles from './VenueGallery.module.css';
 
 interface VenueGalleryProps {
@@ -10,15 +11,13 @@ interface VenueGalleryProps {
   imageUrls: readonly string[];
 }
 
-const FALLBACK_IMAGE = 'https://placehold.co/800x500?text=SanGo';
-
 export function VenueGallery({ venueName, imageUrls }: VenueGalleryProps) {
   const { token } = theme.useToken();
   const { tx } = useLanguage();
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const carousel = useRef<CarouselRef>(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
-  const images = imageUrls.length > 0 ? imageUrls : [FALLBACK_IMAGE];
+  const images = imageUrls.length > 0 ? imageUrls : [VENUE_PLACEHOLDER_IMAGE];
   const hasMultipleImages = images.length > 1;
   const atFirstImage = activeImageIndex === 0;
   const atLastImage = activeImageIndex === images.length - 1;

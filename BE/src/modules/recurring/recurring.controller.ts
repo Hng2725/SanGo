@@ -2,7 +2,7 @@ import { Controller, Get, Header, HttpCode, HttpStatus, Patch, Post } from '@nes
 import {
   createRecurringSchema,
   idSchema,
-  recurringPaymentSchema,
+  recurringCheckoutSchema,
   recurringPreviewSchema,
   type AuthUser,
   type CreateRecurringInput,
@@ -31,8 +31,11 @@ export class RecurringController {
   @Roles('CUSTOMER')
   @Header('Cache-Control', 'no-store')
   @HttpCode(HttpStatus.OK)
-  payment(@ZodBody(recurringPaymentSchema) body: RecurringPaymentInput) {
-    return this.recurringService.payment(body);
+  payment(
+    @CurrentUser() user: AuthUser,
+    @ZodBody(recurringCheckoutSchema) body: RecurringPaymentInput,
+  ) {
+    return this.recurringService.payment(user.id, body);
   }
 
   @Post('recurring')

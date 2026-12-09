@@ -111,6 +111,12 @@ export default function BookingDetailPage() {
             </div>
           </dl>
           <dl className={styles.notes}>
+            {detail.payment && (
+              <>
+                <div><dt>Thanh toán</dt><dd><CustomerPaymentStatus payment={detail.payment} /></dd></div>
+                <div><dt>Nội dung chuyển khoản</dt><dd>{detail.payment.code}</dd></div>
+              </>
+            )}
             <div>
               <dt>{tx('Số điện thoại liên hệ', 'Contact phone')}</dt>
               <dd><a href={`tel:${detail.contactPhone}`}>{detail.contactPhone}</a></dd>
@@ -240,3 +246,4 @@ export default function BookingDetailPage() {
     </>
   );
 }
+import { CustomerPaymentStatus } from '@/features/booking';

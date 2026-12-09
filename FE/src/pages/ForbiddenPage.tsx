@@ -1,22 +1,14 @@
 import { Button } from 'antd';
-import { Link, useNavigate } from 'react-router';
-import { useAppDispatch } from '@/app/hooks';
-import { baseApi } from '@/common/api/baseApi';
+import { Link } from 'react-router';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { useLanguage } from '@/common/contexts/LanguageContext';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { loggedOut } from '@/features/auth/model/authSlice';
+import { useSignOut } from '@/features/auth/hooks/useSignOut';
 
 export default function ForbiddenPage() {
   const { tx } = useLanguage();
   useDocumentTitle(tx('Không có quyền', 'Access denied'));
-  const dispatch = useAppDispatch();
-  const navigate = useNavigate();
-  const switchAccount = () => {
-    dispatch(loggedOut());
-    dispatch(baseApi.util.resetApiState());
-    navigate('/login', { viewTransition: true });
-  };
+  const switchAccount = useSignOut('/login');
   return (
     <ErrorState
       title={tx('Bạn không có quyền xem trang này', 'You do not have permission to view this page')}

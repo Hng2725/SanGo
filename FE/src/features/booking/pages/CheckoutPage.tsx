@@ -132,7 +132,7 @@ export default function CheckoutPage() {
       ? Math.min(Date.parse(holdExpiresAt), Date.parse(draftRange.startAt))
       : null;
   const paymentQuery = useGetHoldPaymentQuery(
-    showingPayment && holdId && !holdExpired ? holdId : skipToken,
+    showingPayment && holdId && paymentContact ? { id: holdId, contact: paymentContact } : skipToken,
     { refetchOnMountOrArgChange: true },
   );
   const payment =
@@ -256,6 +256,7 @@ export default function CheckoutPage() {
       !draft.court ||
       !draftRange ||
       !payment ||
+      payment.vietQr?.automatic ||
       !paymentContact ||
       !holdId ||
       holdExpired ||
@@ -278,6 +279,7 @@ export default function CheckoutPage() {
         note: paymentContact.note || undefined,
         holdId,
         expectedTotalPrice: payment.totalPrice,
+        paymentCode: payment.vietQr?.code,
       }).unwrap();
 
       bookingSucceededRef.current = true;
@@ -317,6 +319,15 @@ export default function CheckoutPage() {
       finalizingRef.current = false;
     }
   };
+
+  function openBooking(id: string) {
+    if (bookingSucceededRef.current) return;
+    bookingSucceededRef.current = true;
+    dispatch(draftCleared());
+    dispatch(availabilityApi.util.invalidateTags(['Availability']));
+    void message.success(tx('Đã đặt sân', 'Booking submitted'));
+    navigate(`/me/bookings/${id}`, { replace: true, viewTransition: true });
+  }
 
   const handleChooseAgain = () => {
     dispatch(availabilityApi.util.invalidateTags(['Availability']));
@@ -386,6 +397,7 @@ export default function CheckoutPage() {
           navigate(-1);
         }}
         onConfirm={() => void confirmPayment()}
+        onPaid={openBooking}
       />
     );
   }

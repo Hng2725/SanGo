@@ -1,5 +1,5 @@
 import { baseApi } from '@/common/api/baseApi';
-import type { CheckoutPaymentDto, CreateHoldInput, HoldDto } from '@sango/shared';
+import type { CheckoutContactInput, CheckoutPaymentDto, CreateHoldInput, HoldDto } from '@sango/shared';
 
 export const holdApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
@@ -18,8 +18,10 @@ export const holdApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ['Hold', 'Availability'],
     }),
-    getHoldPayment: build.query<CheckoutPaymentDto, string>({
-      query: (id) => ({ url: `/holds/${id}/payment`, cache: 'no-store' }),
+    getHoldPayment: build.query<CheckoutPaymentDto, { id: string; contact: CheckoutContactInput }>({
+      query: ({ id, contact }) => ({
+        url: `/holds/${id}/payment`, method: 'POST', body: contact, cache: 'no-store',
+      }),
       keepUnusedDataFor: 0,
     }),
   }),

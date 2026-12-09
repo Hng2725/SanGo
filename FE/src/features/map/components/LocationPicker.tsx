@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import { Button, Space, Typography, message, theme } from 'antd';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { App, Button, Space, Typography, theme } from 'antd';
 import { AimOutlined } from '@ant-design/icons';
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import type { Marker as LeafletMarker } from 'leaflet';
@@ -42,7 +42,9 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
   height = 360,
 }) => {
   const { token } = theme.useToken();
+  const { message } = App.useApp();
   const { tx } = useLanguage();
+  const [locating, setLocating] = useState(false);
   const markerRef = useRef<LeafletMarker>(null);
 
   const markerPosition: [number, number] | null = useMemo(() => {
@@ -59,6 +61,7 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
       );
       return;
     }
+    setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const next = {
@@ -67,8 +70,10 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
         };
         onChange?.(next);
         message.success(tx('Đã lấy vị trí hiện tại', 'Current location retrieved'));
+        setLocating(false);
       },
       () => {
+        setLocating(false);
         message.error(
           tx(
             'Không thể lấy vị trí hiện tại. Vui lòng cấp quyền vị trí.',
@@ -76,6 +81,7 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
           ),
         );
       },
+      { timeout: 10_000 },
     );
   };
 
@@ -109,6 +115,7 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
         <Button
           size="small"
           icon={<AimOutlined />}
+          loading={locating}
           onClick={handleGetCurrentLocation}
         >
           {tx('Dùng vị trí hiện tại', 'Use current location')}
