@@ -18,7 +18,6 @@ import {
 import { useAppSelector } from '@/app/hooks';
 import { selectCurrentUser } from '@/features/auth/model/authSlice';
 import { getErrorMessage } from '@/common/api/errors';
-<<<<<<< HEAD
 import {
   useCreateComplaintMutation,
   useRemoveComplaintAttachmentMutation,
@@ -258,34 +257,8 @@ export function ComplaintForm({ venueId, bookingId, totalPrice, onSuccess }: Com
         disabled={uploadState.isLoading || removeState.isLoading}
       >
         Gửi khiếu nại
-=======
-import { useLanguage } from '@/common/contexts/LanguageContext';
-import { useCreateComplaintMutation } from '../api/complaintsApi';
-
-interface ComplaintFormProps { venueId: string; bookingId?: string; onSuccess?(): void }
-
-export function ComplaintForm({ venueId, bookingId, onSuccess }: ComplaintFormProps) {
-  const { message } = App.useApp();
-  const { language, tx } = useLanguage();
-  const [create, state] = useCreateComplaintMutation();
-  const form = useForm<CreateComplaintInput>({ resolver: zodResolver(createComplaintSchema), defaultValues: { venueId, bookingId, title: '', content: '' } });
-  const submit = form.handleSubmit(async (input) => {
-    try {
-      await create(input).unwrap();
-      message.success(tx('Đã gửi khiếu nại', 'Complaint submitted'));
-      form.reset({ venueId, bookingId, title: '', content: '' });
-      onSuccess?.();
-    } catch { /* Rendered below. */ }
-  });
-  return (
-    <Form layout="vertical" component="form" onSubmitCapture={submit}>
-      <RHFInput control={form.control} name="title" label={tx('Tiêu đề', 'Subject')} />
-      <RHFTextArea control={form.control} name="content" label={tx('Nội dung', 'Details')} />
-      {state.error && <Alert type="error" message={getErrorMessage(state.error, language)} />}
-      <Button type="primary" htmlType="submit" loading={state.isLoading}>
-        {tx('Gửi khiếu nại', 'Submit complaint')}
->>>>>>> 9d483ef19aa226f8e875dde1982f5465532f549e
       </Button>
     </Form>
   );
 }
+

@@ -82,12 +82,14 @@ const VENUE_STATUS_EN: Record<VenueStatus, string> = {
 const COMPLAINT_STATUS_VI: Record<ComplaintStatus, string> = {
   OPEN: 'Mới mở',
   IN_PROGRESS: 'Đang xử lý',
+  WAITING_CUSTOMER: 'Chờ khách bổ sung',
   RESOLVED: 'Đã giải quyết',
   REJECTED: 'Từ chối',
 };
 const COMPLAINT_STATUS_EN: Record<ComplaintStatus, string> = {
   OPEN: 'Open',
   IN_PROGRESS: 'In progress',
+  WAITING_CUSTOMER: 'Waiting for customer',
   RESOLVED: 'Resolved',
   REJECTED: 'Rejected',
 };
