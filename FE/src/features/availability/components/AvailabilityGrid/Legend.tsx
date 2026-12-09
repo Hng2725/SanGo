@@ -1,56 +1,116 @@
 import React from 'react';
-import { Space, Typography } from 'antd';
 import type { AvailabilitySlot, BookingStatus } from '@sango/shared';
-import { useAvailabilityGridContext } from './AvailabilityGridContext';
+import { getBookingStatusLabel, getSlotStatusLabel } from '@/common/i18n/labels';
+import { useAvailabilityGridContext, useGridLanguage } from './AvailabilityGridContext';
 import styles from './AvailabilityGrid.module.css';
 
 interface LegendItem {
+  key: string;
   label: string;
   status: AvailabilitySlot['status'];
   bookingStatus?: BookingStatus;
   selected?: boolean;
 }
 
-const CUSTOMER_ITEMS: LegendItem[] = [
-  { label: 'Trống', status: 'AVAILABLE' },
-  { label: 'Đang chọn', status: 'AVAILABLE', selected: true },
-  { label: 'Của bạn (giữ chỗ)', status: 'HELD_BY_ME' },
-  { label: 'Đang giữ', status: 'HELD' },
-  { label: 'Đã đặt', status: 'BOOKED' },
-  { label: 'Bảo trì', status: 'MAINTENANCE' },
-  { label: 'Đã qua / Nghỉ', status: 'PAST' },
-];
-
-const OWNER_ITEMS: LegendItem[] = [
-  { label: 'Trống', status: 'AVAILABLE' },
-  { label: 'Chờ xác nhận', status: 'BOOKED', bookingStatus: 'PENDING' },
-  { label: 'Đã xác nhận', status: 'BOOKED', bookingStatus: 'CONFIRMED' },
-  { label: 'Hoàn thành', status: 'BOOKED', bookingStatus: 'COMPLETED' },
-  { label: 'Đang giữ chỗ', status: 'HELD' },
-  { label: 'Bảo trì', status: 'MAINTENANCE' },
-  { label: 'Đã qua / Nghỉ', status: 'PAST' },
-];
-
 export const Legend: React.FC = () => {
   const { mode } = useAvailabilityGridContext();
-  const items = mode === 'owner' ? OWNER_ITEMS : CUSTOMER_ITEMS;
+  const { language, tx } = useGridLanguage();
+
+  const items: LegendItem[] =
+    mode === 'owner'
+      ? [
+          {
+            key: 'available',
+            label: tx('Trống', getSlotStatusLabel('AVAILABLE', 'en')),
+            status: 'AVAILABLE',
+          },
+          {
+            key: 'pending',
+            label: getBookingStatusLabel('PENDING', language),
+            status: 'BOOKED',
+            bookingStatus: 'PENDING',
+          },
+          {
+            key: 'confirmed',
+            label: getBookingStatusLabel('CONFIRMED', language),
+            status: 'BOOKED',
+            bookingStatus: 'CONFIRMED',
+          },
+          {
+            key: 'completed',
+            label: getBookingStatusLabel('COMPLETED', language),
+            status: 'BOOKED',
+            bookingStatus: 'COMPLETED',
+          },
+          {
+            key: 'held',
+            label: tx('Đang giữ chỗ', getSlotStatusLabel('HELD', 'en')),
+            status: 'HELD',
+          },
+          {
+            key: 'maintenance',
+            label: tx('Bảo trì', getSlotStatusLabel('MAINTENANCE', 'en')),
+            status: 'MAINTENANCE',
+          },
+          {
+            key: 'past',
+            label: tx('Đã qua / Nghỉ', 'Past / Closed'),
+            status: 'PAST',
+          },
+        ]
+      : [
+          {
+            key: 'available',
+            label: tx('Trống', getSlotStatusLabel('AVAILABLE', 'en')),
+            status: 'AVAILABLE',
+          },
+          {
+            key: 'selected',
+            label: tx('Đang chọn', 'Selected'),
+            status: 'AVAILABLE',
+            selected: true,
+          },
+          {
+            key: 'held-by-me',
+            label: tx('Của bạn (giữ chỗ)', 'Yours (on hold)'),
+            status: 'HELD_BY_ME',
+          },
+          {
+            key: 'held',
+            label: tx('Đang giữ', getSlotStatusLabel('HELD', 'en')),
+            status: 'HELD',
+          },
+          {
+            key: 'booked',
+            label: tx('Đã đặt', getSlotStatusLabel('BOOKED', 'en')),
+            status: 'BOOKED',
+          },
+          {
+            key: 'maintenance',
+            label: tx('Bảo trì', getSlotStatusLabel('MAINTENANCE', 'en')),
+            status: 'MAINTENANCE',
+          },
+          {
+            key: 'past',
+            label: tx('Đã qua / Nghỉ', 'Past / Closed'),
+            status: 'PAST',
+          },
+        ];
 
   return (
-    <Space wrap size={[12, 6]}>
+    <div className={styles.legend}>
       {items.map((item) => (
-        <Space key={item.label} size={6} align="center">
+        <span key={item.key} className={styles.legendItem}>
           <span
-            className={`${styles.slotTone} ${styles.legendMarker}`}
+            className={`${styles.slotTone} ${styles.legendMarker}${mode === 'owner' ? ` ${styles.ownerSlot}` : ''}`}
             data-status={item.status}
             data-booking-status={item.bookingStatus}
             data-selected={item.selected}
             aria-hidden
           />
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {item.label}
-          </Typography.Text>
-        </Space>
+          <span>{item.label}</span>
+        </span>
       ))}
-    </Space>
+    </div>
   );
 };

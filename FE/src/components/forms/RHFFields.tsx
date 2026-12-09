@@ -1,6 +1,8 @@
 import { Controller, type Control, type FieldValues, type Path } from 'react-hook-form';
 import { Form, Input, Select } from 'antd';
 import type { ReactNode } from 'react';
+import { useLanguage } from '@/common/contexts/LanguageContext';
+import { translateValidationMessage } from '@/common/i18n/validation';
 interface FieldProps<T extends FieldValues> {
   control: Control<T>;
   name: Path<T>;
@@ -18,6 +20,7 @@ export function RHFInput<T extends FieldValues>({
   prefix,
   required,
 }: FieldProps<T> & { required?: boolean }) {
+  const { language } = useLanguage();
   return (
     <Controller
       name={name}
@@ -28,7 +31,7 @@ export function RHFInput<T extends FieldValues>({
           htmlFor={name}
           required={required}
           validateStatus={fieldState.error ? 'error' : ''}
-          help={fieldState.error?.message}
+          help={translateValidationMessage(fieldState.error?.message, language)}
         >
           <Input
             {...field}
@@ -53,6 +56,7 @@ export function RHFPassword<T extends FieldValues>({
   autoComplete,
   prefix,
 }: FieldProps<T>) {
+  const { language } = useLanguage();
   return (
     <Controller
       name={name}
@@ -62,7 +66,7 @@ export function RHFPassword<T extends FieldValues>({
           label={label}
           htmlFor={name}
           validateStatus={fieldState.error ? 'error' : ''}
-          help={fieldState.error?.message}
+          help={translateValidationMessage(fieldState.error?.message, language)}
         >
           <Input.Password
             {...field}
@@ -84,6 +88,7 @@ export function RHFTextArea<T extends FieldValues>({
   label,
   placeholder,
 }: FieldProps<T>) {
+  const { language } = useLanguage();
   return (
     <Controller
       name={name}
@@ -93,7 +98,7 @@ export function RHFTextArea<T extends FieldValues>({
           label={label}
           htmlFor={name}
           validateStatus={fieldState.error ? 'error' : ''}
-          help={fieldState.error?.message}
+          help={translateValidationMessage(fieldState.error?.message, language)}
         >
           <Input.TextArea
             {...field}
@@ -116,6 +121,7 @@ export function RHFSelect<T extends FieldValues>({
   label,
   options,
 }: SelectFieldProps<T>) {
+  const { language } = useLanguage();
   return (
     <Controller
       name={name}
@@ -125,7 +131,7 @@ export function RHFSelect<T extends FieldValues>({
           label={label}
           htmlFor={name}
           validateStatus={fieldState.error ? 'error' : ''}
-          help={fieldState.error?.message}
+          help={translateValidationMessage(fieldState.error?.message, language)}
         >
           <Select {...field} id={name} options={options} />
         </Form.Item>

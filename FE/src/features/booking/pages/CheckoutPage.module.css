@@ -5,10 +5,81 @@
   color: var(--sg-ink);
 }
 
+.reviewPage {
+  max-width: 1040px;
+}
+
+.expiryBanner {
+  margin-bottom: 20px;
+}
+
+.checkoutGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+  grid-template-areas:
+    'venue price'
+    'contact price';
+  align-items: start;
+  gap: 24px;
+}
+
+.venueSection {
+  grid-area: venue;
+  min-width: 0;
+}
+
+.contactSection {
+  grid-area: contact;
+  min-width: 0;
+}
+
+.priceAside {
+  grid-area: price;
+  position: sticky;
+  top: 84px;
+  min-width: 0;
+}
+
 .sections {
   display: grid;
   gap: 24px;
   min-width: 0;
+}
+
+.steps {
+  margin-bottom: 20px;
+}
+
+.countdownTitle {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.countdownUrgent {
+  color: var(--sg-color-error, var(--sg-logout));
+}
+
+.paymentError {
+  margin-bottom: 16px;
+}
+
+.copyValueRow {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.copyButton {
+  touch-action: manipulation;
+}
+
+.copyButton[data-copied='true'] {
+  color: var(--sg-primary);
+  border-color: var(--sg-primary);
+  background: var(--sg-selected);
 }
 
 .sportLabel {
@@ -192,20 +263,19 @@
   text-align: center;
 }
 
-.paymentQr img {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1;
-  object-fit: contain;
-  padding: 8px;
-  border: 1px solid var(--sg-line);
-  border-radius: 8px;
-  background: white;
-}
-
 .paymentQr figcaption {
   margin-top: 6px;
+}
+
+.paymentResolution {
+  display: block;
+  margin-top: 6px;
+}
+
+.bankDetails .paymentDeadline {
+  color: var(--sg-stone);
+  font-size: 13px;
+  font-weight: 400;
 }
 
 .paymentHint {
@@ -217,7 +287,28 @@
   margin-block-start: 20px;
 }
 
+@media (max-width: 991px) {
+  .reviewPage {
+    max-width: 720px;
+  }
+
+  .checkoutGrid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'venue'
+      'price'
+      'contact';
+  }
+
+  .priceAside {
+    position: static;
+  }
+}
+
 @media (max-width: 575px) {
+  .copyButton {
+    min-height: 40px;
+  }
   .facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
@@ -239,5 +330,10 @@
 
   .actions > button {
     width: 100%;
+  }
+
+  .page :global(input),
+  .page :global(textarea) {
+    font-size: 16px;
   }
 }

@@ -1,8 +1,10 @@
 import type { Prisma } from '@prisma/client';
 import type { BookingDto, PriceBreakdownItem } from '@sango/shared';
+import { paymentStatusSelect, toPaymentStatus } from '../payments/payment.mapper';
 
 /** Prisma `include` chuẩn để trả BookingDto – Dương dùng lại. */
 export const bookingDtoInclude = {
+  payment: { select: paymentStatusSelect },
   court: {
     select: {
       id: true,
@@ -46,5 +48,6 @@ export function toBookingDto(booking: BookingWithRelations): BookingDto {
     rejectReason: booking.rejectReason,
     recurringSeriesId: booking.recurringSeriesId,
     createdAt: booking.createdAt.toISOString(),
+    payment: booking.payment ? toPaymentStatus(booking.payment, new Date()) : undefined,
   };
 }

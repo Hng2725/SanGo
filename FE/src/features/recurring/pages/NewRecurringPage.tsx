@@ -13,11 +13,13 @@ import {
   type CreateRecurringInput,
   type RecurringConflictReason,
   type RecurringHoldDto,
+  type RecurringPaymentDto,
   type RecurringPreviewItemDto,
 } from '@sango/shared';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { getErrorCode, getErrorMessage } from '@/common/api/errors';
+import { useLanguage, type Language } from '@/common/contexts/LanguageContext';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { useMediaQuery } from '@/common/hooks/useMediaQuery';
 import { RHFInput, RHFTextArea } from '@/components/forms/RHFFields';
@@ -27,13 +29,14 @@ import { CheckoutPaymentStep } from '@/features/booking';
 import styles from '@/features/booking/pages/CheckoutPage.module.css';
 import {
   useCreateRecurringMutation,
+  useGetRecurringCheckoutMutation,
   useGetRecurringPaymentMutation,
   usePreviewRecurringMutation,
   useReleaseRecurringHoldsMutation,
 } from '../api/recurringApi';
 import { formatCurrency, formatDate } from '@/common/utils/format';
 
-const conflictLabels: Record<RecurringConflictReason, string> = {
+const conflictLabelsVi: Record<RecurringConflictReason, string> = {
   BOOKED: 'Đã có người đặt hoặc giữ chỗ',
   MAINTENANCE: 'Sân đang bảo trì',
   CLOSED: 'Ngoài giờ mở cửa',
@@ -49,14 +52,27 @@ function countRemainingWeeks(firstDate: string) {
   return weeks;
 }
 
+const conflictLabelsEn: Record<RecurringConflictReason, string> = {
+  BOOKED: 'Already booked or held',
+  MAINTENANCE: 'Court under maintenance',
+  CLOSED: 'Outside opening hours',
+  PAST: 'Time slot has passed',
+};
+
+function getConflictLabel(reason: RecurringConflictReason, language: Language): string {
+  return language === 'en' ? conflictLabelsEn[reason] : conflictLabelsVi[reason];
+}
+
 export default function NewRecurringPage() {
   const { message } = App.useApp();
+  const { language, tx } = useLanguage();
   const mobile = useMediaQuery('(max-width: 991px)');
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [review, setReview] = useState<{
     input: CreateRecurringInput;
-    payment: RecurringHoldDto;
+    payment: RecurringPaymentDto;
+    holds?: RecurringHoldDto;
   }>();
   const [confirmationError, setConfirmationError] = useState<{
     message: string;
@@ -75,7 +91,9 @@ export default function NewRecurringPage() {
   const holdQueue = useRef<Promise<void>>(Promise.resolve());
   const paymentRequested = params.get('step') === 'payment';
   useDocumentTitle(
-    paymentRequested && review ? 'Thanh toán chuyển khoản' : 'Đặt sân theo tháng',
+    paymentRequested && review
+      ? tx('Thanh toán chuyển khoản', 'Bank transfer payment')
+      : tx('Đặt sân theo tháng', 'Monthly recurring booking'),
   );
   const form = useForm<z.input<typeof contactSchema>>({
     resolver: zodResolver(contactSchema),
@@ -83,6 +101,7 @@ export default function NewRecurringPage() {
   });
   const [preview, previewState] = usePreviewRecurringMutation();
   const [getPayment, paymentState] = useGetRecurringPaymentMutation();
+  const [getCheckout, checkoutState] = useGetRecurringCheckoutMutation();
   const [releaseHolds, releaseState] = useReleaseRecurringHoldsMutation();
   const [create, createState] = useCreateRecurringMutation();
   const courtId = params.get('courtId');
@@ -167,7 +186,8 @@ export default function NewRecurringPage() {
     };
   }, [releaseHolds]);
   useEffect(() => {
-    if (!paymentRequested || !review) return;
+    if (!paymentRequested || !review?.holds) return;
+    const holds = review.holds;
     inPaymentRef.current = true;
     const tick = () => setNow(Date.now());
     const timer = window.setInterval(tick, 1000);
@@ -178,12 +198,12 @@ export default function NewRecurringPage() {
         if (
           inPaymentRef.current ||
           finalizingRef.current ||
-          activeHolds.current !== review.payment.holdIds
+          activeHolds.current !== holds.holdIds
         )
           return;
         activeHolds.current = null;
         if (mountedRef.current) setReview((current) => current === review ? undefined : current);
-        void releaseHolds(review.payment.holdIds).then(() => {
+        void releaseHolds(holds.holdIds).then(() => {
           if (!mountedRef.current || inPaymentRef.current || activeHolds.current) return;
           setHeldPayment(undefined);
           if (selection) void preview(selection);
@@ -203,10 +223,13 @@ export default function NewRecurringPage() {
     if (
       !selection ||
       !previewData ||
-      !selected.length || !heldPayment || heldPayment.availableDates.join(',') !== selectedKey ||
+      !selected.length ||
+      !heldPayment ||
+      heldPayment.availableDates.join(',') !== selectedKey ||
       previewState.isLoading ||
       releaseState.isLoading ||
-      requestingRef.current || holding ||
+      requestingRef.current ||
+      holding ||
       activeHolds.current !== heldPayment.holdIds ||
       Date.parse(heldPayment.expiresAt) <= Date.now()
     )
@@ -215,9 +238,39 @@ export default function NewRecurringPage() {
     setScheduleChanged(false);
     try {
       const schedule = { ...selection, skipConflicts: true };
-      const payment = heldPayment;
+      const expectedDates = selected.map((item) => item.date);
+      await releaseHolds(heldPayment.holdIds).unwrap();
+      activeHolds.current = null;
+      setHeldPayment(undefined);
+      const checkout = await getCheckout({
+        ...schedule,
+        expectedDates,
+        expectedTotalPrice: selectedTotal,
+        contact: { contactPhone: input.contactPhone, note: input.note },
+      }).unwrap();
+      const details: CreateRecurringInput = {
+        ...schedule,
+        ...input,
+        expectedDates,
+        expectedTotalPrice: selectedTotal,
+      };
+      if (checkout.vietQr?.automatic) {
+        setReview({ input: details, payment: checkout });
+      } else {
+        const holds = await getPayment({
+          ...schedule,
+          expectedDates,
+          expectedTotalPrice: selectedTotal,
+        }).unwrap();
+        activeHolds.current = holds.holdIds;
+        setHeldPayment(holds);
+        setReview({
+          input: details,
+          payment: checkout,
+          holds,
+        });
+      }
       setNow(Date.now());
-      setReview({ input: { ...schedule, ...input }, payment });
       setConfirmationError(undefined);
       const next = new URLSearchParams(params);
       next.set('step', 'payment');
@@ -236,8 +289,10 @@ export default function NewRecurringPage() {
   const confirmPayment = async () => {
     if (
       !review ||
-      activeHolds.current !== review.payment.holdIds ||
-      Date.parse(review.payment.expiresAt) <= Date.now() ||
+      review.payment.vietQr?.automatic ||
+      (review.holds &&
+        (activeHolds.current !== review.holds.holdIds ||
+          Date.parse(review.holds.expiresAt) <= Date.now())) ||
       confirmationError?.blocked ||
       finalizingRef.current
     )
@@ -249,10 +304,10 @@ export default function NewRecurringPage() {
         ...review.input,
         expectedTotalPrice: review.payment.totalPrice,
         expectedDates: review.payment.availableDates,
-        holdIds: review.payment.holdIds,
+        ...(review.holds ? { holdIds: review.holds.holdIds } : {}),
       }).unwrap();
       activeHolds.current = null;
-      void message.success('Đã tạo lịch cố định');
+      void message.success(tx('Đã tạo lịch cố định', 'Recurring booking created'));
       const [booking] = result.created;
       navigate(
         result.created.length === 1 && booking ? `/me/bookings/${booking.id}` : '/me/recurring',
@@ -261,7 +316,7 @@ export default function NewRecurringPage() {
     } catch (error) {
       const code = getErrorCode(error);
       setConfirmationError({
-        message: getErrorMessage(error),
+        message: getErrorMessage(error, language),
         blocked:
           code === 'SLOT_ALREADY_BOOKED' ||
           code === 'SLOT_UNAVAILABLE' ||
@@ -272,18 +327,20 @@ export default function NewRecurringPage() {
       finalizingRef.current = false;
       if (
         (!mountedRef.current || !inPaymentRef.current) &&
-        activeHolds.current === review.payment.holdIds
+        review.holds &&
+        activeHolds.current === review.holds.holdIds
       ) {
         activeHolds.current = null;
-        void releaseHolds(review.payment.holdIds);
+        void releaseHolds(review.holds.holdIds);
       }
     }
   };
 
   if (paymentRequested && review) {
     const { payment } = review;
-    const seconds = Math.max(0, Math.ceil((Date.parse(payment.expiresAt) - now) / 1000));
-    const expired = seconds === 0;
+    const holds = review.holds;
+    const seconds = holds ? Math.max(0, Math.ceil((Date.parse(holds.expiresAt) - now) / 1000)) : 0;
+    const expired = Boolean(holds && seconds === 0);
     const countdown = [Math.floor(seconds / 60), seconds % 60]
       .map((part) => String(part).padStart(2, '0'))
       .join(':');
@@ -291,32 +348,56 @@ export default function NewRecurringPage() {
       <CheckoutPaymentStep
         venueName={payment.venueName}
         courtName={payment.courtName}
-        expiryNotice={
+        expiryNotice={holds ? (
           <Alert
             showIcon
             type={expired ? 'error' : 'warning'}
             title={
               expired
-                ? 'Đã hết thời gian giữ chỗ. Quay lại để kiểm tra và giữ lịch mới.'
-                : `Thời gian giữ chỗ còn lại: ${countdown}`
+                ? tx(
+                    'Đã hết thời gian giữ chỗ. Quay lại để kiểm tra và giữ lịch mới.',
+                    'The hold expired. Go back to check availability and hold the schedule again.',
+                  )
+                : tx(
+                    `Thời gian giữ chỗ còn lại: ${countdown}`,
+                    `Time remaining on hold: ${countdown}`,
+                  )
             }
           />
-        }
+        ) : null}
         summary={
           <>
             <Typography.Paragraph>
-              <strong>{payment.availableDates.length} buổi đặt cố định</strong>
-              {' · '}
-              {payment.availableDates.map(formatDate).join(', ')}
+              <strong>
+                {tx(
+                  `${payment.availableDates.length} buổi đặt cố định`,
+                  `${payment.availableDates.length} recurring sessions`,
+                )}
+              </strong>
+              {' · '}{payment.availableDates.map(formatDate).join(', ')}
             </Typography.Paragraph>
             {payment.skippedDates.length > 0 && (
               <Typography.Paragraph type="secondary">
-                Bỏ qua các ngày {payment.skippedDates.map(formatDate).join(', ')}.
+                {tx(
+                  `Bỏ qua các ngày ${payment.skippedDates.map(formatDate).join(', ')}.`,
+                  `Skipped dates: ${payment.skippedDates.map(formatDate).join(', ')}.`,
+                )}
               </Typography.Paragraph>
             )}
+            <Typography.Paragraph type="secondary">
+              {payment.vietQr?.automatic
+                ? tx(
+                    'SanGo sẽ kiểm tra lại các khung giờ khi xác nhận thanh toán.',
+                    'SanGo will re-check availability when payment is confirmed.',
+                  )
+                : tx(
+                    'Các khung giờ sẽ được kiểm tra lại khi bạn gửi lịch đặt.',
+                    'Time slots will be re-verified when you submit your recurring booking.',
+                  )}
+            </Typography.Paragraph>
           </>
         }
-        sendWithoutTransferLabel="Gửi lịch đặt cố định"
+        sendWithoutTransferLabel={tx('Gửi lịch đặt cố định', 'Submit recurring booking')}
         payment={payment}
         error={confirmationError?.message}
         blocked={Boolean(confirmationError?.blocked)}
@@ -326,6 +407,10 @@ export default function NewRecurringPage() {
           if (!finalizingRef.current) navigate(-1);
         }}
         onConfirm={() => void confirmPayment()}
+        onPaid={() => {
+          void message.success('Đã thanh toán và gửi lịch cố định');
+          navigate('/me/recurring', { replace: true });
+        }}
       />
     );
   }
@@ -333,25 +418,35 @@ export default function NewRecurringPage() {
   const remainingSeconds = heldPayment ? Math.max(0, Math.ceil((Date.parse(heldPayment.expiresAt) - now) / 1000)) : 0;
   const countdown = [Math.floor(remainingSeconds / 60), remainingSeconds % 60].map((part) => String(part).padStart(2, '0')).join(':');
   const availabilityLabel = (item: RecurringPreviewItemDto) =>
-    item.available ? (excludedDates.includes(item.date) ? 'Còn trống · Bỏ chọn' : 'Còn trống · Đã chọn') : `Bỏ qua · ${conflictLabels[item.reason ?? 'CLOSED']}`;
+    item.available
+      ? excludedDates.includes(item.date)
+        ? tx('Còn trống · Bỏ chọn', 'Available · Unselected')
+        : tx('Còn trống · Đã chọn', 'Available · Selected')
+      : tx(
+          `Bỏ qua · ${getConflictLabel(item.reason ?? 'CLOSED', language)}`,
+          `Skipped · ${getConflictLabel(item.reason ?? 'CLOSED', language)}`,
+        );
   const priceLabel = (price: number | null) => (price === null ? '—' : formatCurrency(price));
   const chooseAgain = previewData?.venueSlug ? `/venues/${previewData.venueSlug}` : '/search';
   return (
     <div className={styles.page}>
       <PageHeader
-        title="Đặt sân theo tháng"
-        description="Chọn các buổi cùng thứ và giờ trong tháng. Lịch không tự gia hạn."
+        title={tx('Đặt sân theo tháng', 'Monthly recurring booking')}
+        description={tx(
+          'Chọn các buổi cùng thứ và giờ trong tháng. Lịch không tự gia hạn.',
+          'Choose sessions on the same weekday and time this month. The schedule does not renew automatically.',
+        )}
       />
       {!selection ? (
         <Alert
           type="warning"
-          title="Hãy chọn sân và khung giờ trước khi đặt."
-          action={<Link to={chooseAgain}>Chọn sân</Link>}
+          title={tx('Hãy chọn sân và khung giờ trước khi đặt.', 'Choose a court and time slot before booking.')}
+          action={<Link to={chooseAgain}>{tx('Chọn sân', 'Choose a court')}</Link>}
         />
       ) : (
         <div className={styles.sections}>
           <Section
-            title="Thông tin sân"
+            title={tx('Thông tin sân', 'Court details')}
             extra={
               previewData && (
                 <span className={styles.sportLabel}>{SPORT_LABELS[previewData.sport]}</span>
@@ -362,33 +457,33 @@ export default function NewRecurringPage() {
               <div className={styles.venue}>
                 <div className={styles.venueName}>
                   <strong>{previewData.venueName}</strong>
-                  <span>Sân con: {previewData.courtName}</span>
+                  <span>{tx(`Sân con: ${previewData.courtName}`, `Court: ${previewData.courtName}`)}</span>
                 </div>
               </div>
             )}
             <dl className={styles.facts}>
               <div>
-                <dt>Tháng đặt sân</dt>
+                <dt>{tx('Tháng đặt sân', 'Booking month')}</dt>
                 <dd>{`${firstDate.slice(5, 7)}/${firstDate.slice(0, 4)}`}</dd>
               </div>
               <div>
-                <dt>Ngày bắt đầu</dt>
+                <dt>{tx('Ngày bắt đầu', 'Start date')}</dt>
                 <dd>{formatDate(firstDate)}</dd>
               </div>
               <div>
-                <dt>Khung giờ mỗi tuần</dt>
+                <dt>{tx('Khung giờ mỗi tuần', 'Weekly time slot')}</dt>
                 <dd>
                   {formatMinute(selection.startMinute)} –{' '}
                   {formatMinute(selection.startMinute + selection.slotCount * SLOT_MINUTES)}
                 </dd>
               </div>
               <div>
-                <dt>Thời lượng mỗi buổi</dt>
-                <dd>{(selection.slotCount * SLOT_MINUTES) / 60} giờ</dd>
+                <dt>{tx('Thời lượng mỗi buổi', 'Session duration')}</dt>
+                <dd>{tx(`${(selection.slotCount * SLOT_MINUTES) / 60} giờ`, `${(selection.slotCount * SLOT_MINUTES) / 60} hours`)}</dd>
               </div>
             </dl>
           </Section>
-          <Section title="Lịch và bảng giá">
+          <Section title={tx('Lịch và bảng giá', 'Schedule and pricing')}>
             {previewState.error ? (
               <Alert
                 type="error"
@@ -400,13 +495,13 @@ export default function NewRecurringPage() {
             ) : (
               <>
                 {mobile ? (
-                  <ul aria-label="Các tuần đặt cố định" className={styles.priceList}>
+                  <ul aria-label={tx('Các tuần đặt cố định', 'Recurring booking weeks')} className={styles.priceList}>
                     {previewData.items.map((item) => (
                       <li key={item.date}>
                         <div className={styles.priceSlot}>
                           <Typography.Text strong>{formatDate(item.date)}</Typography.Text>
                           <Typography.Text>{availabilityLabel(item)}</Typography.Text>
-                          <Checkbox aria-label={`Chọn buổi ${formatDate(item.date)}`} disabled={!item.available} checked={item.available && !excludedDates.includes(item.date)} onChange={(event) => toggleDate(item.date, event.target.checked)} />
+                          <Checkbox aria-label={tx(`Chọn buổi ${formatDate(item.date)}`, `Select session ${formatDate(item.date)}`)} disabled={!item.available} checked={item.available && !excludedDates.includes(item.date)} onChange={(event) => toggleDate(item.date, event.target.checked)} />
                         </div>
                         <span>{priceLabel(item.price)}</span>
                       </li>
@@ -469,14 +564,17 @@ export default function NewRecurringPage() {
                     title="Lịch trống hoặc giá đã thay đổi. Vui lòng xem lại trước khi tiếp tục."
                   />
                 )}
-                {paymentState.error && (
-                  <Alert type="error" title={getErrorMessage(paymentState.error)} />
+                {(paymentState.error || checkoutState.error) && (
+                  <Alert
+                    type="error"
+                    title={getErrorMessage(paymentState.error ?? checkoutState.error, language)}
+                  />
                 )}
                 <div className={styles.actions}>
                   <Button
                     type="primary"
                     htmlType="submit"
-                    loading={paymentState.isLoading}
+                    loading={paymentState.isLoading || checkoutState.isLoading}
                     disabled={
                       !selected.length || !heldPayment || heldPayment.availableDates.join(',') !== selectedKey || holding || !remainingSeconds ||
                       previewState.isLoading ||

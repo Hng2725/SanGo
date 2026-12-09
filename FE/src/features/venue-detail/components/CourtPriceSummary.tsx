@@ -1,6 +1,8 @@
-import { useId } from 'react';
+import { useId, useMemo } from 'react';
 import { Grid, Table, Typography, type TableColumnsType } from 'antd';
-import { formatMinute, SPORT_LABELS, type PriceRuleDto, type VenueDetailDto } from '@sango/shared';
+import { formatMinute, type PriceRuleDto, type VenueDetailDto } from '@sango/shared';
+import { useLanguage, type Language } from '@/common/contexts/LanguageContext';
+import { getDayTypeLabel, getSportLabel } from '@/common/i18n/labels';
 import { formatCurrency } from '@/common/utils/format';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import styles from './CourtPriceSummary.module.css';
@@ -11,14 +13,15 @@ interface CourtPriceSummaryProps {
   courts: VenueDetailDto['courts'];
 }
 
-const DEFAULT_RATE_LABEL = 'Giá mặc định / giờ';
-const SPECIAL_RATES_LABEL = 'Khung giá đặc biệt';
-
-function CourtIdentity({ name, sport }: Pick<Court, 'name' | 'sport'>) {
+function CourtIdentity({
+  name,
+  sport,
+  language,
+}: Pick<Court, 'name' | 'sport'> & { language: Language }) {
   return (
     <div className={styles.courtIdentity}>
       <strong>{name}</strong>
-      <span className={styles.secondary}>{SPORT_LABELS[sport]}</span>
+      <span className={styles.secondary}>{getSportLabel(sport, language)}</span>
     </div>
   );
 }
@@ -27,21 +30,33 @@ function DefaultRate({ amount }: { amount: number }) {
   return <strong className={styles.amount}>{formatCurrency(amount)}</strong>;
 }
 
-function SpecialRates({ rules }: { rules: PriceRuleDto[] }) {
+function SpecialRates({
+  rules,
+  language,
+  specialRatesLabel,
+  emptyLabel,
+  perHourUnit,
+}: {
+  rules: PriceRuleDto[];
+  language: Language;
+  specialRatesLabel: string;
+  emptyLabel: string;
+  perHourUnit: string;
+}) {
   if (rules.length === 0) {
-    return <span className={styles.secondary}>Áp dụng giá mặc định cả ngày</span>;
+    return <span className={styles.secondary}>{emptyLabel}</span>;
   }
 
   return (
-    <ul className={styles.rules} role="list" aria-label={SPECIAL_RATES_LABEL}>
+    <ul className={styles.rules} role="list" aria-label={specialRatesLabel}>
       {rules.map((rule) => (
         <li key={rule.id}>
           <span className={styles.secondary}>
-            {rule.dayType === 'WEEKEND' ? 'Cuối tuần' : 'Ngày thường'}
+            {getDayTypeLabel(rule.dayType, language)}
           </span>
           <div className={styles.ruleDetails}>
             <span>{formatMinute(rule.startMinute)} – {formatMinute(rule.endMinute)}</span>
-            <strong className={styles.amount}>{`${formatCurrency(rule.pricePerHour)} / giờ`}</strong>
+            <strong className={styles.amount}>{`${formatCurrency(rule.pricePerHour)} ${perHourUnit}`}</strong>
           </div>
         </li>
       ))}
@@ -49,44 +64,63 @@ function SpecialRates({ rules }: { rules: PriceRuleDto[] }) {
   );
 }
 
-const columns: TableColumnsType<Court> = [
-  {
-    title: 'Sân con',
-    key: 'name',
-    width: '27%',
-    rowScope: 'row',
-    className: styles.cell,
-    render: (_, court) => <CourtIdentity name={court.name} sport={court.sport} />,
-  },
-  {
-    title: DEFAULT_RATE_LABEL,
-    key: 'basePricePerHour',
-    width: '29%',
-    align: 'right',
-    className: styles.cell,
-    render: (_, court) => <DefaultRate amount={court.basePricePerHour} />,
-  },
-  {
-    title: SPECIAL_RATES_LABEL,
-    key: 'priceRules',
-    width: '44%',
-    className: styles.cell,
-    render: (_, court) => <SpecialRates rules={court.priceRules} />,
-  },
-];
-
 export function CourtPriceSummary({ courts }: CourtPriceSummaryProps) {
   const { lg } = Grid.useBreakpoint();
   const titleId = useId();
+  const { language, tx } = useLanguage();
+
+  const defaultRateLabel = tx('Giá mặc định / giờ', 'Default price / hour');
+  const specialRatesLabel = tx('Khung giá đặc biệt', 'Special pricing rules');
+  const emptyRulesLabel = tx('Áp dụng giá mặc định cả ngày', 'Default rate applies all day');
+  const perHourUnit = tx('/ giờ', '/ hour');
+
+  const columns: TableColumnsType<Court> = useMemo(
+    () => [
+      {
+        title: tx('Sân con', 'Court'),
+        key: 'name',
+        width: '27%',
+        rowScope: 'row',
+        className: styles.cell,
+        render: (_, court) => (
+          <CourtIdentity name={court.name} sport={court.sport} language={language} />
+        ),
+      },
+      {
+        title: defaultRateLabel,
+        key: 'basePricePerHour',
+        width: '29%',
+        align: 'right',
+        className: styles.cell,
+        render: (_, court) => <DefaultRate amount={court.basePricePerHour} />,
+      },
+      {
+        title: specialRatesLabel,
+        key: 'priceRules',
+        width: '44%',
+        className: styles.cell,
+        render: (_, court) => (
+          <SpecialRates
+            rules={court.priceRules}
+            language={language}
+            specialRatesLabel={specialRatesLabel}
+            emptyLabel={emptyRulesLabel}
+            perHourUnit={perHourUnit}
+          />
+        ),
+      },
+    ],
+    [defaultRateLabel, emptyRulesLabel, language, perHourUnit, specialRatesLabel, tx],
+  );
 
   return (
     <section className={styles.summary} aria-labelledby={titleId}>
       <Typography.Title level={4} id={titleId} className={styles.title}>
-        Bảng giá sân con
+        {tx('Bảng giá sân con', 'Court pricing')}
       </Typography.Title>
 
       {courts.length === 0 ? (
-        <EmptyState description="Chưa có sân con." />
+        <EmptyState description={tx('Chưa có sân con.', 'No courts available yet.')} />
       ) : lg ? (
         <Table<Court>
           aria-labelledby={titleId}
@@ -101,15 +135,23 @@ export function CourtPriceSummary({ courts }: CourtPriceSummaryProps) {
         <ul className={styles.courts} role="list" aria-labelledby={titleId}>
           {courts.map((court) => (
             <li className={styles.court} key={court.id}>
-              <CourtIdentity name={court.name} sport={court.sport} />
+              <CourtIdentity name={court.name} sport={court.sport} language={language} />
               <dl className={styles.prices}>
                 <div className={styles.defaultRate}>
-                  <dt className={styles.secondary}>{DEFAULT_RATE_LABEL}</dt>
+                  <dt className={styles.secondary}>{defaultRateLabel}</dt>
                   <dd><DefaultRate amount={court.basePricePerHour} /></dd>
                 </div>
                 <div className={styles.specialRates}>
-                  <dt>{SPECIAL_RATES_LABEL}</dt>
-                  <dd><SpecialRates rules={court.priceRules} /></dd>
+                  <dt>{specialRatesLabel}</dt>
+                  <dd>
+                    <SpecialRates
+                      rules={court.priceRules}
+                      language={language}
+                      specialRatesLabel={specialRatesLabel}
+                      emptyLabel={emptyRulesLabel}
+                      perHourUnit={perHourUnit}
+                    />
+                  </dd>
                 </div>
               </dl>
             </li>

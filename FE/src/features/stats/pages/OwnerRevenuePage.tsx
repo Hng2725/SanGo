@@ -6,6 +6,7 @@ import dayjs from 'dayjs';
 import { lazy, Suspense, useState } from 'react';
 import { getErrorMessage } from '@/common/api/errors';
 import { useAppSelector } from '@/app/hooks';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { formatCurrency, formatDate } from '@/common/utils/format';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -34,8 +35,65 @@ function downloadReport(points: RevenuePoint[], from: string, to: string) {
   URL.revokeObjectURL(url);
 }
 
+const formatPercentVi = new Intl.NumberFormat('vi-VN', { style: 'percent', maximumFractionDigits: 1 });
+const formatPercentEn = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 });
+
+function monthToDate(today: string) {
+  const from = `${today.slice(0, 7)}-01`;
+  const lastMonthEnd = addDaysToDateStr(from, -1);
+  const comparisonFrom = `${lastMonthEnd.slice(0, 7)}-01`;
+  const sameDayLastMonth = addDaysToDateStr(comparisonFrom, Number(today.slice(-2)) - 1);
+  return {
+    from,
+    comparisonFrom,
+    comparisonTo: sameDayLastMonth < lastMonthEnd ? sameDayLastMonth : lastMonthEnd,
+  };
+}
+
+function MonthComparison({ revenue, previousRevenue }: { revenue: number; previousRevenue: number }) {
+  const { language, tx } = useLanguage();
+  if (previousRevenue === 0) {
+    return (
+      <p className={styles.comparison}>
+        {tx(
+          'Cùng kỳ tháng trước chưa có doanh thu để so sánh',
+          'No revenue in the same period last month for comparison',
+        )}
+      </p>
+    );
+  }
+
+  const change = (revenue - previousRevenue) / previousRevenue;
+  const magnitude = Math.abs(change);
+  const percentage = magnitude > 0 && magnitude < 0.001
+    ? tx('dưới 0,1%', 'under 0.1%')
+    : (language === 'en' ? formatPercentEn : formatPercentVi).format(magnitude);
+  const text =
+    change === 0
+      ? tx(
+          'Không đổi (0%) so với cùng kỳ tháng trước',
+          'Unchanged (0%) compared to the same period last month',
+        )
+      : change > 0
+        ? tx(
+            `Tăng ${percentage} so với cùng kỳ tháng trước`,
+            `Up ${percentage} compared to the same period last month`,
+          )
+        : tx(
+            `Giảm ${percentage} so với cùng kỳ tháng trước`,
+            `Down ${percentage} compared to the same period last month`,
+          );
+
+  return (
+    <p className={styles.comparison} data-change={change > 0 ? 'up' : change < 0 ? 'down' : undefined}>
+      {text}
+    </p>
+  );
+}
+
 export default function OwnerRevenuePage() {
-  useDocumentTitle('Doanh thu');
+  const { tx } = useLanguage();
+  useDocumentTitle(tx('Doanh thu', 'Revenue'));
   const today = toVnParts(new Date()).dateStr;
   const [view, setView] = useState<Preset>('week');
   const [venueId, setVenueId] = useState<string>();
@@ -43,6 +101,7 @@ export default function OwnerRevenuePage() {
   const [editingPayment, setEditingPayment] = useState(false);
   const ownerId = useAppSelector(selectCurrentUser)?.id;
   const payment = useGetOwnerPaymentSettingsQuery(ownerId ?? skipToken);
+  const month = view === 'month' ? monthToDate(today) : null;
   const monthStart = `${today.slice(0, 7)}-01`;
   const previousEnd = addDaysToDateStr(monthStart, -1);
   const [from, to] =
@@ -56,6 +115,17 @@ export default function OwnerRevenuePage() {
   const venues = useListOwnerVenuesQuery();
   const { currentData, isFetching, isError, error, refetch, fulfilledTimeStamp } =
     useGetRevenueQuery({ from, to, groupBy: 'day', ...(venueId ? { venueId } : {}) });
+  const comparison = useGetRevenueQuery(
+    month
+      ? {
+          from: month.comparisonFrom,
+          to: month.comparisonTo,
+          groupBy: 'day',
+          ...(venueId ? { venueId } : {}),
+        }
+      : skipToken,
+  );
+  const previousRevenue = comparison.currentData?.totalRevenue ?? 0;
   const points = currentData?.points ?? [];
   const totalRevenue = points.reduce((sum, point) => sum + point.revenue, 0);
   const totalBookings = points.reduce((sum, point) => sum + point.bookingCount, 0);
@@ -193,6 +263,21 @@ export default function OwnerRevenuePage() {
               </dd>
             </div>
           </dl>
+          {month && (
+            <Section title={tx('So với cùng kỳ tháng trước', 'Compared with the same period last month')}>
+              {comparison.isFetching && !comparison.currentData ? (
+                <Skeleton active paragraph={{ rows: 1 }} />
+              ) : (
+                <>
+                  <MonthComparison revenue={totalRevenue} previousRevenue={previousRevenue} />
+                  <p className={styles.comparisonPeriod}>
+                    {formatDate(month.comparisonFrom)} – {formatDate(month.comparisonTo)}
+                    {' · '}{formatCurrency(previousRevenue)}
+                  </p>
+                </>
+              )}
+            </Section>
+          )}
           <div className={styles.breakdown}>
             <Section title="Xu hướng doanh thu" className={styles.report}>
               {totalRevenue > 0 ? (

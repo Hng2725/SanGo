@@ -12,32 +12,23 @@ import {
   Typography,
   theme,
 } from 'antd';
-import { CopyOutlined } from '@ant-design/icons';
+import { CopyOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
 import {
   formatMinute,
   openingHoursSchema,
   type OpeningHourDto,
   type OpeningHoursInput,
 } from '@sango/shared';
+import { useLanguage } from '@/common/contexts/LanguageContext';
+import { getWeekdayLabel } from '@/common/i18n/labels';
+import { translateValidationMessage } from '@/common/i18n/validation';
+import { VN_DISPLAY_DAYS } from '../constants/venueDisplay';
 
 export interface OpeningHoursFormProps {
   initialValues: OpeningHourDto[];
   onSubmit: (values: OpeningHoursInput) => Promise<void>;
   loading?: boolean;
 }
-
-const DAY_NAMES = [
-  'Chủ nhật',
-  'Thứ 2',
-  'Thứ 3',
-  'Thứ 4',
-  'Thứ 5',
-  'Thứ 6',
-  'Thứ 7',
-];
-
-// Thứ tự hiển thị thân thiện: Thứ 2 -> CN
-const DISPLAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 const OPEN_OPTIONS = Array.from({ length: 24 }, (_, i) => ({
   value: i * 60,
@@ -58,6 +49,7 @@ export const OpeningHoursForm: React.FC<OpeningHoursFormProps> = ({
   loading = false,
 }) => {
   const { token } = theme.useToken();
+  const { language, tx } = useLanguage();
   // Chuẩn bị đủ 7 ngày 0..6
   const [hours, setHours] = useState<OpeningHoursInput>(() => {
     const map = new Map<number, OpeningHourDto>();
@@ -130,27 +122,32 @@ export const OpeningHoursForm: React.FC<OpeningHoursFormProps> = ({
 
   return (
     <Card
-      title="Cấu hình giờ mở cửa"
+      title={tx('Cấu hình giờ mở cửa', 'Opening hours')}
       variant="borderless"
       extra={
         <Button
           icon={<CopyOutlined />}
           onClick={handleApplyToAllWeek}
-          title="Sao chép giờ của Thứ 2 sang tất cả các ngày khác"
+          title={tx(
+            'Sao chép giờ của Thứ 2 sang tất cả các ngày khác',
+            'Copy Monday hours to all other days',
+          )}
         >
-          Áp dụng Thứ 2 cho cả tuần
+          {tx('Áp dụng Thứ 2 cho cả tuần', 'Apply Monday to all week')}
         </Button>
       }
     >
       <Typography.Paragraph type="secondary">
-        Hỗ trợ mở cửa qua nửa đêm (ví dụ: mở 18:00 đến 02:00 hôm sau). Giờ đóng cửa qua nửa đêm không
-        được chồng vào ca mở cửa của ngày tiếp theo.
+        {tx(
+          'Hỗ trợ mở cửa qua nửa đêm (ví dụ: mở 18:00 đến 02:00 hôm sau). Giờ đóng cửa qua nửa đêm không được chồng vào ca mở cửa của ngày tiếp theo.',
+          'Overnight hours are supported (e.g. 18:00 to 02:00 the next day). Overnight closing times cannot overlap with the next day’s opening hours.',
+        )}
       </Typography.Paragraph>
 
       <Divider style={{ margin: '12px 0 20px' }} />
 
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-        {DISPLAY_ORDER.map((dayOfWeek) => {
+        {VN_DISPLAY_DAYS.map((dayOfWeek) => {
           const current = hours.find((h) => h.dayOfWeek === dayOfWeek)!;
           const errorMsg = rowErrors[dayOfWeek];
 
@@ -169,7 +166,7 @@ export const OpeningHoursForm: React.FC<OpeningHoursFormProps> = ({
               <Row gutter={[16, 12]} align="middle">
                 <Col xs={24} sm={4}>
                   <Typography.Text strong style={{ fontSize: 15 }}>
-                    {DAY_NAMES[dayOfWeek]}
+                    {getWeekdayLabel(dayOfWeek, language)}
                   </Typography.Text>
                 </Col>
 
@@ -182,7 +179,7 @@ export const OpeningHoursForm: React.FC<OpeningHoursFormProps> = ({
                       }
                     />
                     <Typography.Text type={current.isClosed ? 'secondary' : undefined}>
-                      {current.isClosed ? 'Nghỉ' : 'Mở cửa'}
+                      {current.isClosed ? tx('Nghỉ', 'Closed') : tx('Mở cửa', 'Open')}
                     </Typography.Text>
                   </Space>
                 </Col>
@@ -190,7 +187,7 @@ export const OpeningHoursForm: React.FC<OpeningHoursFormProps> = ({
                 {!current.isClosed ? (
                   <>
                     <Col xs={12} sm={8}>
-                      <Form.Item label="Giờ mở" style={{ marginBottom: 0 }}>
+                      <Form.Item label={tx('Giờ mở', 'Opens')} style={{ marginBottom: 0 }}>
                         <Select
                           value={current.openMinute}
                           onChange={(val) => handleUpdateRow(dayOfWeek, { openMinute: val })}
@@ -201,7 +198,7 @@ export const OpeningHoursForm: React.FC<OpeningHoursFormProps> = ({
                     </Col>
 
                     <Col xs={12} sm={8}>
-                      <Form.Item label="Giờ đóng" style={{ marginBottom: 0 }}>
+                      <Form.Item label={tx('Giờ đóng', 'Closes')} style={{ marginBottom: 0 }}>
                         <Select
                           value={current.closeMinute}
                           onChange={(val) => handleUpdateRow(dayOfWeek, { closeMinute: val })}
@@ -214,16 +211,17 @@ export const OpeningHoursForm: React.FC<OpeningHoursFormProps> = ({
                 ) : (
                   <Col xs={24} sm={16}>
                     <Typography.Text type="secondary" style={{ fontStyle: 'italic' }}>
-                      Cụm sân đóng cửa cả ngày này
+                      {tx('Cụm sân đóng cửa cả ngày này', 'Closed all day')}
                     </Typography.Text>
                   </Col>
                 )}
               </Row>
 
               {errorMsg && (
-                <div style={{ color: token.colorError, fontSize: 13, marginTop: 8 }}>
-                  ⚠️ {errorMsg}
-                </div>
+                <Space size={6} style={{ color: token.colorError, fontSize: 13, marginTop: 8 }}>
+                  <ExclamationCircleOutlined aria-hidden="true" />
+                  <span>{translateValidationMessage(errorMsg, language)}</span>
+                </Space>
               )}
             </div>
           );
@@ -236,7 +234,7 @@ export const OpeningHoursForm: React.FC<OpeningHoursFormProps> = ({
         loading={loading}
         style={{ marginTop: 24 }}
       >
-        Lưu cấu hình giờ mở cửa
+        {tx('Lưu cấu hình giờ mở cửa', 'Save opening hours')}
       </Button>
     </Card>
   );

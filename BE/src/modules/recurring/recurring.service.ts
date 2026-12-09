@@ -34,6 +34,7 @@ import { evaluateCancellation } from '../booking-lifecycle/cancellation-policy';
 import { bookingDtoInclude, toBookingDto } from '../bookings/bookings.mapper';
 import { BookingsService } from '../bookings/bookings.service';
 import { SlotLockService } from '../bookings/slot-lock.service';
+import { PaymentsService, recurringPaymentKey } from '../payments/payments.service';
 import { PricingService } from '../pricing/pricing.service';
 import { OwnerPaymentSettingsService } from '../stats/owner-payment-settings.service';
 import { buildWeeklyOccurrences } from './recurring-dates';
@@ -49,6 +50,7 @@ export class RecurringService {
     private readonly bookingLifecycleService: BookingLifecycleService,
     private readonly eventEmitter: EventEmitter2,
     private readonly paymentSettings: OwnerPaymentSettingsService,
+    private readonly payments: PaymentsService,
   ) {}
 
   private mapUnavailableReason(message: string): RecurringConflictReason {
@@ -209,16 +211,54 @@ export class RecurringService {
     }
   }
 
-  async payment(input: RecurringPaymentInput): Promise<RecurringPaymentDto> {
-    const { court, items, totalAvailablePrice } = await this.buildPreview(input);
-    const { available, skippedDates } = this.selectDates(items, input.skipConflicts);
+  async payment(customerId: string, input: RecurringPaymentInput): Promise<RecurringPaymentDto> {
+    const { court, items } = await this.buildPreview(input);
+    const { available, skippedDates } = this.selectDates(
+      items,
+      input.skipConflicts,
+      input.expectedDates,
+      true,
+    );
+    const totalPrice = available.reduce((total, item) => total + (item.price ?? 0), 0);
+    this.assertReviewedTotal(input.expectedTotalPrice, totalPrice);
+    const transfer = await this.paymentSettings.get(court.venue.ownerId);
+    const vietQr = transfer
+      ? await this.prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${customerId} FOR UPDATE`;
+          return this.payments.quote(tx, {
+            customerId,
+            ownerId: court.venue.ownerId,
+            quoteKey: recurringPaymentKey(court.id, available),
+            amount: totalPrice,
+            expiresAt: new Date(
+              Math.min(Date.now() + 10 * 60_000, Date.parse(available[0].startAt)),
+            ),
+            transfer,
+            checkoutRequest: input.contact && {
+              kind: 'recurring',
+              input: {
+                courtId: input.courtId,
+                firstDate: input.firstDate,
+                startMinute: input.startMinute,
+                slotCount: input.slotCount,
+                weeks: input.weeks,
+                skipConflicts: input.skipConflicts,
+                ...input.contact,
+                expectedDates: available.map((item) => item.date),
+                expectedTotalPrice: totalPrice,
+              },
+            },
+          });
+        })
+      : undefined;
     return {
       courtName: court.name,
       venueName: court.venue.name,
       availableDates: available.map((item) => item.date),
       skippedDates,
-      totalPrice: totalAvailablePrice,
-      transfer: await this.paymentSettings.get(court.venue.ownerId),
+      totalPrice,
+      transfer,
+      vietQr,
     };
   }
 
@@ -339,6 +379,7 @@ export class RecurringService {
     }
     return {
       available: selected.map((item, index) => ({
+        date: item.date,
         startAt: item.startAt.toISOString(),
         endAt: item.endAt.toISOString(),
         holdId: holdIds[index],
@@ -349,21 +390,22 @@ export class RecurringService {
     };
   }
 
-  private async getUnheldOccurrences(customerId: string, input: CreateRecurringInput) {
-    const preview = await this.preview(customerId, input);
-    const { available, skippedDates } = this.selectDates(
-      preview.items,
-      input.skipConflicts,
-      input.expectedDates,
-    );
-    this.assertReviewedTotal(input.expectedTotalPrice, preview.totalAvailablePrice);
-    return { available: available.map((item) => ({ ...item, holdId: undefined })), skippedDates };
-  }
-
   async create(customerId: string, input: CreateRecurringInput): Promise<CreateRecurringResultDto> {
-    const { available, skippedDates } = input.holdIds
+    const previewResult = input.holdIds ? undefined : await this.buildPreview(input);
+    const { available: selected, skippedDates } = input.holdIds
       ? this.heldOccurrences(input)
-      : await this.getUnheldOccurrences(customerId, input);
+      : this.selectDates(previewResult?.items ?? [], input.skipConflicts, input.expectedDates);
+    const available = selected.map((item) => ({
+      ...item,
+      holdId: 'holdId' in item ? item.holdId : undefined,
+    }));
+    const selectedDates = input.expectedDates ?? available.map((item) => item.date);
+    const selectedTotalPrice = input.holdIds
+      ? (input.expectedTotalPrice ?? 0)
+      : (previewResult?.items ?? [])
+          .filter((item) => item.available && selectedDates.includes(item.date))
+          .reduce((total, item) => total + (item.price ?? 0), 0);
+    this.assertReviewedTotal(input.expectedTotalPrice, selectedTotalPrice);
 
     const { dayOfWeek } = toVnParts(vnDateMinuteToUtc(input.firstDate, 0));
 
@@ -374,6 +416,36 @@ export class RecurringService {
         await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${customerId} FOR UPDATE`;
         await tx.$queryRaw`SELECT id FROM "Court" WHERE id = ${input.courtId} FOR UPDATE`;
         const now = new Date();
+        const activeCourt = await tx.court.findUnique({
+          where: { id: input.courtId },
+          select: { isActive: true, venue: { select: { ownerId: true, status: true } } },
+        });
+        if (!activeCourt?.isActive || activeCourt.venue.status !== 'ACTIVE') {
+          throw new AppException(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'Sân đã ngừng hoạt động');
+        }
+        const requireVerification = await this.payments.requiresVerification(
+          tx,
+          previewResult?.court.venue.ownerId ?? activeCourt.venue.ownerId,
+          selectedTotalPrice,
+        );
+        if (requireVerification && !input.paymentCode) {
+          throw new AppException(
+            HttpStatus.CONFLICT,
+            'CONFLICT',
+            'Vui lòng thanh toán qua mã VietQR để hoàn tất đặt lịch cố định',
+          );
+        }
+        if (input.paymentCode) {
+          await this.payments.claim(
+            tx,
+            input.paymentCode,
+            customerId,
+            recurringPaymentKey(input.courtId, available),
+            selectedTotalPrice,
+            now,
+            requireVerification,
+          );
+        }
         const series = await tx.recurringSeries.create({
           data: {
             customerId,
@@ -400,7 +472,7 @@ export class RecurringService {
               contactPhone: input.contactPhone,
               note: input.note,
             },
-            { recurringSeriesId: series.id, now },
+            { recurringSeriesId: series.id, now, seriesPaymentCode: input.paymentCode },
           );
           createdIds.push(created.id);
         }
@@ -417,9 +489,9 @@ export class RecurringService {
           }),
         ]);
 
-        if (input.expectedTotalPrice !== undefined) {
+        if (input.paymentCode || input.expectedTotalPrice !== undefined) {
           this.assertReviewedTotal(
-            input.expectedTotalPrice,
+            input.paymentCode ? selectedTotalPrice : input.expectedTotalPrice,
             bookingRecords.reduce((total, booking) => total + booking.totalPrice, 0),
           );
         }

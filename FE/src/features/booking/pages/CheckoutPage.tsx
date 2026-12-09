@@ -8,6 +8,7 @@ import {
   Form,
   Input,
   Spin,
+  Steps,
   Table,
   Typography,
   type TableColumnsType,
@@ -15,11 +16,17 @@ import {
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import {
+  useLanguage,
+  type Language,
+  type LanguageValue,
+} from '@/common/contexts/LanguageContext';
+import { getSportLabel } from '@/common/i18n/labels';
+import { translateValidationMessage } from '@/common/i18n/validation';
 import { formatCurrency, formatDate } from '@/common/utils/format';
 import {
   createBookingSchema,
   formatMinute,
-  SPORT_LABELS,
   toVnParts,
   type CreateBookingInput,
   type PriceBreakdownItem,
@@ -27,6 +34,7 @@ import {
 import { getErrorCode, getErrorMessage } from '@/common/api/errors';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { useMediaQuery } from '@/common/hooks/useMediaQuery';
+import { FullPageSpinner } from '@/components/feedback/FullPageSpinner';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Section } from '@/components/layout/Section';
 import { SportIcon } from '@/components/icons/SportIcon';
@@ -81,7 +89,21 @@ function PriceSlot({ item }: { item: PriceBreakdownItem }) {
   );
 }
 
+const FALLBACK_LANGUAGE: Pick<LanguageValue, 'language' | 'tx'> = {
+  language: 'vi' as Language,
+  tx: (viText) => viText,
+};
+
+function useOptionalLanguage(): Pick<LanguageValue, 'language' | 'tx'> {
+  try {
+    return useLanguage();
+  } catch {
+    return FALLBACK_LANGUAGE;
+  }
+}
+
 export default function CheckoutPage() {
+  const { language, tx } = useOptionalLanguage();
   const { message } = App.useApp();
   const mobile = useMediaQuery('(max-width: 991px)');
   const navigate = useNavigate();
@@ -110,13 +132,17 @@ export default function CheckoutPage() {
       ? Math.min(Date.parse(holdExpiresAt), Date.parse(draftRange.startAt))
       : null;
   const paymentQuery = useGetHoldPaymentQuery(
-    showingPayment && holdId && !holdExpired ? holdId : skipToken,
+    showingPayment && holdId && paymentContact ? { id: holdId, contact: paymentContact } : skipToken,
     { refetchOnMountOrArgChange: true },
   );
   const payment =
     paymentQuery.isError || paymentQuery.isFetching ? undefined : paymentQuery.currentData;
   const paymentHoldExpired = getErrorCode(paymentQuery.error) === 'HOLD_EXPIRED';
-  useDocumentTitle(showingPayment ? 'Thanh toán chuyển khoản' : 'Xác nhận đặt sân');
+  useDocumentTitle(
+    showingPayment
+      ? tx('Thanh toán chuyển khoản', 'Bank transfer payment')
+      : tx('Xác nhận đặt sân', 'Confirm booking'),
+  );
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const holdIdRef = useRef<string | null>(holdId);
@@ -150,7 +176,7 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     if (!bookingSucceededRef.current && (!draft.court || draft.slots.length === 0)) {
-      navigate('/venues', { replace: true });
+      navigate('/venues', { replace: true, viewTransition: true });
     }
   }, [draft, navigate]);
 
@@ -213,7 +239,7 @@ export default function CheckoutPage() {
         holdIdRef.current = hold.id;
         dispatch(holdAttached({ holdId: hold.id, holdExpiresAt: hold.expiresAt }));
       } catch (error) {
-        void message.error(getErrorMessage(error));
+        void message.error(getErrorMessage(error, language));
         dispatch(availabilityApi.util.invalidateTags(['Availability']));
         return;
       }
@@ -230,6 +256,7 @@ export default function CheckoutPage() {
       !draft.court ||
       !draftRange ||
       !payment ||
+      payment.vietQr?.automatic ||
       !paymentContact ||
       !holdId ||
       holdExpired ||
@@ -252,25 +279,34 @@ export default function CheckoutPage() {
         note: paymentContact.note || undefined,
         holdId,
         expectedTotalPrice: payment.totalPrice,
+        paymentCode: payment.vietQr?.code,
       }).unwrap();
 
       bookingSucceededRef.current = true;
       dispatch(draftCleared());
-      void message.success('Đã đặt sân');
-      navigate(`/me/bookings/${booking.id}`, { replace: true });
+      void message.success(tx('Đã đặt sân', 'Booking submitted'));
+      navigate(`/me/bookings/${booking.id}`, { replace: true, viewTransition: true });
     } catch (err: unknown) {
       const code = getErrorCode(err);
       if (code === 'HOLD_EXPIRED') {
         setHoldExpired(true);
         void message.error(
-          'Giữ chỗ đã hết hạn hoặc không còn tồn tại. Vui lòng chọn lại khung giờ.',
+          tx(
+            'Giữ chỗ đã hết hạn hoặc không còn tồn tại. Vui lòng chọn lại khung giờ.',
+            'Your hold has expired or is no longer valid. Please select time slots again.',
+          ),
         );
       } else if (code === 'SLOT_ALREADY_BOOKED') {
-        void message.error('Khung giờ vừa bị đặt bởi người khác. Vui lòng chọn lại.');
+        void message.error(
+          tx(
+            'Khung giờ vừa bị đặt bởi người khác. Vui lòng chọn lại.',
+            'This time slot was just booked by someone else. Please choose again.',
+          ),
+        );
       } else if (code === 'CONFLICT') {
-        setPaymentConflict(getErrorMessage(err));
+        setPaymentConflict(getErrorMessage(err, language));
       } else {
-        void message.error(getErrorMessage(err));
+        void message.error(getErrorMessage(err, language));
       }
       if (
         code === 'HOLD_EXPIRED' ||
@@ -284,13 +320,26 @@ export default function CheckoutPage() {
     }
   };
 
+  function openBooking(id: string) {
+    if (bookingSucceededRef.current) return;
+    bookingSucceededRef.current = true;
+    dispatch(draftCleared());
+    dispatch(availabilityApi.util.invalidateTags(['Availability']));
+    void message.success(tx('Đã đặt sân', 'Booking submitted'));
+    navigate(`/me/bookings/${id}`, { replace: true, viewTransition: true });
+  }
+
   const handleChooseAgain = () => {
     dispatch(availabilityApi.util.invalidateTags(['Availability']));
+    if (showingPayment && draft.venue?.slug) {
+      navigate(`/venues/${draft.venue.slug}`, { replace: true, viewTransition: true });
+      return;
+    }
     navigate(-1);
   };
 
   if (!draft.court || draft.slots.length === 0) {
-    return <Spin />;
+    return <FullPageSpinner />;
   }
 
   const { venue, court, slots } = draft;
@@ -299,10 +348,29 @@ export default function CheckoutPage() {
     <Alert
       type={checkoutExpired ? 'error' : 'warning'}
       showIcon
+      className={styles.countdownAlert}
+      aria-live={checkoutExpired ? 'assertive' : 'off'}
       title={
-        checkoutExpired
-          ? 'Thời gian giữ chỗ đã hết. Vui lòng chọn lại khung giờ.'
-          : `Thời gian giữ chỗ còn lại: ${formatCountdown(countdown)}`
+        checkoutExpired ? (
+          tx(
+            'Thời gian giữ chỗ đã hết. Vui lòng chọn lại khung giờ.',
+            'Your hold time has expired. Please select time slots again.',
+          )
+        ) : (
+          <span className={styles.countdownTitle}>
+            <span>{tx('Thời gian giữ chỗ còn lại:', 'Hold time remaining:')}</span>
+            <strong className={`num ${countdown <= 60_000 ? styles.countdownUrgent : ''}`}>
+              {formatCountdown(countdown)}
+            </strong>
+          </span>
+        )
+      }
+      action={
+        checkoutExpired ? (
+          <Button onClick={handleChooseAgain}>
+            {tx('Chọn lại khung', 'Choose slots again')}
+          </Button>
+        ) : undefined
       }
       data-testid="hold-countdown"
     />
@@ -310,10 +378,12 @@ export default function CheckoutPage() {
 
   if (showingPayment) {
     const paymentError =
-      paymentQuery.isError && !paymentHoldExpired ? getErrorMessage(paymentQuery.error) : undefined;
+      paymentQuery.isError && !paymentHoldExpired
+        ? getErrorMessage(paymentQuery.error, language)
+        : undefined;
     return (
       <CheckoutPaymentStep
-        venueName={venue?.name ?? 'Cụm sân'}
+        venueName={venue?.name ?? tx('Cụm sân', 'Venue')}
         courtName={court.name}
         expiryNotice={expiryNotice}
         payment={payment}
@@ -327,6 +397,7 @@ export default function CheckoutPage() {
           navigate(-1);
         }}
         onConfirm={() => void confirmPayment()}
+        onPaid={openBooking}
       />
     );
   }
@@ -337,12 +408,12 @@ export default function CheckoutPage() {
 
   const breakdownColumns: TableColumnsType<PriceBreakdownItem> = [
     {
-      title: 'Khung giờ',
+      title: tx('Khung giờ', 'Time slot'),
       key: 'time',
       render: (_value: unknown, item) => <PriceSlot item={item} />,
     },
     {
-      title: 'Giá thuê',
+      title: tx('Giá thuê', 'Price'),
       dataIndex: 'price',
       key: 'price',
       align: 'right',
@@ -356,128 +427,178 @@ export default function CheckoutPage() {
   const displayTotal = quote?.total ?? draftTotal;
 
   return (
-    <div className={styles.page}>
+    <div className={`${styles.page} ${styles.reviewPage}`}>
       <PageHeader
-        title="Xác nhận đặt sân"
-        description="Kiểm tra lịch chơi và thông tin liên hệ trước khi xác nhận."
+        title={tx('Xác nhận đặt sân', 'Confirm booking')}
+        description={tx(
+          'Kiểm tra lịch chơi và thông tin liên hệ trước khi xác nhận.',
+          'Review your schedule and contact details before confirming.',
+        )}
       />
-      <div className={styles.sections}>
-        <Section
-          title="Thông tin sân"
-          extra={<span className={styles.sportLabel}>{SPORT_LABELS[court.sport]}</span>}
-        >
-          <div className={styles.venue}>
-            <span className={styles.sportIcon}>
-              <SportIcon sport={court.sport} size={24} decorative />
-            </span>
-            <div className={styles.venueName}>
-              <strong>{venue?.name}</strong>
-              <span>Sân con: {court.name}</span>
+      <Steps
+        className={styles.steps}
+        size="small"
+        current={0}
+        items={[
+          { title: tx('Thông tin đặt sân', 'Booking details') },
+          { title: tx('Chuyển khoản & gửi đơn', 'Transfer & submit') },
+        ]}
+      />
+      {expiryNotice && <div className={styles.expiryBanner}>{expiryNotice}</div>}
+      <div className={styles.checkoutGrid}>
+        <div className={styles.venueSection}>
+          <Section
+            title={tx('Thông tin sân', 'Venue details')}
+            extra={
+              <span className={styles.sportLabel}>{getSportLabel(court.sport, language)}</span>
+            }
+          >
+            <div className={styles.venue}>
+              <span className={styles.sportIcon}>
+                <SportIcon sport={court.sport} size={24} decorative />
+              </span>
+              <div className={styles.venueName}>
+                <strong>{venue?.name}</strong>
+                <span>{tx(`Sân con: ${court.name}`, `Court: ${court.name}`)}</span>
+              </div>
             </div>
-          </div>
-          <dl className={styles.facts}>
-            <div>
-              <dt>Ngày chơi</dt>
-              <dd className="num">{dateLabel}</dd>
-            </div>
-            <div>
-              <dt>Khung giờ</dt>
-              <dd className="num">{timeLabel}</dd>
-            </div>
-            <div>
-              <dt>Thời lượng</dt>
-              <dd className="num">{slots.length} giờ</dd>
-            </div>
-          </dl>
-        </Section>
+            <dl className={styles.facts}>
+              <div>
+                <dt>{tx('Ngày chơi', 'Play date')}</dt>
+                <dd className="num">{dateLabel}</dd>
+              </div>
+              <div>
+                <dt>{tx('Khung giờ', 'Time slot')}</dt>
+                <dd className="num">{timeLabel}</dd>
+              </div>
+              <div>
+                <dt>{tx('Thời lượng', 'Duration')}</dt>
+                <dd className="num">
+                  {tx(
+                    `${slots.length} giờ`,
+                    slots.length === 1 ? '1 hr' : `${slots.length} hrs`,
+                  )}
+                </dd>
+              </div>
+            </dl>
+          </Section>
+        </div>
 
-        <Section
-          title="Bảng giá"
-          extra={isQuoting ? <Spin size="small" aria-label="Đang cập nhật giá" /> : undefined}
-        >
-          {mobile ? (
-            <ul className={styles.priceList} aria-label="Giá thuê theo khung giờ">
-              {breakdownData.map((item) => (
-                <li key={item.startAt}>
-                  <PriceSlot item={item} />
-                  <span className="num">{formatCurrency(item.price)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <Table<PriceBreakdownItem>
-              className={`users-table ${styles.priceTable}`}
-              dataSource={breakdownData}
-              columns={breakdownColumns}
-              pagination={false}
-              rowKey="startAt"
-              size="middle"
-            />
-          )}
-          <div className={styles.total}>
-            <span>Tổng cộng</span>
-            <strong className="num">{formatCurrency(displayTotal)}</strong>
-          </div>
-        </Section>
-
-        {expiryNotice}
-
-        <Section title="Thông tin liên hệ">
-          <Form layout="vertical" onFinish={() => void handleSubmit(beginPayment)()}>
-            <Form.Item
-              label="Số điện thoại liên hệ"
-              htmlFor="checkout-contact-phone"
-              validateStatus={errors.contactPhone ? 'error' : ''}
-              help={errors.contactPhone?.message}
-              required
-            >
-              <Controller
-                name="contactPhone"
-                control={control}
-                render={({ field }) => (
-                  <Input {...field} id="checkout-contact-phone" placeholder="0912345678" />
-                )}
-              />
-            </Form.Item>
-            <Form.Item
-              label="Ghi chú"
-              htmlFor="checkout-note"
-              validateStatus={errors.note ? 'error' : ''}
-              help={errors.note?.message}
-            >
-              <Controller
-                name="note"
-                control={control}
-                render={({ field }) => (
-                  <Input.TextArea
-                    {...field}
-                    id="checkout-note"
-                    rows={3}
-                    placeholder="Yêu cầu đặc biệt (nếu có)..."
-                  />
-                )}
-              />
-            </Form.Item>
-            <div className={styles.actions}>
-              <Button
-                type="primary"
-                htmlType="submit"
-                loading={isCreatingHold}
-                disabled={holdExpired || isBooking}
-                data-testid="submit-booking"
+        <aside className={styles.priceAside}>
+          <Section
+            title={tx('Bảng giá', 'Price breakdown')}
+            extra={
+              isQuoting ? (
+                <Spin size="small" aria-label={tx('Đang cập nhật giá', 'Updating price')} />
+              ) : undefined
+            }
+          >
+            {mobile ? (
+              <ul
+                className={styles.priceList}
+                aria-label={tx('Giá thuê theo khung giờ', 'Price by time slot')}
               >
-                Xác nhận đặt sân
-              </Button>
-              <Button
-                onClick={handleChooseAgain}
-                disabled={isCreatingHold || isBooking}
-                data-testid="choose-again"
-              >
-                Chọn lại khung
-              </Button>
+                {breakdownData.map((item) => (
+                  <li key={item.startAt}>
+                    <PriceSlot item={item} />
+                    <span className="num">{formatCurrency(item.price)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <Table<PriceBreakdownItem>
+                className={styles.priceTable}
+                dataSource={breakdownData}
+                columns={breakdownColumns}
+                pagination={false}
+                rowKey="startAt"
+                size="middle"
+              />
+            )}
+            <div className={styles.total}>
+              <span>{tx('Tổng cộng', 'Total')}</span>
+              <strong className="num">{formatCurrency(displayTotal)}</strong>
             </div>
-          </Form>
-        </Section>
+          </Section>
+        </aside>
+
+        <div className={styles.contactSection}>
+          <Section title={tx('Thông tin liên hệ', 'Contact information')}>
+            <Form layout="vertical" onFinish={() => void handleSubmit(beginPayment)()}>
+              <Form.Item
+                label={tx('Số điện thoại liên hệ', 'Contact phone')}
+                htmlFor="checkout-contact-phone"
+                validateStatus={errors.contactPhone ? 'error' : ''}
+                help={translateValidationMessage(errors.contactPhone?.message, language)}
+                required
+              >
+                <Controller
+                  name="contactPhone"
+                  control={control}
+                  render={({ field }) => (
+                    <Input
+                      {...field}
+                      id="checkout-contact-phone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      size="large"
+                      status={errors.contactPhone ? 'error' : undefined}
+                      aria-invalid={Boolean(errors.contactPhone)}
+                      placeholder="0912345678"
+                    />
+                  )}
+                />
+              </Form.Item>
+              <Form.Item
+                label={tx('Ghi chú', 'Note')}
+                htmlFor="checkout-note"
+                validateStatus={errors.note ? 'error' : ''}
+                help={translateValidationMessage(errors.note?.message, language)}
+              >
+                <Controller
+                  name="note"
+                  control={control}
+                  render={({ field }) => (
+                    <Input.TextArea
+                      {...field}
+                      id="checkout-note"
+                      rows={3}
+                      maxLength={500}
+                      showCount
+                      status={errors.note ? 'error' : undefined}
+                      aria-invalid={Boolean(errors.note)}
+                      placeholder={tx(
+                        'Yêu cầu đặc biệt (nếu có)…',
+                        'Special requests (optional)…',
+                      )}
+                    />
+                  )}
+                />
+              </Form.Item>
+              <div className={styles.actions}>
+                <Button
+                  type="primary"
+                  size="large"
+                  htmlType="submit"
+                  loading={isCreatingHold}
+                  disabled={holdExpired || isBooking}
+                  data-testid="submit-booking"
+                >
+                  {tx('Tiếp tục thanh toán', 'Continue to payment')}
+                </Button>
+                <Button
+                  size="large"
+                  onClick={handleChooseAgain}
+                  disabled={isCreatingHold || isBooking}
+                  data-testid="choose-again"
+                >
+                  {tx('Chọn lại khung', 'Choose slots again')}
+                </Button>
+              </div>
+            </Form>
+          </Section>
+        </div>
       </div>
     </div>
   );

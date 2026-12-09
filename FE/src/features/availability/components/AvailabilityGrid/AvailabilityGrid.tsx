@@ -4,24 +4,31 @@ import {
   type AvailabilitySlot,
   type CourtWeekAvailabilityDto,
 } from '@sango/shared';
+import type { Language } from '@/common/contexts/LanguageContext';
+import { getWeekdayLabel } from '@/common/i18n/labels';
 import {
   AvailabilityGridContext,
+  useGridLanguage,
   type AvailabilityGridMode,
   type GridDayColumn,
 } from './AvailabilityGridContext';
 import { Table } from './Table';
 import { WeekNav } from './WeekNav';
 import { Legend } from './Legend';
+import styles from './AvailabilityGrid.module.css';
 
-const VN_DAY_LABELS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-
-function parseDayColumn(dateStr: string, isClosed: boolean, todayStr: string): GridDayColumn {
+function parseDayColumn(
+  dateStr: string,
+  isClosed: boolean,
+  todayStr: string,
+  language: Language,
+): GridDayColumn {
   const [y, m, d] = dateStr.split('-').map(Number);
   const utcDay = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
   return {
     date: dateStr,
     isClosed,
-    dayLabel: VN_DAY_LABELS[utcDay] ?? '',
+    dayLabel: getWeekdayLabel(utcDay, language, 'short'),
     shortDateLabel: `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}`,
     isToday: dateStr === todayStr,
   };
@@ -31,39 +38,31 @@ export interface AvailabilityGridProps {
   data?: CourtWeekAvailabilityDto;
   mode?: AvailabilityGridMode;
   isFetching?: boolean;
+  hasError?: boolean;
   isSelected?: (slot: AvailabilitySlot) => boolean;
   children: React.ReactNode;
 }
 
 const Toolbar: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div
-    style={{
-      display: 'flex',
-      flexWrap: 'wrap',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      gap: 12,
-      marginBottom: 16,
-    }}
-  >
-    {children}
-  </div>
+  <div className={styles.toolbar}>{children}</div>
 );
 
 const AvailabilityGridRoot: React.FC<AvailabilityGridProps> = ({
   data,
   mode = 'customer',
   isFetching = false,
+  hasError = false,
   isSelected,
   children,
 }) => {
+  const { language } = useGridLanguage();
   const todayStr = toVnParts(new Date()).dateStr;
 
   // Tính danh sách 7 cột ngày bằng useMemo để tránh tạo mảng mới khi chọn ô
   const days = useMemo<GridDayColumn[]>(() => {
     if (!data?.days) return [];
-    return data.days.map((d) => parseDayColumn(d.date, d.isClosed, todayStr));
-  }, [data, todayStr]);
+    return data.days.map((d) => parseDayColumn(d.date, d.isClosed, todayStr, language));
+  }, [data, todayStr, language]);
 
   // Tính danh sách hàng (minuteOfDay tăng dần) và Map<"date|minute", AvailabilitySlot> bằng useMemo để tra cứu O(1) khi render bảng 7x16
   const { rows, slotMap } = useMemo(() => {
@@ -98,11 +97,12 @@ const AvailabilityGridRoot: React.FC<AvailabilityGridProps> = ({
       slotMap,
       mode,
       isFetching,
+      hasError,
       isSelected: (slot: AvailabilitySlot) => (isSelected ? isSelected(slot) : false),
       activeMobileDate,
       setActiveMobileDate,
     }),
-    [days, rows, slotMap, mode, isFetching, isSelected, activeMobileDate],
+    [days, rows, slotMap, mode, isFetching, hasError, isSelected, activeMobileDate],
   );
 
   return (

@@ -1,30 +1,27 @@
 import { useState, type ReactNode } from 'react';
 import { App, Avatar, Button, Drawer, Layout, Segmented, Switch } from 'antd';
 import { MenuOutlined } from '@ant-design/icons';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router';
+import { Link, NavLink, Outlet } from 'react-router';
 import { BrandLogo } from '@/components/branding/BrandLogo';
 import { HeaderActions } from '@/components/layout/HeaderActions';
 import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useTheme } from '@/common/contexts/ThemeContext';
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import { baseApi } from '@/common/api/baseApi';
-import { loggedOut, selectCurrentUser } from '@/features/auth/model/authSlice';
+import { useAppSelector } from '@/app/hooks';
+import { useSignOut } from '@/features/auth/hooks/useSignOut';
+import { selectCurrentUser } from '@/features/auth/model/authSlice';
 
 export default function MainLayout({ children }: { children?: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const { t, language, setLanguage } = useLanguage();
+  const { t, tx, language, setLanguage } = useLanguage();
   const { mode, setMode } = useTheme();
   const user = useAppSelector(selectCurrentUser);
-  const dispatch = useAppDispatch();
-  const navigate = useNavigate();
+  const signOut = useSignOut();
   const { message } = App.useApp();
   const closeMenu = () => setMenuOpen(false);
   const logout = () => {
-    dispatch(loggedOut());
-    dispatch(baseApi.util.resetApiState());
     closeMenu();
-    message.success('Đã đăng xuất');
-    navigate('/', { viewTransition: true });
+    message.success(tx('Đã đăng xuất', 'Signed out'));
+    signOut();
   };
   const accountPath =
     user?.role === 'ADMIN' ? '/admin' : user?.role === 'OWNER' ? '/owner' : '/me/bookings';

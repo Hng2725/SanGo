@@ -8,6 +8,8 @@
   background: var(--sg-surface);
   border: 1px solid var(--sg-line);
   border-radius: 12px;
+  transition: border-color var(--motion-fast, 120ms) var(--ease-out, ease-out);
+  touch-action: manipulation;
 }
 .card:hover {
   color: var(--sg-ink);
@@ -43,20 +45,27 @@
   position: absolute;
   inset: auto 12px 12px;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
+  overflow: hidden;
 }
 .sports > span {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 3px 8px;
   border: 1px solid var(--sg-line);
   border-radius: 6px;
   color: var(--sg-ink);
   background: var(--sg-surface);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 18px;
+}
+.moreSports {
+  font-weight: 600;
+  color: var(--sg-stone);
+  font-variant-numeric: tabular-nums;
 }
 .body {
   display: flex;
@@ -72,41 +81,51 @@
   gap: 12px;
 }
 .titleRow h3 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
   margin: 0;
   font-size: 15px;
   font-weight: 600;
-  line-height: 24px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 22px;
+  min-height: 44px;
+}
+.location {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 6px 0 0;
+  color: var(--sg-stone);
+  font-size: 13px;
+  line-height: 20px;
+}
+.location :global(.anticon) {
+  flex-shrink: 0;
+}
+.ratingRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 16px;
+  font-size: 13px;
+  line-height: 20px;
 }
 .rating {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
   gap: 4px;
-  font-size: 13px;
-  font-weight: 500;
+  color: var(--sg-ink);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .rating :global(.anticon) {
   color: var(--sg-warning);
 }
-.location {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  margin: 8px 0 0;
-  color: var(--sg-stone);
-  font-size: 12px;
-}
-.location :global(.anticon) {
-  flex-shrink: 0;
-}
 .reviews {
-  margin: 4px 0 16px;
   color: var(--sg-stone);
-  font-size: 12px;
 }
 .footer {
   display: flex;
@@ -120,16 +139,19 @@
 }
 .price {
   color: var(--sg-stone);
-  font-size: 12px;
+  font-size: 13px;
 }
 .price strong {
-  color: var(--sg-primary);
+  color: var(--sg-ink);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 .detail {
   color: var(--sg-primary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
+}
+.card:hover .detail {
+  text-decoration: underline;
 }

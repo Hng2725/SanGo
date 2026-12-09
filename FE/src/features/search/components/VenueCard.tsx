@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { EnvironmentOutlined, StarOutlined } from '@ant-design/icons';
-import { SPORT_LABELS, type VenueCardDto } from '@sango/shared';
+import type { VenueCardDto } from '@sango/shared';
+import { useLanguage } from '@/common/contexts/LanguageContext';
+import { getSportLabel } from '@/common/i18n/labels';
 import { formatCurrency } from '@/common/utils/format';
 import { SportIcon } from '@/components/icons/SportIcon';
 import styles from './VenueCard.module.css';
@@ -12,6 +14,7 @@ export interface VenueCardProps {
 }
 
 export function VenueCard({ venue, date }: VenueCardProps) {
+  const { language, tx } = useLanguage();
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
   const linkTo = `/venues/${venue.slug}${date ? `?date=${encodeURIComponent(date)}` : ''}`;
   const hasImage = venue.imageUrl && venue.imageUrl !== failedImageUrl;
@@ -29,7 +32,11 @@ export function VenueCard({ venue, date }: VenueCardProps) {
             onError={() => setFailedImageUrl(venue.imageUrl)}
           />
         ) : (
-          <div className={styles.placeholder} role="img" aria-label="Chưa có ảnh sân">
+          <div
+            className={styles.placeholder}
+            role="img"
+            aria-label={tx('Chưa có ảnh sân', 'No venue photo yet')}
+          >
             {venue.sports[0] ? (
               <SportIcon sport={venue.sports[0]} size={48} decorative />
             ) : (
@@ -38,47 +45,59 @@ export function VenueCard({ venue, date }: VenueCardProps) {
           </div>
         )}
         <div className={styles.sports}>
-          {venue.sports.map((sport) => (
+          {venue.sports.slice(0, 2).map((sport) => (
             <span key={sport}>
               <SportIcon sport={sport} size={14} decorative />
-              {SPORT_LABELS[sport]}
+              {getSportLabel(sport, language)}
             </span>
           ))}
+          {venue.sports.length > 2 && (
+            <span className={styles.moreSports}>+{venue.sports.length - 2}</span>
+          )}
         </div>
       </div>
       <div className={styles.body}>
         <div className={styles.titleRow}>
           <h3 title={venue.name}>{venue.name}</h3>
+        </div>
+        <p className={styles.location}>
+          <EnvironmentOutlined aria-hidden="true" />
+          <span>
+            {venue.district}, {venue.city}
+          </span>
+        </p>
+        <div className={styles.ratingRow}>
           {venue.avgRating > 0 && (
             <span className={styles.rating}>
               <StarOutlined aria-hidden="true" />
-              {new Intl.NumberFormat('vi-VN', {
+              {new Intl.NumberFormat(language === 'en' ? 'en-US' : 'vi-VN', {
                 minimumFractionDigits: 1,
                 maximumFractionDigits: 1,
               }).format(venue.avgRating)}
             </span>
           )}
+          <span className={styles.reviews}>
+            {venue.reviewCount > 0
+              ? tx(
+                  `${venue.reviewCount} đánh giá`,
+                  venue.reviewCount === 1 ? '1 review' : `${venue.reviewCount} reviews`,
+                )
+              : tx('Chưa có đánh giá', 'No reviews yet')}
+          </span>
         </div>
-        <p className={styles.location}>
-          <EnvironmentOutlined aria-hidden="true" />
-          {venue.district}, {venue.city}
-        </p>
-        <p className={styles.reviews}>
-          {venue.reviewCount > 0 ? `${venue.reviewCount} đánh giá` : 'Chưa có đánh giá'}
-        </p>
         <div className={styles.footer}>
           <div className={styles.price}>
             {venue.minPricePerHour !== null ? (
               <>
-                <span>Từ </span>
+                <span>{tx('Từ ', 'From ')}</span>
                 <strong>{formatCurrency(venue.minPricePerHour)}</strong>
-                <span> /giờ</span>
+                <span>{tx(' /giờ', ' /hr')}</span>
               </>
             ) : (
-              <span>Liên hệ để biết giá</span>
+              <span>{tx('Liên hệ để biết giá', 'Contact for pricing')}</span>
             )}
           </div>
-          <span className={styles.detail}>Xem sân</span>
+          <span className={styles.detail}>{tx('Xem sân', 'View venue')}</span>
         </div>
       </div>
     </Link>

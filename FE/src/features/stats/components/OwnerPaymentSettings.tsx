@@ -1,20 +1,16 @@
-import { DeleteOutlined, UploadOutlined } from '@ant-design/icons';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { skipToken } from '@reduxjs/toolkit/query';
-import { Alert, App, Button, Form, Input, Select, Skeleton } from 'antd';
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { Alert, App, Button, Form, Input, Select, Skeleton, Typography } from 'antd';
+import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import {
-  MAX_PAYMENT_QR_BYTES,
   ownerPaymentSettingsSchema,
-  PAYMENT_QR_FILE_ERROR,
-  PAYMENT_QR_MIME_TYPES,
-  isOneOf,
   type OwnerPaymentSettingsDto,
   type OwnerPaymentSettingsInput,
 } from '@sango/shared';
 import { useAppSelector } from '@/app/hooks';
 import { getErrorMessage } from '@/common/api/errors';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { Section } from '@/components/layout/Section';
 import { selectCurrentUser } from '@/features/auth/model/authSlice';
 import {
@@ -22,6 +18,7 @@ import {
   useUpdateOwnerPaymentSettingsMutation,
 } from '../api/paymentSettingsApi';
 import { getVietnameseBankOptions, normalizeBankSearch } from '../constants/vietnameseBankOptions';
+import { BankHubSettings } from './BankHubSettings';
 import styles from './OwnerPaymentSettings.module.css';
 
 interface PaymentSettingsFormProps {
@@ -33,6 +30,7 @@ interface PaymentSettingsFormProps {
 
 function PaymentSettingsForm({ ownerId, settings, onCancel, onSaved }: PaymentSettingsFormProps) {
   const { message } = App.useApp();
+  const { language, tx } = useLanguage();
   const {
     control,
     handleSubmit,
@@ -46,60 +44,21 @@ function PaymentSettingsForm({ ownerId, settings, onCancel, onSaved }: PaymentSe
     },
   });
   const [saveSettings] = useUpdateOwnerPaymentSettingsMutation();
-  const [selectedImage, setSelectedImage] = useState<{ file: File; url: string }>();
-  const [removeImage, setRemoveImage] = useState(false);
-  const [imageError, setImageError] = useState('');
   const [saveError, setSaveError] = useState('');
-  const fileInput = useRef<HTMLInputElement>(null);
   const bankOptions = getVietnameseBankOptions(settings?.bankName);
-  const qrPreview = selectedImage?.url ?? (!removeImage ? settings?.qrImageDataUrl : null);
-
-  useEffect(
-    () => () => {
-      if (selectedImage) URL.revokeObjectURL(selectedImage.url);
-    },
-    [selectedImage],
-  );
-
-  const chooseQr = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = '';
-    if (!file) return;
-    if (
-      file.size === 0 ||
-      file.size > MAX_PAYMENT_QR_BYTES ||
-      (file.type && !isOneOf(PAYMENT_QR_MIME_TYPES, file.type))
-    ) {
-      setImageError(PAYMENT_QR_FILE_ERROR);
-      return;
-    }
-    setImageError('');
-    setRemoveImage(false);
-    setSelectedImage({ file, url: URL.createObjectURL(file) });
-  };
-
-  const clearQr = () => {
-    setImageError('');
-    setSelectedImage(undefined);
-    setRemoveImage(Boolean(settings?.qrImageDataUrl));
-  };
 
   const submit = async (values: OwnerPaymentSettingsInput) => {
     setSaveError('');
     try {
       const updated = await saveSettings({
         ownerId,
-        input: removeImage ? { ...values, qrAction: 'remove' } : values,
-        qrImage: selectedImage?.file,
+        input: values,
       }).unwrap();
       reset({ accountNumber: updated.accountNumber, bankName: updated.bankName });
-      setSelectedImage(undefined);
-      setRemoveImage(false);
-      setImageError('');
-      void message.success('Đã lưu thông tin chuyển khoản');
+      void message.success(tx('Đã lưu thông tin chuyển khoản', 'Bank transfer details saved'));
       onSaved?.();
     } catch (error) {
-      setSaveError(getErrorMessage(error));
+      setSaveError(getErrorMessage(error, language));
     }
   };
 
@@ -116,7 +75,7 @@ function PaymentSettingsForm({ ownerId, settings, onCancel, onSaved }: PaymentSe
           name="accountNumber"
           render={({ field, fieldState }) => (
             <Form.Item
-              label="Số tài khoản"
+              label={tx('Số tài khoản', 'Account number')}
               htmlFor="owner-account-number"
               required
               validateStatus={fieldState.error ? 'error' : ''}
@@ -131,7 +90,7 @@ function PaymentSettingsForm({ ownerId, settings, onCancel, onSaved }: PaymentSe
           name="bankName"
           render={({ field, fieldState }) => (
             <Form.Item
-              label="Tên ngân hàng"
+              label={tx('Tên ngân hàng', 'Bank name')}
               htmlFor="owner-bank-name"
               required
               validateStatus={fieldState.error ? 'error' : ''}
@@ -141,55 +100,29 @@ function PaymentSettingsForm({ ownerId, settings, onCancel, onSaved }: PaymentSe
                 {...field}
                 id="owner-bank-name"
                 value={field.value || undefined}
-                placeholder="Chọn ngân hàng"
+                placeholder={tx('Chọn ngân hàng', 'Select a bank')}
                 optionLabelProp="value"
                 options={bankOptions}
                 showSearch={{
                   filterOption: (search, option) =>
                     option?.searchText.includes(normalizeBankSearch(search)) ?? false,
                 }}
-                notFoundContent="Không tìm thấy ngân hàng"
+                notFoundContent={tx('Không tìm thấy ngân hàng', 'No bank found')}
               />
             </Form.Item>
           )}
         />
       </div>
-      <div className={styles.qrPanel}>
-        {qrPreview ? (
-          <img className={styles.preview} src={qrPreview} alt="Mã QR chuyển khoản" />
-        ) : (
-          <div className={styles.placeholder}>Mã QR</div>
+      <Typography.Paragraph type="secondary">
+        {tx(
+          'SanGo tự tạo mã VietQR theo từng lượt đặt khi ngân hàng được hỗ trợ. Tài khoản nhận tiền cần liên kết SePay để xác nhận tự động.',
+          'SanGo generates a VietQR code for each booking when the bank is supported. Link the receiving account with SePay to enable automatic confirmation.',
         )}
-        <div className={styles.qrControls}>
-          <strong>Ảnh mã QR chuyển khoản</strong>
-          <p>JPG, PNG hoặc WebP, tối đa 1 MB.</p>
-          <input
-            ref={fileInput}
-            className={styles.fileInput}
-            type="file"
-            accept={PAYMENT_QR_MIME_TYPES.join(',')}
-            aria-label="Ảnh mã QR"
-            hidden
-            disabled={isSubmitting}
-            onChange={chooseQr}
-          />
-          <div className={styles.qrActions}>
-            <Button icon={<UploadOutlined />} onClick={() => fileInput.current?.click()}>
-              {qrPreview ? 'Đổi ảnh QR' : 'Tải ảnh QR lên'}
-            </Button>
-            {qrPreview && (
-              <Button icon={<DeleteOutlined />} danger type="text" onClick={clearQr}>
-                Xóa ảnh QR
-              </Button>
-            )}
-          </div>
-          {imageError && <Alert type="error" title={imageError} showIcon />}
-        </div>
-      </div>
+      </Typography.Paragraph>
       <div className={styles.footer}>
         {onCancel && <Button onClick={onCancel}>Hủy</Button>}
         <Button type="primary" htmlType="submit" loading={isSubmitting}>
-          Lưu thông tin chuyển khoản
+          {tx('Lưu thông tin chuyển khoản', 'Save bank transfer details')}
         </Button>
         {saveError && <Alert type="error" title={saveError} showIcon />}
       </div>
@@ -197,30 +130,40 @@ function PaymentSettingsForm({ ownerId, settings, onCancel, onSaved }: PaymentSe
   );
 }
 
-export default function OwnerPaymentSettings({ onCancel, onSaved }: { onCancel?: () => void; onSaved?: () => void }) {
+export default function OwnerPaymentSettings({
+  onCancel,
+  onSaved,
+}: {
+  onCancel?: () => void;
+  onSaved?: () => void;
+}) {
+  const { language, tx } = useLanguage();
   const ownerId = useAppSelector(selectCurrentUser)?.id;
   const settings = useGetOwnerPaymentSettingsQuery(ownerId ?? skipToken);
   if (!ownerId) return null;
 
   return (
-    <Section title="Thông tin chuyển khoản">
+    <Section title={tx('Thông tin chuyển khoản', 'Bank transfer details')}>
       {settings.isError ? (
         <Alert
           type="error"
-          title={getErrorMessage(settings.error)}
-          action={<Button onClick={() => void settings.refetch()}>Thử lại</Button>}
+          title={getErrorMessage(settings.error, language)}
+          action={<Button onClick={() => void settings.refetch()}>{tx('Thử lại', 'Retry')}</Button>}
           showIcon
         />
       ) : settings.currentData === undefined ? (
         <Skeleton active paragraph={{ rows: 3 }} />
       ) : (
-        <PaymentSettingsForm
-          key={ownerId}
-          ownerId={ownerId}
-          settings={settings.currentData}
-          onCancel={onCancel}
-          onSaved={onSaved}
-        />
+        <>
+          <PaymentSettingsForm
+            key={ownerId}
+            ownerId={ownerId}
+            settings={settings.currentData}
+            onCancel={onCancel}
+            onSaved={onSaved}
+          />
+          <BankHubSettings key={`bank-hub-${ownerId}`} ownerId={ownerId} hasPaymentSettings={!!settings.currentData} />
+        </>
       )}
     </Section>
   );

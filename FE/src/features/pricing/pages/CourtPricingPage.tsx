@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { useParams, useSearchParams, Link } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { App, Button, Space } from 'antd';
 import { ArrowLeftOutlined, CopyOutlined } from '@ant-design/icons';
 import type { PricingConfigInput } from '@sango/shared';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { FullPageSpinner } from '@/components/feedback/FullPageSpinner';
 import { ErrorState } from '@/components/feedback/ErrorState';
@@ -18,16 +19,18 @@ import { CopyPricingModal } from '../components/CopyPricingModal';
 import styles from './CourtPricingPage.module.css';
 
 export const CourtPricingPage: React.FC = () => {
+  const navigate = useNavigate();
   const { courtId = '' } = useParams<{ courtId: string }>();
   const [searchParams] = useSearchParams();
   const { message } = App.useApp();
+  const { language, tx } = useLanguage();
   const [copyModalOpen, setCopyModalOpen] = useState(false);
 
   const { data: pricing, isLoading, isError, refetch } = useGetPricingQuery(courtId);
   const [updatePricing, { isLoading: isUpdating }] = useUpdatePricingMutation();
   const [copyPricing, { isLoading: isCopying }] = useCopyPricingMutation();
 
-  useDocumentTitle('Cấu hình bảng giá sân – SanGo');
+  useDocumentTitle(tx('Cấu hình bảng giá sân – SanGo', 'Court pricing – SanGo'));
 
   if (isLoading) {
     return <FullPageSpinner />;
@@ -36,11 +39,14 @@ export const CourtPricingPage: React.FC = () => {
   if (isError || !pricing) {
     return (
       <ErrorState
-        title="Không tìm thấy thông tin bảng giá"
-        description="Không thể tải dữ liệu bảng giá của sân này."
+        title={tx('Không tìm thấy thông tin bảng giá', 'Pricing information not found')}
+        description={tx(
+          'Không thể tải dữ liệu bảng giá của sân này.',
+          'Could not load pricing data for this court.',
+        )}
         actions={
           <Button type="primary" onClick={() => refetch()}>
-            Thử lại
+            {tx('Thử lại', 'Try again')}
           </Button>
         }
       />
@@ -50,9 +56,9 @@ export const CourtPricingPage: React.FC = () => {
   const handleSubmit = async (values: PricingConfigInput) => {
     try {
       await updatePricing({ courtId, body: values }).unwrap();
-      message.success('Đã cập nhật bảng giá thành công');
+      message.success(tx('Đã cập nhật bảng giá thành công', 'Pricing updated successfully'));
     } catch (error: unknown) {
-      message.error(getErrorMessage(error));
+      message.error(getErrorMessage(error, language));
       throw error;
     }
   };
@@ -60,9 +66,9 @@ export const CourtPricingPage: React.FC = () => {
   const handleCopy = async (targetCourtIds: string[]) => {
     try {
       await copyPricing({ courtId, targetCourtIds }).unwrap();
-      message.success('Đã sao chép bảng giá thành công');
+      message.success(tx('Đã sao chép bảng giá thành công', 'Pricing copied successfully'));
     } catch (error: unknown) {
-      message.error(getErrorMessage(error));
+      message.error(getErrorMessage(error, language));
       throw error;
     }
   };
@@ -70,18 +76,24 @@ export const CourtPricingPage: React.FC = () => {
   return (
     <div className={styles.page}>
       <PageHeader
-        title="Cấu hình bảng giá"
-        description="Thiết lập giá thuê sân theo giờ cho ngày thường và cuối tuần"
+        title={tx('Cấu hình bảng giá', 'Court pricing')}
+        description={tx(
+          'Thiết lập giá thuê sân theo giờ cho ngày thường và cuối tuần',
+          'Set hourly rental rates for weekdays and weekends',
+        )}
         extra={
           <Space wrap className={styles.actions}>
-            <Link to="/owner/venues">
-              <Button icon={<ArrowLeftOutlined />}>Quay lại danh sách</Button>
-            </Link>
+            <Button
+              icon={<ArrowLeftOutlined />}
+              onClick={() => navigate('/owner/venues', { viewTransition: true })}
+            >
+              {tx('Quay lại danh sách', 'Back to list')}
+            </Button>
             <Button
               icon={<CopyOutlined />}
               onClick={() => setCopyModalOpen(true)}
             >
-              Sao chép sang sân khác
+              {tx('Sao chép sang sân khác', 'Copy to other courts')}
             </Button>
           </Space>
         }

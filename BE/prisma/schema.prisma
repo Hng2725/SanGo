@@ -88,6 +88,7 @@ model User {
   handledComplaints Complaint[]        @relation("ComplaintHandler")
   maintenanceBlocks MaintenanceBlock[]
   paymentSettings   OwnerPaymentSettings?
+  bankHubConnections BankHubConnection[]
 
   @@index([role, status])
 }
@@ -99,6 +100,22 @@ model OwnerPaymentSettings {
   bankName      String
   qrImage       Bytes?
   qrMimeType    String?
+}
+
+model BankHubConnection {
+  ownerId       String
+  owner         User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  mode          String
+  companyXid    String
+  accountXid    String?
+  accountNumber String?
+  bankBin       String?
+  active        Boolean  @default(false)
+  revision      Int      @default(0)
+
+  @@id([ownerId, mode])
+  @@unique([mode, companyXid])
+  @@unique([mode, accountXid])
 }
 
 // ================= [OWNER: Lâm] =================
@@ -227,6 +244,8 @@ model Booking {
   completedAt       DateTime?
   recurringSeriesId String?
   recurringSeries   RecurringSeries? @relation(fields: [recurringSeriesId], references: [id])
+  paymentCode       String?
+  payment           BookingPayment?  @relation(fields: [paymentCode], references: [code])
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
@@ -237,6 +256,33 @@ model Booking {
   @@index([courtId, startAt])
   @@index([customerId, createdAt])
   @@index([status, endAt])
+  @@index([paymentCode])
+}
+
+// [OWNER: Hiếu / Dương] One transfer can cover one booking or an entire recurring series.
+model BookingPayment {
+  code                String    @id
+  customerId          String
+  quoteKey            String
+  accountNumber       String
+  bankBin             String
+  amount              Int
+  verificationEnabled Boolean
+  createdAt           DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt           DateTime  @db.Timestamptz(3)
+  submittedAt         DateTime? @db.Timestamptz(3)
+  transactionId       String?   @unique
+  transferAt          DateTime? @db.Timestamptz(3)
+  receivedAmount      Int?
+  paidAt              DateTime? @db.Timestamptz(3)
+  checkoutRequest     Json?
+  completionFailedAt  DateTime? @db.Timestamptz(3)
+  bankHubMode         String?
+  bankHubAccountXid   String?
+
+  bookings Booking[]
+
+  @@index([customerId, quoteKey])
 }
 
 model SlotLock {

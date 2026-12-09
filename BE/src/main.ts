@@ -6,7 +6,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Env } from './config/env';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   const config = app.get(ConfigService<Env>);
   app.setGlobalPrefix('api');
   app.use(helmet());

@@ -1,4 +1,4 @@
-import React, { useRef, useState, type ChangeEvent } from 'react';
+import React, { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   Button, Card, Col, Dropdown, Form, Image, Input, InputNumber, Row, Select, Space, Typography,
 } from 'antd';
@@ -17,7 +17,10 @@ import {
   type CreateVenueInput,
 } from '@sango/shared';
 import type { z } from 'zod';
+import { useLanguage } from '@/common/contexts/LanguageContext';
+import { translateValidationMessage } from '@/common/i18n/validation';
 import { RHFInput, RHFTextArea } from '@/components/forms/RHFFields';
+import { IMAGE_ERROR_FALLBACK } from '../constants/venueDisplay';
 import { vietnamProvinceOptions } from '../constants/vietnamProvinceOptions';
 
 function normalizeProvinceName(name: string) {
@@ -46,8 +49,9 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
   },
   onSubmit,
   loading = false,
-  submitText = 'Lưu thông tin',
+  submitText,
 }) => {
+  const { language, tx } = useLanguage();
   const {
     control,
     handleSubmit,
@@ -70,17 +74,44 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
 
   const { field: { value: imageUrls = [], onChange: setImageUrls } } =
     useController({ control, name: 'imageUrls' });
-  const [files, setFiles] = useState<File[]>([]);
+  const [selectedFiles, setSelectedFiles] = useState<{ file: File; previewUrl: string }[]>([]);
   const [fileError, setFileError] = useState<string>();
   const fileInput = useRef<HTMLInputElement>(null);
+  const selectedFilesRef = useRef(selectedFiles);
+  const files = selectedFiles.map((item) => item.file);
   const isSaving = loading || isSubmitting;
-  const imageCount = imageUrls.length + files.length;
+  const imageCount = imageUrls.length + selectedFiles.length;
   const canAddImage = imageCount < MAX_VENUE_IMAGES;
   const imageCountValidation = venueImageCountSchema.safeParse(imageCount);
+
+  const translateImageError = (rawMessage: string | undefined): string | undefined => {
+    if (!rawMessage || language === 'vi') return rawMessage;
+    if (rawMessage === `Tối đa ${MAX_VENUE_IMAGES} ảnh cho mỗi cụm sân.`) {
+      return `Maximum ${MAX_VENUE_IMAGES} photos per venue.`;
+    }
+    if (rawMessage === 'Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP, tối đa 2 MB mỗi ảnh.') {
+      return 'Only JPG, PNG, or WebP images up to 2 MB each are supported.';
+    }
+    return translateValidationMessage(rawMessage, language);
+  };
+
   const countError = submitCount > 0 && !imageCountValidation.success
     ? imageCountValidation.error.issues[0].message
     : undefined;
-  const imageError = fileError ?? countError;
+  const imageError = translateImageError(fileError ?? countError);
+
+  useEffect(() => {
+    selectedFilesRef.current = selectedFiles;
+  }, [selectedFiles]);
+
+  useEffect(
+    () => () => {
+      selectedFilesRef.current.forEach((item) => {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      });
+    },
+    [],
+  );
 
   const selectFiles = (event: ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(event.currentTarget.files ?? []);
@@ -97,7 +128,11 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
       return;
     }
     setFileError(undefined);
-    setFiles([...files, ...selected]);
+    const nextEntries = selected.map((file) => ({
+      file,
+      previewUrl: typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : '',
+    }));
+    setSelectedFiles([...selectedFiles, ...nextEntries]);
   };
 
   const saveInfo = async (values: CreateVenueInput) => {
@@ -105,21 +140,24 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
     const savedUrls = await onSubmit(values, files);
     if (savedUrls) {
       setImageUrls(savedUrls);
-      setFiles([]);
+      selectedFiles.forEach((item) => {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      });
+      setSelectedFiles([]);
       setFileError(undefined);
     }
   };
 
   return (
     <Form layout="vertical" component="form" onSubmitCapture={handleSubmit(saveInfo)}>
-      <Card title="Thông tin cơ bản cụm sân" variant="borderless">
+      <Card title={tx('Thông tin cơ bản cụm sân', 'Basic venue information')} variant="borderless">
         <Row gutter={[16, 0]}>
           <Col xs={24} md={16}>
             <RHFInput
               control={control}
               name="name"
-              label="Tên cụm sân"
-              placeholder="Ví dụ: CLB Bóng đá Hoa Lư"
+              label={tx('Tên cụm sân', 'Venue name')}
+              placeholder={tx('Ví dụ: CLB Bóng đá Hoa Lư', 'e.g. Hoa Lu Football Club')}
             />
           </Col>
           <Col xs={24} md={8}>
@@ -128,10 +166,10 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
               name="phone"
               render={({ field, fieldState }) => (
                 <Form.Item
-                  label="Số điện thoại liên hệ"
+                  label={tx('Số điện thoại liên hệ', 'Contact phone')}
                   htmlFor="phone"
                   validateStatus={fieldState.error ? 'error' : ''}
-                  help={fieldState.error?.message}
+                  help={translateValidationMessage(fieldState.error?.message, language)}
                 >
                   <Input
                     {...field}
@@ -152,12 +190,17 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
             <RHFInput
               control={control}
               name="address"
-              label="Địa chỉ chi tiết"
-              placeholder="Số nhà, tên đường, phường..."
+              label={tx('Địa chỉ chi tiết', 'Street address')}
+              placeholder={tx('Số nhà, tên đường, phường...', 'Street number, street name, ward...')}
             />
           </Col>
           <Col xs={12} md={6}>
-            <RHFInput control={control} name="district" label="Quận / Huyện" placeholder="Quận 1" />
+            <RHFInput
+              control={control}
+              name="district"
+              label={tx('Quận / Huyện', 'District')}
+              placeholder={tx('Quận 1', 'District 1')}
+            />
           </Col>
           <Col xs={12} md={6}>
             <Controller
@@ -165,18 +208,18 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
               name="city"
               render={({ field, fieldState }) => (
                 <Form.Item
-                  label="Tỉnh / Thành phố"
+                  label={tx('Tỉnh / Thành phố', 'Province / City')}
                   htmlFor="city"
                   required
                   validateStatus={fieldState.error ? 'error' : undefined}
-                  help={fieldState.error?.message}
+                  help={translateValidationMessage(fieldState.error?.message, language)}
                 >
                   <Select
                     {...field}
                     id="city"
                     value={field.value || undefined}
                     size="large"
-                    placeholder="Chọn tỉnh / thành phố"
+                    placeholder={tx('Chọn tỉnh / thành phố', 'Select province / city')}
                     options={vietnamProvinceOptions}
                     popupMatchSelectWidth={false}
                     showSearch={{
@@ -195,23 +238,32 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
         <RHFTextArea
           control={control}
           name="description"
-          label="Mô tả cụm sân"
-          placeholder="Giới thiệu về cơ sở vật chất, tiện ích (căn tin, bãi giữ xe, tắm nóng lạnh...)"
+          label={tx('Mô tả cụm sân', 'Venue description')}
+          placeholder={tx(
+            'Giới thiệu về cơ sở vật chất, tiện ích (căn tin, bãi giữ xe, tắm nóng lạnh...)',
+            'Describe facilities and amenities (canteen, parking, hot showers...)',
+          )}
         />
 
         <Form.Item
-          label="Chính sách hủy đơn (Số giờ tối thiểu trước giờ chơi)"
+          label={tx(
+            'Chính sách hủy đơn (Số giờ tối thiểu trước giờ chơi)',
+            'Cancellation policy (minimum hours before play)',
+          )}
           htmlFor="venue-cancel-before"
-          tooltip="Đặt hạn hủy miễn phí trước giờ chơi theo bước 30 phút, ví dụ 1,5 hoặc 2,5 giờ."
+          tooltip={tx(
+            'Đặt hạn hủy miễn phí trước giờ chơi theo bước 30 phút, ví dụ 1,5 hoặc 2,5 giờ.',
+            'Set the free cancellation window in 30-minute increments, e.g. 1.5 or 2.5 hours.',
+          )}
           validateStatus={errors.cancelBeforeHours ? 'error' : ''}
-          help={errors.cancelBeforeHours?.message}
+          help={translateValidationMessage(errors.cancelBeforeHours?.message, language)}
           required
         >
           <Controller
             control={control}
             name="cancelBeforeHours"
             render={({ field }) => (
-              <Space.Compact style={{ width: 200 }}>
+              <Space.Compact style={{ width: '100%', maxWidth: 200 }}>
                 <InputNumber
                   {...field}
                   id="venue-cancel-before"
@@ -220,7 +272,7 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
                   step={CANCEL_BEFORE_HOURS_STEP}
                   style={{ width: '100%' }}
                 />
-                <Button disabled>giờ</Button>
+                <Button disabled>{tx('giờ', 'hours')}</Button>
               </Space.Compact>
             )}
           />
@@ -239,7 +291,7 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
           >
             <Typography.Text strong>
               <Typography.Text type="danger" aria-hidden>*</Typography.Text>
-              {' '}Hình ảnh sân
+              {' '}{tx('Hình ảnh sân', 'Venue photos')}
             </Typography.Text>
             <Dropdown
               trigger={['click']}
@@ -247,8 +299,8 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
               disabled={!canAddImage || isSaving}
               menu={{
                 items: [
-                  { key: 'upload', label: 'Tải ảnh lên', icon: <UploadOutlined /> },
-                  { key: 'url', label: 'Gắn URL', icon: <LinkOutlined /> },
+                  { key: 'upload', label: tx('Tải ảnh lên', 'Upload photos'), icon: <UploadOutlined /> },
+                  { key: 'url', label: tx('Gắn URL', 'Add image URL'), icon: <LinkOutlined /> },
                 ],
                 onClick: ({ key }) => {
                   if (key === 'upload') {
@@ -269,7 +321,7 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
                 aria-describedby="venue-image-hint"
                 disabled={!canAddImage || isSaving}
               >
-                Thêm ảnh <DownOutlined aria-hidden />
+                {tx('Thêm ảnh', 'Add photo')} <DownOutlined aria-hidden />
               </Button>
             </Dropdown>
           </div>
@@ -279,7 +331,7 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
             type="file"
             hidden
             style={{ display: 'none' }}
-            aria-label="Tải ảnh từ máy"
+            aria-label={tx('Tải ảnh từ máy', 'Upload photos from device')}
             accept={VENUE_IMAGE_MIME_TYPES.join(',')}
             multiple
             disabled={!canAddImage || isSaving}
@@ -290,20 +342,35 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
             type={imageError ? 'danger' : 'secondary'}
             role={imageError ? 'alert' : undefined}
           >
-            {imageError ?? `Từ 1 đến ${MAX_VENUE_IMAGES} ảnh. JPG, PNG hoặc WebP, tối đa 2 MB mỗi file.`}
+            {imageError ??
+              tx(
+                `Từ 1 đến ${MAX_VENUE_IMAGES} ảnh. JPG, PNG hoặc WebP, tối đa 2 MB mỗi file.`,
+                `1 to ${MAX_VENUE_IMAGES} photos. JPG, PNG, or WebP, up to 2 MB each.`,
+              )}
           </Typography.Paragraph>
 
-          {files.map((file, index) => (
-            <Space key={index} wrap style={{ display: 'flex', marginBottom: 8 }}>
+          {selectedFiles.map(({ file, previewUrl }, index) => (
+            <Space key={`${file.name}-${index}`} wrap align="center" style={{ display: 'flex', marginBottom: 8 }}>
+              {previewUrl && (
+                <Image
+                  src={previewUrl}
+                  alt={`Xem trước ${file.name}`}
+                  width={36}
+                  height={36}
+                  style={{ objectFit: 'cover', borderRadius: 4 }}
+                  fallback={IMAGE_ERROR_FALLBACK}
+                />
+              )}
               <Typography.Text>{file.name}</Typography.Text>
               <Button
                 type="text"
                 danger
                 icon={<DeleteOutlined />}
-                aria-label={`Bỏ ảnh ${file.name}`}
+                aria-label={tx(`Bỏ ảnh ${file.name}`, `Remove photo ${file.name}`)}
                 disabled={isSaving}
                 onClick={() => {
-                  setFiles(files.filter((_, i) => i !== index));
+                  if (previewUrl) URL.revokeObjectURL(previewUrl);
+                  setSelectedFiles(selectedFiles.filter((_, i) => i !== index));
                   setFileError(undefined);
                 }}
               />
@@ -315,11 +382,11 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
               <Col flex="auto">
                 <Form.Item
                   style={{ marginBottom: 0 }}
-                  help={errors.imageUrls?.[idx]?.message}
+                  help={translateValidationMessage(errors.imageUrls?.[idx]?.message, language)}
                   validateStatus={errors.imageUrls?.[idx] ? 'error' : undefined}
                 >
                   <Input
-                    aria-label={`URL ảnh ${idx + 1}`}
+                    aria-label={tx(`URL ảnh ${idx + 1}`, `Image URL ${idx + 1}`)}
                     value={url}
                     disabled={isSaving}
                     placeholder="https://example.com/photo.jpg"
@@ -333,11 +400,11 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
                 {url && (
                   <Image
                     src={url}
-                    alt={`Ảnh sân ${idx + 1}`}
+                    alt={tx(`Ảnh sân ${idx + 1}`, `Venue photo ${idx + 1}`)}
                     width={36}
                     height={36}
                     style={{ objectFit: 'cover', borderRadius: 4 }}
-                    fallback="https://placehold.co/100x100?text=Error"
+                    fallback={IMAGE_ERROR_FALLBACK}
                   />
                 )}
               </Col>
@@ -346,7 +413,7 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
                   type="text"
                   danger
                   icon={<DeleteOutlined />}
-                  aria-label={`Xóa ảnh ${idx + 1}`}
+                  aria-label={tx(`Xóa ảnh ${idx + 1}`, `Delete photo ${idx + 1}`)}
                   disabled={isSaving}
                   onClick={() => {
                     setImageUrls(imageUrls.filter((_, i) => i !== idx));
@@ -359,7 +426,7 @@ export const VenueInfoForm: React.FC<VenueInfoFormProps> = ({
         </div>
 
         <Button type="primary" htmlType="submit" loading={isSaving} style={{ marginTop: 16 }}>
-          {submitText}
+          {submitText ?? tx('Lưu thông tin', 'Save information')}
         </Button>
       </Card>
     </Form>

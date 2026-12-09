@@ -11,3 +11,8 @@ export { WeekNav, type WeekNavProps } from './WeekNav';
 export { Legend } from './Legend';
 export { SlotCell, type SlotCellProps } from './SlotCell';
 export { OwnerSlotCell, type OwnerSlotCellProps } from './OwnerSlotCell';
+export {
+  computeBookingSpan,
+  type BookingSpanInfo,
+  type BookingSpanPosition,
+} from './bookingSpan';
