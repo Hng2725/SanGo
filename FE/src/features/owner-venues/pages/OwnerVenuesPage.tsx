@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router';
 import {
   App,
@@ -30,6 +30,7 @@ import {
   useListOwnerVenuesQuery,
   useReopenOwnerVenueMutation,
 } from '../api/ownerVenueApi';
+import { OwnerVenuePreviewModal } from '../components/OwnerVenuePreviewModal';
 
 export const OwnerVenuesPage: React.FC = () => {
   useDocumentTitle('Quản lý cụm sân – SanGo');
@@ -40,6 +41,7 @@ export const OwnerVenuesPage: React.FC = () => {
   const [hideVenue, { isLoading: isHiding }] = useHideOwnerVenueMutation();
   const [reopenVenue, { isLoading: isReopening, originalArgs: reopeningVenueId }] =
     useReopenOwnerVenueMutation();
+  const [previewVenueId, setPreviewVenueId] = useState<string | null>(null);
 
   if (isLoading) {
     return <FullPageSpinner />;
@@ -111,11 +113,14 @@ export const OwnerVenuesPage: React.FC = () => {
                       Quản lý
                     </Button>
                   </Link>,
-                  <Link to={`/venues/${venue.slug}`} key="view" target="_blank">
-                    <Button type="link" icon={<EyeOutlined />}>
-                      Xem trang
-                    </Button>
-                  </Link>,
+                  <Button
+                    key="view"
+                    type="link"
+                    icon={<EyeOutlined />}
+                    onClick={() => setPreviewVenueId(venue.id)}
+                  >
+                    Xem sân
+                  </Button>,
                   venue.status === 'ACTIVE' ? (
                     <Popconfirm
                       key="hide"
@@ -176,6 +181,12 @@ export const OwnerVenuesPage: React.FC = () => {
           ))}
         </Row>
       )}
+
+      <OwnerVenuePreviewModal
+        venueId={previewVenueId}
+        open={Boolean(previewVenueId)}
+        onClose={() => setPreviewVenueId(null)}
+      />
     </div>
   );
 };
