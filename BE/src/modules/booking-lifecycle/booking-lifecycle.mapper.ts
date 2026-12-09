@@ -1,11 +1,13 @@
 import type { Prisma } from '@prisma/client';
-import type {
-  BookingActor,
-  BookingDetailDto,
-  BookingListItemDto,
-  BookingTimelineItem,
-  PriceBreakdownItem,
-  ReviewDto,
+import {
+  COMPLAINT_OPEN_STATUSES,
+  evaluateComplaintEligibility,
+  type BookingActor,
+  type BookingDetailDto,
+  type BookingListItemDto,
+  type BookingTimelineItem,
+  type PriceBreakdownItem,
+  type ReviewDto,
 } from '@sango/shared';
 import { getAllowedActions } from './allowed-actions';
 import { getCancelDeadline } from './cancellation-policy';
@@ -36,6 +38,18 @@ export const bookingLifecycleInclude = {
   review: {
     include: {
       user: { select: { id: true, fullName: true } },
+    },
+  },
+  complaints: {
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      code: true,
+      status: true,
+      adminResponse: true,
+      rejectReason: true,
+      resolvedAt: true,
+      appealCount: true,
     },
   },
 } satisfies Prisma.BookingInclude;
@@ -146,11 +160,40 @@ export function toBookingDetailDto(
       ? getCancelDeadline(record.startAt, cancelBeforeHours).toISOString()
       : null;
 
+  const latestComplaint =
+    (record.complaints ?? []).find((item) => COMPLAINT_OPEN_STATUSES.includes(item.status)) ??
+    (record.complaints ?? [])[0] ??
+    null;
+  const hasOpenComplaint = latestComplaint
+    ? COMPLAINT_OPEN_STATUSES.includes(latestComplaint.status)
+    : false;
+  const complaintEligibility = evaluateComplaintEligibility({
+    status: record.status,
+    startAt: record.startAt,
+    now,
+    hasOpenComplaint,
+    issueType: 'PAYMENT_REFUND',
+  });
+
   return {
     ...base,
     cancelDeadline,
     timeline: buildTimeline(record),
     review: mapReview(record),
     venueCancelBeforeHours: cancelBeforeHours,
+    activeComplaint: latestComplaint
+      ? {
+          id: latestComplaint.id,
+          code: latestComplaint.code,
+          status: latestComplaint.status,
+          latestResponse:
+            latestComplaint.status === 'REJECTED'
+              ? (latestComplaint.rejectReason ?? latestComplaint.adminResponse)
+              : latestComplaint.adminResponse,
+          resolvedAt: latestComplaint.resolvedAt ? latestComplaint.resolvedAt.toISOString() : null,
+          appealCount: latestComplaint.appealCount,
+        }
+      : null,
+    complaintEligibility,
   };
 }

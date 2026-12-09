@@ -27,6 +27,7 @@ export * from './types/booking';
 export * from './types/availability';
 export * from './schemas/availability.schema';
 export * from './booking/booking-status-machine';
+export * from './booking/complaint-status-machine';
 export * from './types/booking-lifecycle';
 export * from './schemas/booking-lifecycle.schema';
 export * from './types/review';

@@ -202,6 +202,8 @@ function BookingDetails({ bookingId }: { bookingId: string }) {
           )}
           {seriesId && canConfirm && (
             <Button
+              color="primary"
+              variant="outlined"
               loading={seriesState.isLoading}
               disabled={busy}
               onClick={() =>

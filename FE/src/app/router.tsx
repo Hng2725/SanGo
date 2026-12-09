@@ -20,7 +20,7 @@ import { maintenanceRoutes } from '@/features/maintenance/routes';
 import { bookingRoutes } from '@/features/booking/routes';
 import { myBookingsRoutes } from '@/features/my-bookings/routes';
 import { ownerBookingsRoutes } from '@/features/owner-bookings/routes';
-import { complaintRoutes, adminComplaintRoutes } from '@/features/complaints/routes';
+import { complaintRoutes, adminComplaintRoutes, ownerComplaintRoutes } from '@/features/complaints/routes';
 import { recurringRoutes } from '@/features/recurring/routes';
 import { ownerReviewsRoutes } from '@/features/reviews/routes';
 import { statsRoutes } from '@/features/stats/routes';
@@ -120,6 +120,7 @@ export const router = createBrowserRouter([
       ...ownerBookingsRoutes,
       ...statsRoutes,
       ...ownerReviewsRoutes,
+      ...ownerComplaintRoutes,
       notFoundRoute(),
     ],
   },
