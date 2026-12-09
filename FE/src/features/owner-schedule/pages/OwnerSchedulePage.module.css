@@ -1,0 +1,138 @@
+.stack {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 20px;
+  border: 1px solid var(--sg-line);
+  border-radius: 12px;
+  background: var(--sg-surface);
+}
+
+.controlsLeft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px 24px;
+}
+
+.venueField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 240px;
+  max-width: 340px;
+  min-width: 0;
+}
+
+.venueField label,
+.fieldLabel {
+  color: var(--sg-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.modeField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.weekStats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 28px;
+  gap: 10px 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--sg-line);
+  font-size: 13px;
+  color: var(--sg-stone);
+  font-variant-numeric: tabular-nums;
+}
+
+.statsSkeleton {
+  width: 240px !important;
+  min-width: 0 !important;
+}
+
+.sectionWrap {
+  min-width: 0;
+}
+
+.sectionLoading {
+  min-height: 320px;
+  padding: 12px 0;
+}
+
+.sectionBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 899;
+  background: color-mix(in srgb, var(--sg-night) 48%, transparent);
+}
+
+.sectionExpanded {
+  position: fixed;
+  inset: 16px;
+  z-index: 900;
+  overflow: auto;
+  border-radius: 14px;
+  background: var(--sg-surface);
+  box-shadow: var(--sg-box-shadow-secondary);
+}
+
+.sectionExpanded :global(.sg-section-heading) {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  padding-block: 4px 12px;
+  background: var(--sg-surface);
+}
+
+.courtTab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.courtTab svg {
+  color: var(--sg-primary);
+  flex-shrink: 0;
+}
+
+.courtQuickActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.alert {
+  margin-bottom: 12px;
+}
+
+@media (max-width: 575px) {
+  .controls {
+    padding: 16px;
+  }
+
+  .venueField,
+  .modeField {
+    width: 100%;
+    max-width: none;
+  }
+
+  .courtQuickActions {
+    display: none;
+  }
+
+  .sectionExpanded {
+    inset: 8px;
+  }
+}

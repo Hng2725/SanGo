@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, App, Checkbox, Form, Modal, Select, Spin, Typography } from 'antd';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import {
   useGetOwnerVenueQuery,
   useListOwnerVenuesQuery,
@@ -24,6 +25,7 @@ export const CopyPricingModal: React.FC<CopyPricingModalProps> = ({
 }) => {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const { message } = App.useApp();
+  const { tx } = useLanguage();
   const [selectedVenueId, setSelectedVenueId] = useState(initialVenueId);
   const {
     data: venues = [],
@@ -42,7 +44,12 @@ export const CopyPricingModal: React.FC<CopyPricingModalProps> = ({
 
   const handleOk = async () => {
     if (selectedIds.length === 0) {
-      message.warning('Vui lòng chọn ít nhất một sân để sao chép bảng giá');
+      message.warning(
+        tx(
+          'Vui lòng chọn ít nhất một sân để sao chép bảng giá',
+          'Please select at least one court to copy pricing to',
+        ),
+      );
       return;
     }
     try {
@@ -56,7 +63,7 @@ export const CopyPricingModal: React.FC<CopyPricingModalProps> = ({
 
   return (
     <Modal
-      title="Sao chép bảng giá sang sân khác"
+      title={tx('Sao chép bảng giá sang sân khác', 'Copy pricing to other courts')}
       open={open}
       onCancel={() => {
         setSelectedIds([]);
@@ -65,18 +72,20 @@ export const CopyPricingModal: React.FC<CopyPricingModalProps> = ({
       onOk={handleOk}
       confirmLoading={loading}
       okButtonProps={{ disabled: selectedIds.length === 0 || isVenueLoading || isVenueError }}
-      okText="Sao chép"
-      cancelText="Hủy"
+      okText={tx('Sao chép', 'Copy')}
+      cancelText={tx('Hủy', 'Cancel')}
     >
       <Typography.Paragraph type="secondary">
-        Bảng giá của sân hiện tại (giá mặc định và các khung giờ đặc biệt) sẽ được áp dụng đè lên
-        các sân con bạn chọn bên dưới.
+        {tx(
+          'Bảng giá của sân hiện tại (giá mặc định và các khung giờ đặc biệt) sẽ được áp dụng đè lên các sân con bạn chọn bên dưới.',
+          'The current court’s pricing (default rate and special time rules) will overwrite the pricing of the selected courts below.',
+        )}
       </Typography.Paragraph>
 
       <Form layout="vertical">
-        <Form.Item label="Cụm sân">
+        <Form.Item label={tx('Cụm sân', 'Venue')}>
           <Select
-            aria-label="Cụm sân"
+            aria-label={tx('Cụm sân', 'Venue')}
             value={venueId}
             options={venues.map(({ id, name }) => ({ value: id, label: name }))}
             loading={isVenuesLoading}
@@ -91,7 +100,10 @@ export const CopyPricingModal: React.FC<CopyPricingModalProps> = ({
         <Alert
           type="error"
           showIcon
-          title="Không tải được danh sách sân. Hãy đóng và mở lại hộp thoại."
+          title={tx(
+            'Không tải được danh sách sân. Hãy đóng và mở lại hộp thoại.',
+            'Could not load the court list. Please close and reopen this dialog.',
+          )}
         />
       )}
 
@@ -99,7 +111,10 @@ export const CopyPricingModal: React.FC<CopyPricingModalProps> = ({
         <Spin />
       ) : selectableCourts.length === 0 ? (
         <Typography.Text type="secondary" style={{ fontStyle: 'italic' }}>
-          Không có sân con nào khác trong cụm này để sao chép.
+          {tx(
+            'Không có sân con nào khác trong cụm này để sao chép.',
+            'No other courts in this venue to copy to.',
+          )}
         </Typography.Text>
       ) : (
         <Checkbox.Group

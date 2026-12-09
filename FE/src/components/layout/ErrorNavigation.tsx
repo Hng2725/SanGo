@@ -23,7 +23,7 @@ export function ErrorNavigation({ children }: ErrorNavigationProps) {
   const [open, setOpen] = useState(false);
   const desktop = useMediaQuery('(min-width: 992px)');
   const user = useAppSelector(selectCurrentUser);
-  const { t } = useLanguage();
+  const { t, tx } = useLanguage();
   const accountPath =
     user?.role === 'ADMIN' ? '/admin' : user?.role === 'OWNER' ? '/owner' : '/me/bookings';
   const accountLabel =
@@ -62,7 +62,7 @@ export function ErrorNavigation({ children }: ErrorNavigationProps) {
   return (
     <div className={styles.layout}>
       {desktop ? (
-        <aside className={styles.sidebar} aria-label="Thanh điều hướng">
+        <aside className={styles.sidebar} aria-label={tx('Thanh điều hướng', 'Navigation bar')}>
           {menu}
         </aside>
       ) : (
@@ -83,7 +83,7 @@ export function ErrorNavigation({ children }: ErrorNavigationProps) {
             size={264}
             title={t('mainNavigation')}
           >
-            <nav aria-label="Thanh điều hướng">{menu}</nav>
+            <nav aria-label={tx('Thanh điều hướng', 'Navigation bar')}>{menu}</nav>
           </Drawer>
         </>
       )}

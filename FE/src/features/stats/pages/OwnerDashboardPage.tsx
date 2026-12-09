@@ -11,7 +11,9 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { addDaysToDateStr, toVnParts, vnDateMinuteToUtc } from '@sango/shared';
 import { getErrorMessage } from '@/common/api/errors';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
+import { getVenueStatusLabel } from '@/common/i18n/labels';
 import { formatCompactCurrency, formatDateTime } from '@/common/utils/format';
 import { CourtLines } from '@/components/branding/CourtLines';
 import { BookingChart } from '@/components/charts/BookingChart';
@@ -24,7 +26,8 @@ import { useGetOwnerSummaryQuery, useGetRevenueQuery } from '../api/statsApi';
 import './OwnerDashboardPage.css';
 
 export default function OwnerDashboardPage() {
-  useDocumentTitle('Tổng quan chủ sân');
+  const { language, tx } = useLanguage();
+  useDocumentTitle(tx('Tổng quan chủ sân', 'Owner dashboard'));
   const [rangeKey, setRangeKey] = useState<7 | 14>(7);
   const today = toVnParts(new Date()).dateStr;
   const range = useMemo(
@@ -49,7 +52,8 @@ export default function OwnerDashboardPage() {
     void pending.refetch();
     void venues.refetch();
   };
-  const todayText = new Intl.DateTimeFormat('vi-VN', {
+  const locale = language === 'en' ? 'en-GB' : 'vi-VN';
+  const todayText = new Intl.DateTimeFormat(locale, {
     timeZone: 'Asia/Ho_Chi_Minh',
     weekday: 'long',
     day: '2-digit',
@@ -57,7 +61,7 @@ export default function OwnerDashboardPage() {
     year: 'numeric',
   }).format(vnDateMinuteToUtc(today, 0));
   const updatedText = summary.fulfilledTimeStamp
-    ? new Intl.DateTimeFormat('vi-VN', {
+    ? new Intl.DateTimeFormat(locale, {
         timeZone: 'Asia/Ho_Chi_Minh',
         hour: '2-digit',
         minute: '2-digit',
@@ -68,13 +72,18 @@ export default function OwnerDashboardPage() {
   return (
     <div className="owner-overview">
       <PageHeader
-        title="Tổng quan"
-        description="Hoạt động đặt sân tại các cụm sân của bạn."
+        title={tx('Tổng quan', 'Dashboard')}
+        description={tx(
+          'Hoạt động đặt sân tại các cụm sân của bạn.',
+          'Booking activity across your venues.',
+        )}
         extra={
           <div className="dashboard-refresh">
-            <Typography.Text type="secondary">Cập nhật lúc {updatedText}</Typography.Text>
+            <Typography.Text type="secondary">
+              {tx(`Cập nhật lúc ${updatedText}`, `Updated at ${updatedText}`)}
+            </Typography.Text>
             <Button icon={<ReloadOutlined />} loading={isRefreshing} onClick={refresh}>
-              Làm mới
+              {tx('Làm mới', 'Refresh')}
             </Button>
           </div>
         }
@@ -85,47 +94,47 @@ export default function OwnerDashboardPage() {
         <Alert
           type="error"
           showIcon
-          title={getErrorMessage(summary.error)}
-          action={<Button onClick={() => void summary.refetch()}>Thử lại</Button>}
+          title={getErrorMessage(summary.error, language)}
+          action={<Button onClick={() => void summary.refetch()}>{tx('Thử lại', 'Retry')}</Button>}
         />
       ) : (
         <>
-          <section className="scoreboard" aria-label="Tổng quan hôm nay">
+          <section className="scoreboard" aria-label={tx('Tổng quan hôm nay', "Today's overview")}>
             <CourtLines className="scoreboard-court" />
             <div className="scoreboard-heading">
               <span>
-                <CalendarOutlined /> Hôm nay, {todayText}
+                <CalendarOutlined /> {tx(`Hôm nay, ${todayText}`, `Today, ${todayText}`)}
               </span>
               <span className="live-status">
                 <i aria-hidden="true" />
-                Đang cập nhật
+                {tx('Đang cập nhật', 'Live')}
               </span>
             </div>
             <div className="scoreboard-grid">
               <div>
-                <small>Lượt đặt hôm nay</small>
+                <small>{tx('Lượt đặt hôm nay', "Today's bookings")}</small>
                 <strong>{data.todayBookings}</strong>
-                <span>Theo ngày chơi</span>
+                <span>{tx('Theo ngày chơi', 'By play date')}</span>
               </div>
               <div>
-                <small>Tỉ lệ lấp sân</small>
+                <small>{tx('Tỉ lệ lấp sân', 'Occupancy rate')}</small>
                 <strong>–</strong>
-                <span>Chưa có số liệu</span>
+                <span>{tx('Chưa có số liệu', 'No data yet')}</span>
               </div>
               <div>
-                <small>Doanh thu hôm nay</small>
+                <small>{tx('Doanh thu hôm nay', "Today's revenue")}</small>
                 <strong>
                   {revenue.isError || !revenue.currentData
                     ? '–'
-                    : formatCompactCurrency(points.at(-1)?.revenue ?? 0)}
+                    : formatCompactCurrency(points.at(-1)?.revenue ?? 0, language)}
                 </strong>
-                <span>Từ các đơn đã hoàn thành</span>
+                <span>{tx('Từ các đơn đã hoàn thành', 'From completed bookings')}</span>
               </div>
               <div>
-                <small>Đơn chờ chủ sân xác nhận</small>
+                <small>{tx('Đơn chờ chủ sân xác nhận', 'Pending confirmation')}</small>
                 <strong>{data.pendingCount}</strong>
                 <span className="scoreboard-down">
-                  <ExclamationCircleOutlined /> Cần xử lý sớm
+                  <ExclamationCircleOutlined /> {tx('Cần xử lý sớm', 'Needs prompt action')}
                 </span>
               </div>
             </div>
@@ -133,11 +142,11 @@ export default function OwnerDashboardPage() {
 
           <div className="dashboard-grid">
             <Section
-              title={`Lượt đặt ${rangeKey} ngày qua`}
+              title={tx(`Lượt đặt ${rangeKey} ngày qua`, `Bookings over the last ${rangeKey} days`)}
               className="chart-section"
               extra={
                 <div className="owner-chart-controls">
-                  <div role="group" aria-label="Khoảng thời gian">
+                  <div role="group" aria-label={tx('Khoảng thời gian', 'Time range')}>
                     {[7, 14].map((value) => (
                       <Button
                         key={value}
@@ -146,12 +155,14 @@ export default function OwnerDashboardPage() {
                         aria-pressed={rangeKey === value}
                         onClick={() => setRangeKey(value === 14 ? 14 : 7)}
                       >
-                        {value} ngày
+                        {tx(`${value} ngày`, `${value} days`)}
                       </Button>
                     ))}
                   </div>
                   <span className="section-meta">
-                    {revenue.isError ? 'Chưa có số liệu' : `Tổng ${total} lượt`}
+                    {revenue.isError
+                      ? tx('Chưa có số liệu', 'No data yet')
+                      : tx(`Tổng ${total} lượt`, `Total ${total} bookings`)}
                   </span>
                 </div>
               }
@@ -162,26 +173,31 @@ export default function OwnerDashboardPage() {
                 <Alert
                   type="error"
                   showIcon
-                  title={getErrorMessage(revenue.error)}
-                  action={<Button onClick={() => void revenue.refetch()}>Thử lại</Button>}
+                  title={getErrorMessage(revenue.error, language)}
+                  action={<Button onClick={() => void revenue.refetch()}>{tx('Thử lại', 'Retry')}</Button>}
                 />
               ) : (
                 <>
-                  <p className="owner-chart-caption">Số lượt đặt đã hoàn thành theo ngày chơi.</p>
+                  <p className="owner-chart-caption">
+                    {tx('Số lượt đặt đã hoàn thành theo ngày chơi.', 'Completed bookings by play date.')}
+                  </p>
                   <BookingChart
                     days={days}
-                    label={`Lượt đặt đã hoàn thành trong ${rangeKey} ngày qua`}
+                    label={tx(
+                      `Lượt đặt đã hoàn thành trong ${rangeKey} ngày qua`,
+                      `Completed bookings in the last ${rangeKey} days`,
+                    )}
                   />
                 </>
               )}
             </Section>
 
-            <Section title="Việc cần xử lý" className="attention-section">
+            <Section title={tx('Việc cần xử lý', 'Needs attention')} className="attention-section">
               <div className="attention-group-heading">
                 <span className="attention-icon attention-owner">
                   <ScheduleOutlined />
                 </span>
-                <strong>Đơn chờ xác nhận</strong>
+                <strong>{tx('Đơn chờ xác nhận', 'Pending bookings')}</strong>
                 <b>{data.pendingCount}</b>
               </div>
               {pending.isLoading ? (
@@ -190,8 +206,8 @@ export default function OwnerDashboardPage() {
                 <Alert
                   type="error"
                   showIcon
-                  title={getErrorMessage(pending.error)}
-                  action={<Button onClick={() => void pending.refetch()}>Thử lại</Button>}
+                  title={getErrorMessage(pending.error, language)}
+                  action={<Button onClick={() => void pending.refetch()}>{tx('Thử lại', 'Retry')}</Button>}
                 />
               ) : (
                 <ul className="pending-owner-list">
@@ -208,33 +224,38 @@ export default function OwnerDashboardPage() {
                         <small>{formatDateTime(item.startAt)}</small>
                       </span>
                       <Link to={`/owner/bookings?highlight=${item.id}`} viewTransition>
-                        Xem
+                        {tx('Xem', 'View')}
                       </Link>
                     </li>
                   ))}
                 </ul>
               )}
               <Link to="/owner/bookings?status=PENDING" className="attention-more" viewTransition>
-                Xem các đơn chờ xác nhận
+                {tx('Xem các đơn chờ xác nhận', 'View pending bookings')}
               </Link>
               <div className="attention-divider" />
               <div className="attention-group-heading">
                 <span className="attention-icon attention-owner">
                   <CommentOutlined />
                 </span>
-                <strong>Đánh giá của khách</strong>
+                <strong>{tx('Đánh giá của khách', 'Customer reviews')}</strong>
               </div>
               <Link to="/owner/reviews" className="attention-more" viewTransition>
-                Xem và phản hồi đánh giá
+                {tx('Xem và phản hồi đánh giá', 'View and reply to reviews')}
               </Link>
             </Section>
           </div>
 
           <Section
-            title="Sân của tôi"
+            title={tx('Sân của tôi', 'My venues')}
             extra={
               <span className="section-meta">
-                {venues.isError ? 'Chưa có số liệu' : `${venues.data?.length ?? 0} cụm sân`}
+                {venues.isError
+                  ? tx('Chưa có số liệu', 'No data yet')
+                  : tx(
+                      `${venues.data?.length ?? 0} cụm sân`,
+                      `${venues.data?.length ?? 0} ${venues.data?.length === 1 ? 'venue' : 'venues'}`,
+                    )}
               </span>
             }
           >
@@ -244,8 +265,8 @@ export default function OwnerDashboardPage() {
               <Alert
                 type="error"
                 showIcon
-                title={getErrorMessage(venues.error)}
-                action={<Button onClick={() => void venues.refetch()}>Thử lại</Button>}
+                title={getErrorMessage(venues.error, language)}
+                action={<Button onClick={() => void venues.refetch()}>{tx('Thử lại', 'Retry')}</Button>}
               />
             ) : venues.data?.length ? (
               <ul className="owner-venue-list">
@@ -258,22 +279,30 @@ export default function OwnerDashboardPage() {
                       </small>
                     </div>
                     <StatusDot
-                      label={venue.status === 'ACTIVE' ? 'Đang hoạt động' : 'Đã ẩn'}
+                      label={
+                        language === 'en'
+                          ? getVenueStatusLabel(venue.status, language)
+                          : venue.status === 'ACTIVE'
+                            ? 'Đang hoạt động'
+                            : 'Đã ẩn'
+                      }
                       tone={venue.status === 'ACTIVE' ? 'success' : 'muted'}
                     />
                     <span className="owner-venue-rating">
                       <StarOutlined />{' '}
-                      {venue.reviewCount ? venue.avgRating.toFixed(1) : 'Chưa có đánh giá'}
+                      {venue.reviewCount
+                        ? venue.avgRating.toFixed(1)
+                        : tx('Chưa có đánh giá', 'No reviews yet')}
                     </span>
                     <Link to={`/owner/venues/${venue.id}`} viewTransition>
-                      Quản lý
+                      {tx('Quản lý', 'Manage')}
                     </Link>
                   </li>
                 ))}
               </ul>
             ) : (
-              <Empty description="Bạn chưa có cụm sân nào">
-                <Link to="/owner/venues/new">Thêm cụm sân</Link>
+              <Empty description={tx('Bạn chưa có cụm sân nào', 'You have no venues yet')}>
+                <Link to="/owner/venues/new">{tx('Thêm cụm sân', 'Add venue')}</Link>
               </Empty>
             )}
           </Section>

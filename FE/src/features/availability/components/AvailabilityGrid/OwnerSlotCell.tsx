@@ -1,19 +1,23 @@
 import React from 'react';
-import {
-  BOOKING_STATUS_LABELS,
-  formatMinute,
-  type AvailabilitySlot,
-} from '@sango/shared';
+import { Tooltip } from 'antd';
+import { formatMinute, type AvailabilitySlot } from '@sango/shared';
+import { getBookingStatusLabel, getSlotStatusLabel } from '@/common/i18n/labels';
 import { formatCurrency } from '@/common/utils/format';
+import { useGridLanguage } from './AvailabilityGridContext';
+import type { BookingSpanPosition } from './bookingSpan';
 import styles from './AvailabilityGrid.module.css';
 
 export interface OwnerSlotCellProps {
   slot: AvailabilitySlot;
   selected?: boolean;
+  dimmed?: boolean;
+  dayLabel?: string;
+  spanPosition?: BookingSpanPosition;
+  spanHours?: number;
   onClick?: (slot: AvailabilitySlot) => void;
 }
 
-const STATUS_LABELS: Record<AvailabilitySlot['status'], string> = {
+const STATUS_LABELS_VI: Record<AvailabilitySlot['status'], string> = {
   AVAILABLE: 'Trống',
   BOOKED: 'Đã đặt',
   MAINTENANCE: 'Bảo trì',
@@ -27,16 +31,31 @@ const STATUS_LABELS: Record<AvailabilitySlot['status'], string> = {
 export const OwnerSlotCell = React.memo<OwnerSlotCellProps>(function OwnerSlotCell({
   slot,
   selected = false,
+  dimmed = false,
+  dayLabel,
+  spanPosition = 'single',
+  spanHours = 1,
   onClick,
 }) {
+  const { language, tx } = useGridLanguage();
   const booking = slot.status === 'BOOKED' ? slot.booking : undefined;
-  const label = booking?.customerName ?? STATUS_LABELS[slot.status];
-  const price = slot.status === 'AVAILABLE' && slot.price !== null
-    ? formatCurrency(slot.price)
-    : null;
-  const detail = booking ? BOOKING_STATUS_LABELS[booking.status] : price;
+  const statusLabel =
+    language === 'en'
+      ? getSlotStatusLabel(slot.status === 'HELD_BY_ME' ? 'HELD' : slot.status, language)
+      : STATUS_LABELS_VI[slot.status];
+  const isAvailable = slot.status === 'AVAILABLE';
+  const label = booking?.customerName ?? statusLabel;
+  const price = isAvailable && slot.price !== null ? formatCurrency(slot.price) : null;
+  const detail = booking ? getBookingStatusLabel(booking.status, language) : price;
+  const timeText = formatMinute(slot.minuteOfDay);
+  const dayPrefix = dayLabel ? `${dayLabel}, ` : '';
+  const isContinuation = Boolean(booking) && (spanPosition === 'middle' || spanPosition === 'end');
+  const durationBadge =
+    booking && spanPosition === 'start' && spanHours > 1
+      ? tx(`${spanHours}g`, `${spanHours}h`)
+      : null;
 
-  return (
+  const button = (
     <button
       type="button"
       disabled={!booking || !onClick}
@@ -45,11 +64,42 @@ export const OwnerSlotCell = React.memo<OwnerSlotCellProps>(function OwnerSlotCe
       data-status={slot.status}
       data-booking-status={booking?.status}
       data-selected={selected}
-      aria-label={`Khung ${formatMinute(slot.minuteOfDay)} - ${label}${detail ? ` - ${detail}` : ''}`}
+      data-dimmed={dimmed ? 'true' : undefined}
+      data-span={booking && spanPosition !== 'single' ? spanPosition : undefined}
+      aria-label={tx(
+        `${dayPrefix}Khung ${timeText} - ${label}${detail ? ` - ${detail}` : ''}`,
+        `${dayPrefix}Slot ${timeText} - ${label}${detail ? ` - ${detail}` : ''}`,
+      )}
       className={`${styles.slotTone} ${styles.slotCell} ${styles.ownerSlot}`}
     >
-      <span className={styles.ownerSlotLabel}>{label}</span>
-      {detail && <span className={styles.slotNote}>{detail}</span>}
+      {isAvailable ? (
+        <span className={styles.ownerAvailablePrice}>{price ?? statusLabel}</span>
+      ) : isContinuation ? (
+        <span className={styles.ownerSpanContinuation}>
+          {spanPosition === 'end' ? booking?.code : tx('Tiếp nối', 'Continues')}
+        </span>
+      ) : (
+        <>
+          <span className={styles.ownerHeaderRow}>
+            <span className={styles.ownerSlotLabel}>{label}</span>
+            {durationBadge && <span className={styles.ownerDurationBadge}>{durationBadge}</span>}
+          </span>
+          {detail && <span className={styles.slotNote}>{detail}</span>}
+        </>
+      )}
     </button>
+  );
+
+  if (!booking) return button;
+
+  const hoursNote =
+    spanHours > 1
+      ? tx(` (${spanHours} giờ liên tiếp)`, ` (${spanHours} consecutive hrs)`)
+      : '';
+
+  return (
+    <Tooltip title={`${booking.customerName} (${booking.code}) — ${detail ?? ''}${hoursNote}`}>
+      {button}
+    </Tooltip>
   );
 });

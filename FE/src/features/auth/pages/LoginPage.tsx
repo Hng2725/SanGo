@@ -6,6 +6,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { loginSchema, type LoginInput, type Role } from '@sango/shared';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { getErrorCode, getErrorMessage } from '@/common/api/errors';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { RHFInput, RHFPassword } from '@/components/forms/RHFFields';
 import { useLoginMutation } from '../api/authApi';
@@ -23,7 +24,8 @@ function returnPath(redirect: string | null, role: Role) {
   return target.pathname + target.search + target.hash;
 }
 export default function LoginPage() {
-  useDocumentTitle('Đăng nhập');
+  const { language, tx } = useLanguage();
+  useDocumentTitle(tx('Đăng nhập', 'Sign in'));
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const dispatch = useAppDispatch();
@@ -46,17 +48,23 @@ export default function LoginPage() {
   const code = getErrorCode(error);
   const message =
     code === 'INVALID_CREDENTIALS'
-      ? 'Email hoặc mật khẩu chưa đúng. Kiểm tra lại rồi thử lần nữa.'
+      ? tx(
+          'Email hoặc mật khẩu chưa đúng. Kiểm tra lại rồi thử lần nữa.',
+          'Incorrect email or password. Please check and try again.',
+        )
       : code === 'ACCOUNT_LOCKED'
-        ? 'Tài khoản này đang bị khóa. Liên hệ quản trị viên để được mở khóa.'
-        : getErrorMessage(error);
+        ? tx(
+            'Tài khoản này đang bị khóa. Liên hệ quản trị viên để được mở khóa.',
+            'This account is locked. Contact an administrator to unlock it.',
+          )
+        : getErrorMessage(error, language);
   return (
     <>
-      <h1>Đăng nhập</h1>
+      <h1>{tx('Đăng nhập', 'Sign in')}</h1>
       <p>
-        Chưa có tài khoản?{' '}
+        {tx('Chưa có tài khoản?', "Don't have an account?")}{' '}
         <Link to="/register" viewTransition>
-          Đăng ký
+          {tx('Đăng ký', 'Register')}
         </Link>
       </p>
       <Form
@@ -71,19 +79,19 @@ export default function LoginPage() {
           control={control}
           name="email"
           label="Email"
-          placeholder="ten@email.com"
+          placeholder={tx('ten@email.com', 'name@email.com')}
           autoComplete="email"
           prefix={<MailOutlined />}
         />
         <RHFPassword
           control={control}
           name="password"
-          label="Mật khẩu"
+          label={tx('Mật khẩu', 'Password')}
           autoComplete="current-password"
           prefix={<LockOutlined />}
         />
         <Button type="primary" htmlType="submit" block size="large" loading={isLoading}>
-          Đăng nhập
+          {tx('Đăng nhập', 'Sign in')}
         </Button>
       </Form>
       {import.meta.env.VITE_SHOW_DEMO_ACCOUNTS === 'true' && (
@@ -93,17 +101,25 @@ export default function LoginPage() {
           items={[
             {
               key: 'demo',
-              label: 'Dùng tài khoản demo',
+              label: tx('Dùng tài khoản demo', 'Use a demo account'),
               children: (
                 <div className="demo-list">
                   {[
                     {
-                      label: 'Khách đặt sân',
+                      label: tx('Khách đặt sân', 'Customer'),
                       email: 'customer@sango.vn',
                       password: 'Customer@123',
                     },
-                    { label: 'Chủ sân', email: 'owner@sango.vn', password: 'Owner@123' },
-                    { label: 'Quản trị viên', email: 'admin@sango.vn', password: 'Admin@123' },
+                    {
+                      label: tx('Chủ sân', 'Venue owner'),
+                      email: 'owner@sango.vn',
+                      password: 'Owner@123',
+                    },
+                    {
+                      label: tx('Quản trị viên', 'Administrator'),
+                      email: 'admin@sango.vn',
+                      password: 'Admin@123',
+                    },
                   ].map((item) => (
                     <Button
                       key={item.email}

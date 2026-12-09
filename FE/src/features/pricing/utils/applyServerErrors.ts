@@ -1,9 +1,12 @@
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
 import { isApiErrorBody } from '@sango/shared';
+import type { Language } from '@/common/contexts/LanguageContext';
+import { translateValidationMessage } from '@/common/i18n/validation';
 
 export function applyServerErrors<T extends FieldValues>(
   setError: UseFormSetError<T>,
   error: unknown,
+  language: Language = 'vi',
 ): void {
   const body = isApiErrorBody(error)
     ? error
@@ -31,7 +34,7 @@ export function applyServerErrors<T extends FieldValues>(
       const fieldPath = path as Path<T>;
       setError(fieldPath, {
         type: 'server',
-        message: item.message,
+        message: translateValidationMessage(item.message, language) ?? item.message,
       });
     }
   }

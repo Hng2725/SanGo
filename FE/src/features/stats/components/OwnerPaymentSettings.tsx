@@ -10,6 +10,7 @@ import {
 } from '@sango/shared';
 import { useAppSelector } from '@/app/hooks';
 import { getErrorMessage } from '@/common/api/errors';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { Section } from '@/components/layout/Section';
 import { selectCurrentUser } from '@/features/auth/model/authSlice';
 import {
@@ -27,6 +28,7 @@ interface PaymentSettingsFormProps {
 
 function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
   const { message } = App.useApp();
+  const { language, tx } = useLanguage();
   const {
     control,
     handleSubmit,
@@ -51,9 +53,9 @@ function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
         input: values,
       }).unwrap();
       reset({ accountNumber: updated.accountNumber, bankName: updated.bankName });
-      void message.success('Đã lưu thông tin chuyển khoản');
+      void message.success(tx('Đã lưu thông tin chuyển khoản', 'Bank transfer details saved'));
     } catch (error) {
-      setSaveError(getErrorMessage(error));
+      setSaveError(getErrorMessage(error, language));
     }
   };
 
@@ -70,7 +72,7 @@ function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
           name="accountNumber"
           render={({ field, fieldState }) => (
             <Form.Item
-              label="Số tài khoản"
+              label={tx('Số tài khoản', 'Account number')}
               htmlFor="owner-account-number"
               required
               validateStatus={fieldState.error ? 'error' : ''}
@@ -85,7 +87,7 @@ function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
           name="bankName"
           render={({ field, fieldState }) => (
             <Form.Item
-              label="Tên ngân hàng"
+              label={tx('Tên ngân hàng', 'Bank name')}
               htmlFor="owner-bank-name"
               required
               validateStatus={fieldState.error ? 'error' : ''}
@@ -95,26 +97,28 @@ function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
                 {...field}
                 id="owner-bank-name"
                 value={field.value || undefined}
-                placeholder="Chọn ngân hàng"
+                placeholder={tx('Chọn ngân hàng', 'Select a bank')}
                 optionLabelProp="value"
                 options={bankOptions}
                 showSearch={{
                   filterOption: (search, option) =>
                     option?.searchText.includes(normalizeBankSearch(search)) ?? false,
                 }}
-                notFoundContent="Không tìm thấy ngân hàng"
+                notFoundContent={tx('Không tìm thấy ngân hàng', 'No bank found')}
               />
             </Form.Item>
           )}
         />
       </div>
       <Typography.Paragraph type="secondary">
-        SanGo tự tạo mã VietQR theo từng lượt đặt khi ngân hàng được hỗ trợ.
-        Tài khoản nhận tiền cần liên kết SePay để xác nhận tự động.
+        {tx(
+          'SanGo tự tạo mã VietQR theo từng lượt đặt khi ngân hàng được hỗ trợ. Tài khoản nhận tiền cần liên kết SePay để xác nhận tự động.',
+          'SanGo generates a VietQR code for each booking when the bank is supported. Link the receiving account with SePay to enable automatic confirmation.',
+        )}
       </Typography.Paragraph>
       <div className={styles.footer}>
         <Button type="primary" htmlType="submit" loading={isSubmitting}>
-          Lưu thông tin chuyển khoản
+          {tx('Lưu thông tin chuyển khoản', 'Save bank transfer details')}
         </Button>
         {saveError && <Alert type="error" title={saveError} showIcon />}
       </div>
@@ -123,17 +127,18 @@ function PaymentSettingsForm({ ownerId, settings }: PaymentSettingsFormProps) {
 }
 
 export default function OwnerPaymentSettings() {
+  const { language, tx } = useLanguage();
   const ownerId = useAppSelector(selectCurrentUser)?.id;
   const settings = useGetOwnerPaymentSettingsQuery(ownerId ?? skipToken);
   if (!ownerId) return null;
 
   return (
-    <Section title="Thông tin chuyển khoản">
+    <Section title={tx('Thông tin chuyển khoản', 'Bank transfer details')}>
       {settings.isError ? (
         <Alert
           type="error"
-          title={getErrorMessage(settings.error)}
-          action={<Button onClick={() => void settings.refetch()}>Thử lại</Button>}
+          title={getErrorMessage(settings.error, language)}
+          action={<Button onClick={() => void settings.refetch()}>{tx('Thử lại', 'Retry')}</Button>}
           showIcon
         />
       ) : settings.currentData === undefined ? (

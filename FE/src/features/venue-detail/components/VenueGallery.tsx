@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { LeftOutlined, RightOutlined } from '@ant-design/icons';
 import { Button, Carousel, Image, theme, type CarouselRef } from 'antd';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useMediaQuery } from '@/common/hooks/useMediaQuery';
 import { VENUE_PLACEHOLDER_IMAGE } from '@/features/owner-venues';
 import styles from './VenueGallery.module.css';
@@ -12,6 +13,7 @@ interface VenueGalleryProps {
 
 export function VenueGallery({ venueName, imageUrls }: VenueGalleryProps) {
   const { token } = theme.useToken();
+  const { tx } = useLanguage();
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const carousel = useRef<CarouselRef>(null);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -41,7 +43,11 @@ export function VenueGallery({ venueName, imageUrls }: VenueGalleryProps) {
   };
 
   return (
-    <section aria-label="Thư viện ảnh" className={styles.gallery} onKeyDown={handleKeyDown}>
+    <section
+      aria-label={tx('Thư viện ảnh', 'Photo gallery')}
+      className={styles.gallery}
+      onKeyDown={handleKeyDown}
+    >
       <div
         className={styles.frame}
         style={{ background: token.colorFillAlter, borderRadius: token.borderRadiusLG }}
@@ -60,7 +66,11 @@ export function VenueGallery({ venueName, imageUrls }: VenueGalleryProps) {
             <div key={`${src}-${index}`}>
               <Image
                 src={src}
-                alt={hasMultipleImages ? `Ảnh ${index + 1} của ${venueName}` : venueName}
+                alt={
+                  hasMultipleImages
+                    ? tx(`Ảnh ${index + 1} của ${venueName}`, `Photo ${index + 1} of ${venueName}`)
+                    : venueName
+                }
                 width={800}
                 height={380}
                 loading="lazy"
@@ -74,7 +84,7 @@ export function VenueGallery({ venueName, imageUrls }: VenueGalleryProps) {
         {hasMultipleImages && (
           <>
             <Button
-              aria-label="Ảnh trước"
+              aria-label={tx('Ảnh trước', 'Previous photo')}
               aria-disabled={atFirstImage}
               size="large"
               icon={<LeftOutlined />}
@@ -82,7 +92,7 @@ export function VenueGallery({ venueName, imageUrls }: VenueGalleryProps) {
               onClick={previous}
             />
             <Button
-              aria-label="Ảnh kế tiếp"
+              aria-label={tx('Ảnh kế tiếp', 'Next photo')}
               aria-disabled={atLastImage}
               size="large"
               icon={<RightOutlined />}
@@ -99,7 +109,7 @@ export function VenueGallery({ venueName, imageUrls }: VenueGalleryProps) {
             <button
               key={`${src}-${index}`}
               type="button"
-              aria-label={`Chọn ảnh ${index + 1}`}
+              aria-label={tx(`Chọn ảnh ${index + 1}`, `Select photo ${index + 1}`)}
               aria-pressed={index === activeImageIndex}
               className={styles.thumbnail}
               style={{ borderRadius: token.borderRadiusSM }}

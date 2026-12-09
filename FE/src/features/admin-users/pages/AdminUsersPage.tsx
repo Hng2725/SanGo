@@ -20,8 +20,10 @@ import { MoreOutlined, SearchOutlined } from '@ant-design/icons';
 import { useSearchParams } from 'react-router';
 import type { AdminUserQuery, UserDto } from '@sango/shared';
 import { getErrorMessage } from '@/common/api/errors';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { useDebounce } from '@/common/hooks/useDebounce';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
+import { getOwnerStatusLabel, getUserStatusLabel } from '@/common/i18n/labels';
 import { formatDate } from '@/common/utils/format';
 import { ConfirmAction } from '@/components/feedback/ConfirmAction';
 import { EmptyState } from '@/components/feedback/EmptyState';
@@ -48,7 +50,8 @@ function formatPhone(phone: string | null) {
   return phone?.replace(/^(0\d{3})(\d{3})(\d{3})$/, '$1 $2 $3') ?? '–';
 }
 export default function AdminUsersPage() {
-  useDocumentTitle('Người dùng');
+  const { language, tx } = useLanguage();
+  useDocumentTitle(tx('Người dùng', 'Users'));
   const { message } = App.useApp();
   const screens = Grid.useBreakpoint();
   const [params, setParams] = useSearchParams();
@@ -103,7 +106,12 @@ export default function AdminUsersPage() {
   const submitAction = async () => {
     if (!action) return;
     if (action.kind === 'reject' && note.trim().length < 3) {
-      setActionError('Vui lòng nêu lý do từ chối, ít nhất 3 ký tự.');
+      setActionError(
+        tx(
+          'Vui lòng nêu lý do từ chối, ít nhất 3 ký tự.',
+          'Please provide a rejection reason of at least 3 characters.',
+        ),
+      );
       return;
     }
     try {
@@ -122,16 +130,16 @@ export default function AdminUsersPage() {
         }).unwrap();
       message.success(
         action.kind === 'approve'
-          ? 'Đã duyệt chủ sân'
+          ? tx('Đã duyệt chủ sân', 'Venue owner approved')
           : action.kind === 'reject'
-            ? 'Đã từ chối chủ sân'
+            ? tx('Đã từ chối chủ sân', 'Venue owner rejected')
             : action.kind === 'lock'
-              ? 'Đã khóa tài khoản'
-              : 'Đã mở khóa tài khoản',
+              ? tx('Đã khóa tài khoản', 'Account locked')
+              : tx('Đã mở khóa tài khoản', 'Account unlocked'),
       );
       setAction(null);
     } catch (failure) {
-      setActionError(getErrorMessage(failure));
+      setActionError(getErrorMessage(failure, language));
     }
   };
   const actions = (user: UserDto) =>
@@ -140,19 +148,22 @@ export default function AdminUsersPage() {
       : [
           {
             key: user.status === 'LOCKED' ? 'unlock' : 'lock',
-            label: user.status === 'LOCKED' ? 'Mở khóa tài khoản' : 'Khóa tài khoản',
+            label:
+              user.status === 'LOCKED'
+                ? tx('Mở khóa tài khoản', 'Unlock account')
+                : tx('Khóa tài khoản', 'Lock account'),
             onClick: () => openAction(user.status === 'LOCKED' ? 'unlock' : 'lock', user),
           },
           ...(user.role === 'OWNER' && user.ownerStatus === 'PENDING'
             ? [
                 {
                   key: 'approve',
-                  label: 'Duyệt chủ sân',
+                  label: tx('Duyệt chủ sân', 'Approve venue owner'),
                   onClick: () => openAction('approve', user),
                 },
                 {
                   key: 'reject',
-                  label: 'Từ chối chủ sân',
+                  label: tx('Từ chối chủ sân', 'Reject venue owner'),
                   onClick: () => openAction('reject', user),
                 },
               ]
@@ -160,7 +171,7 @@ export default function AdminUsersPage() {
         ];
   const columns: TableProps<UserDto>['columns'] = [
     {
-      title: 'Người dùng',
+      title: tx('Người dùng', 'User'),
       dataIndex: 'fullName',
       render: (_, user) => (
         <div className="user-cell">
@@ -175,32 +186,26 @@ export default function AdminUsersPage() {
       ),
     },
     {
-      title: 'Vai trò',
+      title: tx('Vai trò', 'Role'),
       dataIndex: 'role',
       render: (role: UserDto['role']) => <UserRoleTag role={role} />,
     },
     {
-      title: 'Tài khoản',
+      title: tx('Tài khoản', 'Account'),
       dataIndex: 'status',
       render: (status: UserDto['status']) => (
         <StatusDot
-          label={status === 'ACTIVE' ? 'Hoạt động' : 'Đã khóa'}
+          label={getUserStatusLabel(status, language)}
           tone={status === 'ACTIVE' ? 'success' : 'error'}
         />
       ),
     },
     {
-      title: 'Duyệt chủ sân',
+      title: tx('Duyệt chủ sân', 'Owner approval'),
       render: (_, user) =>
         user.role === 'OWNER' ? (
           <StatusDot
-            label={
-              user.ownerStatus === 'PENDING'
-                ? 'Chờ duyệt'
-                : user.ownerStatus === 'APPROVED'
-                  ? 'Đã duyệt'
-                  : 'Từ chối'
-            }
+            label={getOwnerStatusLabel(user.ownerStatus, language)}
             tone={
               user.ownerStatus === 'PENDING'
                 ? 'warning'
@@ -214,36 +219,40 @@ export default function AdminUsersPage() {
         ),
     },
     {
-      title: 'Số điện thoại',
+      title: tx('Số điện thoại', 'Phone number'),
       dataIndex: 'phone',
       render: (phone: string | null) => <span className="num">{formatPhone(phone)}</span>,
     },
     {
-      title: 'Ngày tham gia',
+      title: tx('Ngày tham gia', 'Joined date'),
       dataIndex: 'createdAt',
       render: (value: string) => <span className="num">{formatDate(value)}</span>,
     },
     {
-      title: 'Thao tác',
+      title: tx('Thao tác', 'Actions'),
       render: (_, user) => (
         <div className="user-actions">
           {user.role === 'OWNER' && user.ownerStatus === 'PENDING' && (
             <>
               <Button size="small" type="primary" onClick={() => openAction('approve', user)}>
-                Duyệt
+                {tx('Duyệt', 'Approve')}
               </Button>
               <Button
                 size="small"
                 className="user-reject-button"
                 onClick={() => openAction('reject', user)}
               >
-                Từ chối
+                {tx('Từ chối', 'Reject')}
               </Button>
             </>
           )}
           {user.role !== 'ADMIN' && (
             <Dropdown trigger={['hover', 'click']} menu={{ items: actions(user) }}>
-              <Button type="text" icon={<MoreOutlined />} aria-label="Thao tác khác" />
+              <Button
+                type="text"
+                icon={<MoreOutlined />}
+                aria-label={tx('Thao tác khác', 'More actions')}
+              />
             </Dropdown>
           )}
         </div>
@@ -261,17 +270,20 @@ export default function AdminUsersPage() {
             ? counts?.pendingOwners
             : counts?.locked;
   const labels: Record<Tab, string> = {
-    all: 'Tất cả',
-    customers: 'Khách đặt sân',
-    owners: 'Chủ sân',
-    pending: 'Chờ duyệt',
-    locked: 'Đã khóa',
+    all: tx('Tất cả', 'All'),
+    customers: tx('Khách đặt sân', 'Customers'),
+    owners: tx('Chủ sân', 'Venue owners'),
+    pending: tx('Chờ duyệt', 'Pending approval'),
+    locked: tx('Đã khóa', 'Locked'),
   };
   return (
     <>
       <PageHeader
-        title="Người dùng"
-        description="Quản lý tài khoản, duyệt chủ sân mới và khóa tài khoản vi phạm."
+        title={tx('Người dùng', 'Users')}
+        description={tx(
+          'Quản lý tài khoản, duyệt chủ sân mới và khóa tài khoản vi phạm.',
+          'Manage accounts, approve new venue owners, and lock violating accounts.',
+        )}
       />
       <Tabs
         className="users-tabs"
@@ -294,7 +306,7 @@ export default function AdminUsersPage() {
           <Input
             prefix={<SearchOutlined />}
             allowClear
-            placeholder="Tìm tên, email, số điện thoại"
+            placeholder={tx('Tìm tên, email, số điện thoại', 'Search by name, email, or phone')}
             value={search}
             onChange={(event) => {
               setSearch(event.target.value);
@@ -304,15 +316,15 @@ export default function AdminUsersPage() {
         </div>
         <div className="users-toolbar-controls">
           <div className="users-sort">
-            <span>Sắp xếp:</span>
+            <span>{tx('Sắp xếp:', 'Sort by:')}</span>
             <Select
-              aria-label="Sắp xếp"
+              aria-label={tx('Sắp xếp', 'Sort by')}
               value={sort}
               onChange={(value) => updateParams({ sort: value, page: undefined })}
               options={[
-                { value: 'newest', label: 'Mới tham gia' },
-                { value: 'oldest', label: 'Cũ nhất' },
-                { value: 'name', label: 'Tên A–Z' },
+                { value: 'newest', label: tx('Mới tham gia', 'Newest') },
+                { value: 'oldest', label: tx('Cũ nhất', 'Oldest') },
+                { value: 'name', label: tx('Tên A–Z', 'Name A–Z') },
               ]}
             />
           </div>
@@ -322,8 +334,8 @@ export default function AdminUsersPage() {
         <Alert
           type="error"
           showIcon
-          message={getErrorMessage(error)}
-          action={<Button onClick={() => refetch()}>Thử lại</Button>}
+          message={getErrorMessage(error, language)}
+          action={<Button onClick={() => refetch()}>{tx('Thử lại', 'Retry')}</Button>}
         />
       ) : !data && isFetching ? (
         <Skeleton active />
@@ -331,12 +343,12 @@ export default function AdminUsersPage() {
         <EmptyState
           description={
             q
-              ? `Không có người dùng khớp với “${q}”.`
+              ? tx(`Không có người dùng khớp với “${q}”.`, `No users matching “${q}”.`)
               : activeTab === 'pending'
-                ? 'Chưa có chủ sân nào chờ duyệt.'
+                ? tx('Chưa có chủ sân nào chờ duyệt.', 'No venue owners pending approval.')
                 : activeTab === 'locked'
-                  ? 'Không có tài khoản nào bị khóa.'
-                  : 'Chưa có người dùng.'
+                  ? tx('Không có tài khoản nào bị khóa.', 'No locked accounts.')
+                  : tx('Chưa có người dùng.', 'No users yet.')
           }
           action={
             q && (
@@ -346,7 +358,7 @@ export default function AdminUsersPage() {
                   updateParams({ q: undefined });
                 }}
               >
-                Xóa tìm kiếm
+                {tx('Xóa tìm kiếm', 'Clear search')}
               </Button>
             )
           }
@@ -375,7 +387,11 @@ export default function AdminUsersPage() {
                   trigger={['hover', 'click']}
                   menu={{ items: actions(user) }}
                 >
-                  <Button type="text" icon={<MoreOutlined />} aria-label="Thao tác khác" />
+                  <Button
+                    type="text"
+                    icon={<MoreOutlined />}
+                    aria-label={tx('Thao tác khác', 'More actions')}
+                  />
                 </Dropdown>,
               ]}
             >
@@ -396,18 +412,12 @@ export default function AdminUsersPage() {
                       <UserRoleTag role={user.role} />
                     </div>
                     <StatusDot
-                      label={user.status === 'ACTIVE' ? 'Hoạt động' : 'Đã khóa'}
+                      label={getUserStatusLabel(user.status, language)}
                       tone={user.status === 'ACTIVE' ? 'success' : 'error'}
                     />
                     {user.role === 'OWNER' && (
                       <StatusDot
-                        label={
-                          user.ownerStatus === 'PENDING'
-                            ? 'Chờ duyệt'
-                            : user.ownerStatus === 'APPROVED'
-                              ? 'Đã duyệt'
-                              : 'Từ chối'
-                        }
+                        label={getOwnerStatusLabel(user.ownerStatus, language)}
                         tone={
                           user.ownerStatus === 'PENDING'
                             ? 'warning'
@@ -427,8 +437,10 @@ export default function AdminUsersPage() {
       {data && data.total > 0 && (
         <div className="users-pagination">
           <Typography.Text type="secondary">
-            Hiển thị {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, data.total)} trong{' '}
-            {data.total} người dùng
+            {tx(
+              `Hiển thị ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, data.total)} trong ${data.total} người dùng`,
+              `Showing ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, data.total)} of ${data.total} users`,
+            )}
           </Typography.Text>
           <Pagination
             current={page}
@@ -445,15 +457,18 @@ export default function AdminUsersPage() {
       )}
       <ConfirmAction
         open={!!action}
-        title={`${action?.kind === 'approve' ? 'Duyệt chủ sân' : action?.kind === 'reject' ? 'Từ chối chủ sân' : action?.kind === 'lock' ? 'Khóa tài khoản' : 'Mở khóa tài khoản'} ${action?.user.fullName ?? ''}?`}
+        title={tx(
+          `${action?.kind === 'approve' ? 'Duyệt chủ sân' : action?.kind === 'reject' ? 'Từ chối chủ sân' : action?.kind === 'lock' ? 'Khóa tài khoản' : 'Mở khóa tài khoản'} ${action?.user.fullName ?? ''}?`,
+          `${action?.kind === 'approve' ? 'Approve venue owner' : action?.kind === 'reject' ? 'Reject venue owner' : action?.kind === 'lock' ? 'Lock account' : 'Unlock account'} ${action?.user.fullName ?? ''}?`,
+        )}
         confirmText={
           action?.kind === 'approve'
-            ? 'Duyệt chủ sân'
+            ? tx('Duyệt chủ sân', 'Approve venue owner')
             : action?.kind === 'reject'
-              ? 'Từ chối'
+              ? tx('Từ chối', 'Reject')
               : action?.kind === 'lock'
-                ? 'Khóa tài khoản'
-                : 'Mở khóa'
+                ? tx('Khóa tài khoản', 'Lock account')
+                : tx('Mở khóa', 'Unlock')
         }
         danger={action?.kind === 'reject' || action?.kind === 'lock'}
         loading={statusState.isLoading || approveState.isLoading}
@@ -463,13 +478,13 @@ export default function AdminUsersPage() {
         <p>{action?.user.email}</p>
         {action?.kind === 'reject' && (
           <Input.TextArea
-            aria-label="Lý do từ chối"
+            aria-label={tx('Lý do từ chối', 'Rejection reason')}
             value={note}
             onChange={(event) => setNote(event.target.value)}
             rows={3}
             maxLength={300}
             showCount
-            placeholder="Lý do từ chối"
+            placeholder={tx('Lý do từ chối', 'Rejection reason')}
           />
         )}
         {actionError && <Alert type="error" message={actionError} />}

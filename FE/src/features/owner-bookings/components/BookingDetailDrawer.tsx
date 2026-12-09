@@ -2,6 +2,7 @@ import { Alert, App, Button, Drawer, Input, Modal, Skeleton } from 'antd';
 import { useState } from 'react';
 import { formatMinute, rejectBookingSchema, toVnParts, type BookingDetailDto } from '@sango/shared';
 import { getErrorMessage } from '@/common/api/errors';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { formatCurrency, formatDate, formatDateTime } from '@/common/utils/format';
 import { BookingStatusBadge } from '@/features/my-bookings';
 import { PaymentStatusBadge } from '@/features/booking';
@@ -20,9 +21,10 @@ interface BookingDetailDrawerProps {
 }
 
 export function BookingDetailDrawer({ bookingId, onClose }: BookingDetailDrawerProps) {
+  const { tx } = useLanguage();
   return (
     <Drawer
-      title="Chi tiết đơn"
+      title={tx('Chi tiết đơn', 'Booking details')}
       size="min(520px, 100vw)"
       classNames={{ body: styles.drawerBody }}
       open={Boolean(bookingId)}
@@ -34,6 +36,7 @@ export function BookingDetailDrawer({ bookingId, onClose }: BookingDetailDrawerP
 }
 
 function BookingSummary({ detail }: { detail: BookingDetailDto }) {
+  const { tx } = useLanguage();
   const { startAt, endAt } = detail;
   const start = toVnParts(new Date(startAt));
   const end = toVnParts(new Date(endAt));
@@ -43,24 +46,24 @@ function BookingSummary({ detail }: { detail: BookingDetailDto }) {
     <>
       <dl className={`${styles.panel} ${styles.overview}`}>
         <div>
-          <dt>Mã đơn</dt>
+          <dt>{tx('Mã đơn', 'Booking code')}</dt>
           <dd className={styles.code}>{detail.code}</dd>
         </div>
         <div>
-          <dt>Trạng thái</dt>
+          <dt>{tx('Trạng thái', 'Status')}</dt>
           <dd><BookingStatusBadge status={detail.status} /></dd>
         </div>
       </dl>
 
-      <section className={styles.panel} aria-label="Lịch đặt sân">
-        <h3>Lịch đặt sân</h3>
+      <section className={styles.panel} aria-label={tx('Lịch đặt sân', 'Booking schedule')}>
+        <h3>{tx('Lịch đặt sân', 'Booking schedule')}</h3>
         <dl className={styles.fields}>
-          <div><dt>Cụm sân</dt><dd>{detail.venue.name}</dd></div>
-          <div><dt>Sân</dt><dd>{detail.court.name}</dd></div>
+          <div><dt>{tx('Cụm sân', 'Venue')}</dt><dd>{detail.venue.name}</dd></div>
+          <div><dt>{tx('Sân', 'Court')}</dt><dd>{detail.court.name}</dd></div>
         </dl>
         <dl className={`${styles.fields} ${styles.highlights}`}>
           <div>
-            <dt>Thời gian</dt>
+            <dt>{tx('Thời gian', 'Time')}</dt>
             <dd className={styles.bookingTimes}>
               {sameDay ? (
                 <>
@@ -73,14 +76,14 @@ function BookingSummary({ detail }: { detail: BookingDetailDto }) {
                 </>
               ) : (
                 <>
-                  <span>Từ <time dateTime={startAt}>{formatDateTime(startAt)}</time></span>
-                  <span>Đến <time dateTime={endAt}>{formatDateTime(endAt)}</time></span>
+                  <span>{tx('Từ', 'From')} <time dateTime={startAt}>{formatDateTime(startAt)}</time></span>
+                  <span>{tx('Đến', 'To')} <time dateTime={endAt}>{formatDateTime(endAt)}</time></span>
                 </>
               )}
             </dd>
           </div>
           <div className={styles.total}>
-            <dt>Tổng tiền</dt>
+            <dt>{tx('Tổng tiền', 'Total')}</dt>
             <dd>{formatCurrency(detail.totalPrice)}</dd>
           </div>
         </dl>
@@ -92,23 +95,23 @@ function BookingSummary({ detail }: { detail: BookingDetailDto }) {
         )}
       </section>
 
-      <section className={styles.panel} aria-label="Khách đặt sân">
-        <h3>Khách đặt sân</h3>
+      <section className={styles.panel} aria-label={tx('Khách đặt sân', 'Customer')}>
+        <h3>{tx('Khách đặt sân', 'Customer')}</h3>
         <dl className={styles.fields}>
-          <div><dt>Họ và tên</dt><dd>{detail.customer.fullName}</dd></div>
+          <div><dt>{tx('Họ và tên', 'Full name')}</dt><dd>{detail.customer.fullName}</dd></div>
           <div>
-            <dt>Số điện thoại</dt>
+            <dt>{tx('Số điện thoại', 'Phone number')}</dt>
             <dd><a href={`tel:${detail.contactPhone}`}>{detail.contactPhone}</a></dd>
           </div>
         </dl>
       </section>
 
       {(detail.note || detail.cancelReason || detail.rejectReason) && (
-        <section className={styles.panel} aria-label="Ghi chú và lý do">
+        <section className={styles.panel} aria-label={tx('Ghi chú và lý do', 'Notes and reasons')}>
           <dl className={styles.notes}>
-            {detail.note && <div><dt>Ghi chú</dt><dd>{detail.note}</dd></div>}
-            {detail.cancelReason && <div><dt>Lý do hủy</dt><dd>{detail.cancelReason}</dd></div>}
-            {detail.rejectReason && <div><dt>Lý do từ chối</dt><dd>{detail.rejectReason}</dd></div>}
+            {detail.note && <div><dt>{tx('Ghi chú', 'Note')}</dt><dd>{detail.note}</dd></div>}
+            {detail.cancelReason && <div><dt>{tx('Lý do hủy', 'Cancellation reason')}</dt><dd>{detail.cancelReason}</dd></div>}
+            {detail.rejectReason && <div><dt>{tx('Lý do từ chối', 'Rejection reason')}</dt><dd>{detail.rejectReason}</dd></div>}
           </dl>
         </section>
       )}
@@ -118,6 +121,7 @@ function BookingSummary({ detail }: { detail: BookingDetailDto }) {
 
 function BookingDetails({ bookingId }: { bookingId: string }) {
   const { message } = App.useApp();
+  const { language, tx } = useLanguage();
   const result = useGetOwnerBookingQuery(bookingId, { refetchOnMountOrArgChange: true });
   const [confirm, confirmState] = useConfirmBookingMutation();
   const [reject, rejectState] = useRejectBookingMutation();
@@ -139,18 +143,31 @@ function BookingDetails({ bookingId }: { bookingId: string }) {
       message.success(success);
       setRejectOpen(false);
     } catch (cause) {
-      setError(getErrorMessage(cause));
+      setError(getErrorMessage(cause, language));
     }
   };
   const submitReject = () => {
     const parsed = rejectBookingSchema.safeParse({ reason });
-    if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Vui lòng nhập lý do từ chối'); return; }
-    void act(() => reject({ id: bookingId, input: parsed.data }).unwrap(), 'Đã từ chối đơn');
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      const enMessage =
+        issue?.code === 'too_big'
+          ? 'Rejection reason must be at most 300 characters'
+          : issue?.code === 'too_small'
+            ? 'Rejection reason must be at least 3 characters'
+            : 'Please enter a rejection reason';
+      setError(language === 'en' ? enMessage : (issue?.message ?? 'Vui lòng nhập lý do từ chối'));
+      return;
+    }
+    void act(
+      () => reject({ id: bookingId, input: parsed.data }).unwrap(),
+      tx('Đã từ chối đơn', 'Booking rejected'),
+    );
   };
   return (
     <div className={styles.content}>
       {result.isLoading && <Skeleton active />}
-      {result.isError && <Alert type="error" title={getErrorMessage(result.error)} />}
+      {result.isError && <Alert type="error" title={getErrorMessage(result.error, language)} />}
       {error && !rejectOpen && <Alert type="error" title={error} />}
       {detail && <BookingSummary detail={detail} />}
       {(canConfirm || canReject || canComplete) && (
@@ -160,9 +177,9 @@ function BookingDetails({ bookingId }: { bookingId: string }) {
               type="primary"
               loading={confirmState.isLoading}
               disabled={busy}
-              onClick={() => void act(() => confirm(bookingId).unwrap(), 'Đã xác nhận đơn')}
+              onClick={() => void act(() => confirm(bookingId).unwrap(), tx('Đã xác nhận đơn', 'Booking confirmed'))}
             >
-              Xác nhận
+              {tx('Xác nhận', 'Confirm')}
             </Button>
           )}
           {canReject && (
@@ -171,32 +188,51 @@ function BookingDetails({ bookingId }: { bookingId: string }) {
               disabled={busy}
               onClick={() => { setReason(''); setError(null); setRejectOpen(true); }}
             >
-              Từ chối
+              {tx('Từ chối', 'Reject')}
             </Button>
           )}
           {canComplete && (
             <Button
               loading={completeState.isLoading}
               disabled={busy}
-              onClick={() => void act(() => complete(bookingId).unwrap(), 'Đã hoàn thành đơn')}
+              onClick={() => void act(() => complete(bookingId).unwrap(), tx('Đã hoàn thành đơn', 'Booking completed'))}
             >
-              Hoàn thành
+              {tx('Hoàn thành', 'Complete')}
             </Button>
           )}
           {seriesId && canConfirm && (
             <Button
               loading={seriesState.isLoading}
               disabled={busy}
-              onClick={() => void act(() => confirmSeries(seriesId).unwrap(), 'Đã xác nhận các đơn còn chờ trong chuỗi')}
+              onClick={() =>
+                void act(
+                  () => confirmSeries(seriesId).unwrap(),
+                  tx('Đã xác nhận các đơn còn chờ trong chuỗi', 'Confirmed pending bookings in the series'),
+                )
+              }
             >
-              Xác nhận cả chuỗi
+              {tx('Xác nhận cả chuỗi', 'Confirm entire series')}
             </Button>
           )}
         </div>
       )}
-      <Modal title="Từ chối đơn" open={rejectOpen} okText="Xác nhận từ chối" cancelText="Đóng" confirmLoading={rejectState.isLoading} onCancel={() => setRejectOpen(false)} onOk={submitReject}>
+      <Modal
+        title={tx('Từ chối đơn', 'Reject booking')}
+        open={rejectOpen}
+        okText={tx('Xác nhận từ chối', 'Confirm rejection')}
+        cancelText={tx('Đóng', 'Close')}
+        confirmLoading={rejectState.isLoading}
+        onCancel={() => setRejectOpen(false)}
+        onOk={submitReject}
+      >
         {error && <Alert type="error" title={error} />}
-        <Input.TextArea aria-label="Lý do từ chối" value={reason} onChange={(event) => setReason(event.target.value)} maxLength={300} showCount />
+        <Input.TextArea
+          aria-label={tx('Lý do từ chối', 'Rejection reason')}
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          maxLength={300}
+          showCount
+        />
       </Modal>
     </div>
   );

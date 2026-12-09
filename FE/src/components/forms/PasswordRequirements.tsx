@@ -1,4 +1,5 @@
 import { CheckCircleOutlined, MinusCircleOutlined } from '@ant-design/icons';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 
 interface PasswordRequirementsProps {
   password?: string;
@@ -6,13 +7,14 @@ interface PasswordRequirementsProps {
 }
 
 export function PasswordRequirements({ password = '', className }: PasswordRequirementsProps) {
+  const { tx } = useLanguage();
   const hints = [
-    { label: 'Ít nhất 8 ký tự', valid: password.length >= 8 },
+    { label: tx('Ít nhất 8 ký tự', 'At least 8 characters'), valid: password.length >= 8 },
     {
-      label: 'Chữ hoa và chữ thường',
+      label: tx('Chữ hoa và chữ thường', 'Uppercase and lowercase letters'),
       valid: /[A-Z]/.test(password) && /[a-z]/.test(password),
     },
-    { label: 'Có chữ số', valid: /\d/.test(password) },
+    { label: tx('Có chữ số', 'Includes a number'), valid: /\d/.test(password) },
   ];
 
   return (

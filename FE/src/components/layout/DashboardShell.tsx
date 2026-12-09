@@ -26,7 +26,7 @@ export function DashboardShell({ title, rootLabel, items, actions, children }: D
   const screens = Grid.useBreakpoint();
   const location = useLocation();
   const navigate = useNavigate();
-  const { t } = useLanguage();
+  const { t, tx } = useLanguage();
   const selected =
     items
       .filter(({ href }) => location.pathname === href || location.pathname.startsWith(`${href}/`))
@@ -62,7 +62,7 @@ export function DashboardShell({ title, rootLabel, items, actions, children }: D
     <Layout className="dashboard-shell">
       {screens.lg ? (
         <Layout.Sider
-          aria-label="Thanh điều hướng"
+          aria-label={tx('Thanh điều hướng', 'Navigation bar')}
           width={240}
           collapsedWidth={72}
           collapsed={collapsed}
@@ -90,16 +90,16 @@ export function DashboardShell({ title, rootLabel, items, actions, children }: D
                 <circle cx="120" cy="75" r="22" />
               </svg>
             )}
-            <Tooltip title={collapsed ? 'Mở rộng menu' : undefined} placement="right">
+            <Tooltip title={collapsed ? tx('Mở rộng menu', 'Expand menu') : undefined} placement="right">
               <Button
                 type="text"
                 block
                 icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
                 onClick={() => setCollapsed(!collapsed)}
-                aria-label={collapsed ? 'Mở rộng menu' : 'Thu gọn menu'}
+                aria-label={collapsed ? tx('Mở rộng menu', 'Expand menu') : tx('Thu gọn menu', 'Collapse menu')}
                 aria-expanded={!collapsed}
               >
-                {!collapsed && 'Thu gọn menu'}
+                {!collapsed && tx('Thu gọn menu', 'Collapse menu')}
               </Button>
             </Tooltip>
           </div>

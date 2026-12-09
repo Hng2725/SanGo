@@ -12,7 +12,7 @@ import { selectCurrentUser } from '@/features/auth/model/authSlice';
 
 export default function MainLayout({ children }: { children?: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const { t, language, setLanguage } = useLanguage();
+  const { t, tx, language, setLanguage } = useLanguage();
   const { mode, setMode } = useTheme();
   const user = useAppSelector(selectCurrentUser);
   const signOut = useSignOut();
@@ -20,8 +20,8 @@ export default function MainLayout({ children }: { children?: ReactNode }) {
   const closeMenu = () => setMenuOpen(false);
   const logout = () => {
     closeMenu();
+    message.success(tx('Đã đăng xuất', 'Signed out'));
     signOut();
-    message.success('Đã đăng xuất');
   };
   const accountPath =
     user?.role === 'ADMIN' ? '/admin' : user?.role === 'OWNER' ? '/owner' : '/me/bookings';

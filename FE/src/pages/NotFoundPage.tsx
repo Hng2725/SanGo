@@ -1,21 +1,26 @@
 import { Button } from 'antd';
 import { Link } from 'react-router';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { ErrorState } from '@/components/feedback/ErrorState';
 
 export default function NotFoundPage() {
-  useDocumentTitle('Không tìm thấy trang');
+  const { tx } = useLanguage();
+  useDocumentTitle(tx('Không tìm thấy trang', 'Page not found'));
   return (
     <ErrorState
-      title="Không tìm thấy trang"
-      description="Đường dẫn có thể đã đổi hoặc không còn tồn tại."
+      title={tx('Không tìm thấy trang', 'Page not found')}
+      description={tx(
+        'Đường dẫn có thể đã đổi hoặc không còn tồn tại.',
+        'The link may have changed or no longer exists.',
+      )}
       actions={
         <>
           <Link to="/" viewTransition>
-            <Button type="primary">Về trang chủ</Button>
+            <Button type="primary">{tx('Về trang chủ', 'Back to home')}</Button>
           </Link>
           <Link to="/venues" viewTransition>
-            <Button>Tìm sân</Button>
+            <Button>{tx('Tìm sân', 'Find courts')}</Button>
           </Link>
         </>
       }

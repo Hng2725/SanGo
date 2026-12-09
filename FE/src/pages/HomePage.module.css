@@ -15,31 +15,35 @@
 
 .intro {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 272px;
+  grid-template-columns: minmax(0, 1fr) 280px;
   align-items: center;
   gap: 32px;
 }
 
 .copy h1 {
+  margin: 0;
   color: var(--sg-ink);
   font:
-    700 36px/40px 'Barlow Condensed',
+    700 44px/48px 'Barlow Condensed',
+    'Be Vietnam Pro',
     sans-serif;
+  letter-spacing: 0.005em;
 }
 
 .copy p {
-  margin: 16px 0 0;
-  max-width: 48ch;
+  margin: 12px 0 0;
+  max-width: 52ch;
   color: var(--sg-stone);
+  line-height: 1.6;
 }
 
 .summary {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  padding: 24px 16px;
+  padding: 20px 8px;
   border-radius: 12px;
   background: var(--sg-night);
-  color: white;
+  color: var(--sg-elevated);
 }
 
 .summary > div {
@@ -47,29 +51,43 @@
   flex-direction: column;
   gap: 4px;
   padding: 0 16px;
+  min-width: 0;
 }
 
 .summary > div + div {
-  border-left: 1px solid rgb(255 255 255 / 20%);
+  border-left: 1px solid color-mix(in srgb, var(--sg-lime) 24%, transparent);
 }
 
 .summary strong {
+  color: var(--sg-lime);
   font:
     600 46px/52px 'Barlow Condensed',
+    'Be Vietnam Pro',
     sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
-.summary span {
-  color: rgb(255 255 255 / 78%);
-  font-size: 12px;
-  white-space: nowrap;
+.summaryPending {
+  display: block;
+  width: 48px;
+  height: 44px;
+  margin-block: 4px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--sg-lime) 20%, transparent);
+}
+
+.summary span:not(.summaryPending) {
+  color: color-mix(in srgb, var(--sg-surface) 84%, transparent);
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .benefits {
   display: flex;
   flex-wrap: wrap;
   gap: 12px 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--sg-line);
   color: var(--sg-stone);
   font-size: 13px;
 }
@@ -80,6 +98,10 @@
   gap: 8px;
 }
 
+.benefits :global(.anticon) {
+  color: var(--sg-primary);
+}
+
 .section {
   min-width: 0;
 }
@@ -87,7 +109,7 @@
 .sectionHeading {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: 16px;
   margin-bottom: 16px;
 }
@@ -107,10 +129,26 @@
 }
 
 .sectionHeading > a {
+  display: inline-flex;
+  align-items: center;
   flex-shrink: 0;
+  min-height: 40px;
+  padding: 0 8px;
+  margin-inline-end: -8px;
   color: var(--sg-primary);
   font-size: 13px;
   font-weight: 500;
+  border-radius: 8px;
+  touch-action: manipulation;
+}
+
+.sectionHeading > a:hover {
+  text-decoration: underline;
+}
+
+.sectionHeading > a:focus-visible {
+  outline: 2px solid var(--sg-primary);
+  outline-offset: 2px;
 }
 
 .venueGrid {
@@ -119,23 +157,11 @@
   gap: 24px;
 }
 
-.empty,
-.skeletonCard {
+.empty {
   padding: 24px;
   border: 1px solid var(--sg-line);
   border-radius: 12px;
   background: var(--sg-surface);
-}
-
-.skeletonCard {
-  display: grid;
-  gap: 16px;
-}
-
-.skeletonImage {
-  width: 100% !important;
-  height: auto !important;
-  aspect-ratio: 16 / 10;
 }
 
 @media (max-width: 991px) {
@@ -143,11 +169,11 @@
     padding: 24px;
   }
   .intro {
-    grid-template-columns: minmax(0, 1fr) 240px;
+    grid-template-columns: minmax(0, 1fr) 264px;
     gap: 24px;
   }
-  .summary {
-    padding: 20px 8px;
+  .summary > div {
+    padding: 0 12px;
   }
   .venueGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -159,6 +185,10 @@
   .hero {
     padding: 24px 16px;
   }
+  .copy h1 {
+    font-size: 36px;
+    line-height: 40px;
+  }
   .intro {
     grid-template-columns: 1fr;
   }
@@ -168,6 +198,9 @@
   .summary strong {
     font-size: 36px;
     line-height: 42px;
+  }
+  .summaryPending {
+    height: 34px;
   }
   .benefits {
     gap: 12px 16px;
@@ -183,15 +216,15 @@
   }
   .summary {
     max-width: none;
-    padding: 12px 8px;
+    padding: 16px 8px;
   }
   .summary > div {
-    flex-direction: row;
-    align-items: baseline;
-    gap: 8px;
+    align-items: flex-start;
+    text-align: left;
     padding: 0 12px;
   }
   .sectionHeading {
+    align-items: flex-start;
     gap: 12px;
   }
   .sectionHeading p {

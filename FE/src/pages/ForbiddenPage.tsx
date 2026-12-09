@@ -1,22 +1,29 @@
 import { Button } from 'antd';
 import { Link } from 'react-router';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { useSignOut } from '@/features/auth/hooks/useSignOut';
 
 export default function ForbiddenPage() {
-  useDocumentTitle('Không có quyền');
+  const { tx } = useLanguage();
+  useDocumentTitle(tx('Không có quyền', 'Access denied'));
   const switchAccount = useSignOut('/login');
   return (
     <ErrorState
-      title="Bạn không có quyền xem trang này"
-      description="Trang này dành cho vai trò khác. Đăng nhập bằng tài khoản phù hợp để tiếp tục."
+      title={tx('Bạn không có quyền xem trang này', 'You do not have permission to view this page')}
+      description={tx(
+        'Trang này dành cho vai trò khác. Đăng nhập bằng tài khoản phù hợp để tiếp tục.',
+        'This page is intended for another role. Sign in with an authorized account to continue.',
+      )}
       actions={
         <>
           <Link to="/" viewTransition>
-            <Button type="primary">Về trang chủ</Button>
+            <Button type="primary">{tx('Về trang chủ', 'Back to home')}</Button>
           </Link>
-          <Button onClick={switchAccount}>Đăng nhập tài khoản khác</Button>
+          <Button onClick={switchAccount}>
+            {tx('Đăng nhập tài khoản khác', 'Sign in with another account')}
+          </Button>
         </>
       }
     />

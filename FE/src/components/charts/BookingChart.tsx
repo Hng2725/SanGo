@@ -1,13 +1,16 @@
 import dayjs from 'dayjs';
 import { Fragment, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
+import { useLanguage } from '@/common/contexts/LanguageContext';
+import { getWeekdayLabel } from '@/common/i18n/labels';
 
 interface BookingChartProps {
   days: readonly { date: string; bookings: number }[];
   label?: string;
 }
-const weekDays = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
-export function BookingChart({ days, label = 'Lượt đặt trong 7 ngày qua' }: BookingChartProps) {
+export function BookingChart({ days, label }: BookingChartProps) {
+  const { language, tx } = useLanguage();
+  const resolvedLabel = label ?? tx('Lượt đặt trong 7 ngày qua', 'Bookings in the last 7 days');
   const chartRef = useRef<HTMLDivElement>(null);
   const [pointer, setPointer] = useState<{ date: string; x: number; y: number } | null>(null);
   const tooltipId = useId();
@@ -39,7 +42,7 @@ export function BookingChart({ days, label = 'Lượt đặt trong 7 ngày qua' 
       ref={chartRef}
       className="booking-chart"
       role="group"
-      aria-label={label}
+      aria-label={resolvedLabel}
       onMouseLeave={() => setPointer(null)}
     >
       {days.map((day, index) => {
@@ -49,13 +52,18 @@ export function BookingChart({ days, label = 'Lượt đặt trong 7 ngày qua' 
           ? ` (${Math.round(Math.abs(delta / previous.bookings) * 100)}%)`
           : '';
         const comparison = !previous
-          ? 'Chưa có dữ liệu ngày trước'
+          ? tx('Chưa có dữ liệu ngày trước', 'No prior day data')
           : delta === 0
-            ? 'Không đổi so với ngày trước'
-            : `${delta > 0 ? 'Tăng' : 'Giảm'} ${Math.abs(delta)} lượt${percentage} so với ngày trước`;
+            ? tx('Không đổi so với ngày trước', 'No change from previous day')
+            : tx(
+                `${delta > 0 ? 'Tăng' : 'Giảm'} ${Math.abs(delta)} lượt${percentage} so với ngày trước`,
+                `${delta > 0 ? 'Up' : 'Down'} ${Math.abs(delta)}${percentage} from previous day`,
+              );
         const date = dayjs(day.date).format('DD/MM/YYYY');
         const today = index === days.length - 1;
-        const label = today ? 'Hôm nay' : weekDays[new Date(`${day.date}T00:00:00Z`).getUTCDay()];
+        const dayLabel = today
+          ? tx('Hôm nay', 'Today')
+          : getWeekdayLabel(new Date(`${day.date}T00:00:00Z`).getUTCDay(), language, 'short');
         return (
           <Fragment key={day.date}>
             <div className={`booking-chart-item ${today ? 'booking-chart-today' : ''}`}>
@@ -63,7 +71,10 @@ export function BookingChart({ days, label = 'Lượt đặt trong 7 ngày qua' 
                 className="booking-chart-bar"
                 style={{ height: `${Math.max(4, (day.bookings / max) * 100)}%` }}
                 role="img"
-                aria-label={`${date}: ${day.bookings} lượt đặt`}
+                aria-label={tx(
+                  `${date}: ${day.bookings} lượt đặt`,
+                  `${date}: ${day.bookings} bookings`,
+                )}
                 aria-describedby={pointer?.date === day.date ? tooltipId : undefined}
                 tabIndex={0}
                 onMouseEnter={(event) => followPointer(event, day.date)}
@@ -89,7 +100,7 @@ export function BookingChart({ days, label = 'Lượt đặt trong 7 ngày qua' 
               >
                 <b>{day.bookings}</b>
               </div>
-              <small>{label}</small>
+              <small>{dayLabel}</small>
             </div>
             {pointer?.date === day.date && (
               <div
@@ -103,9 +114,14 @@ export function BookingChart({ days, label = 'Lượt đặt trong 7 ngày qua' 
               >
                 <div className="booking-chart-detail">
                   <span>
-                    {label}, {date}
+                    {dayLabel}, {date}
                   </span>
-                  <strong>{day.bookings.toLocaleString('vi-VN')} lượt đặt</strong>
+                  <strong>
+                    {tx(
+                      `${day.bookings.toLocaleString('vi-VN')} lượt đặt`,
+                      `${day.bookings.toLocaleString('en-US')} bookings`,
+                    )}
+                  </strong>
                   <small>{comparison}</small>
                 </div>
               </div>

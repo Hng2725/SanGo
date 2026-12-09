@@ -1,5 +1,6 @@
 import { StarFilled, StarOutlined } from '@ant-design/icons';
 import { Space } from 'antd';
+import { useLanguage } from '@/common/contexts/LanguageContext';
 
 interface RatingStarsProps {
   value: number;
@@ -8,15 +9,17 @@ interface RatingStarsProps {
   label?: string;
 }
 
-export function RatingStars({ value, onChange, readOnly = false, label = 'Số sao' }: RatingStarsProps) {
-  return <div className="rating-stars" role="radiogroup" aria-label={label}>
+export function RatingStars({ value, onChange, readOnly = false, label }: RatingStarsProps) {
+  const { tx } = useLanguage();
+  const groupLabel = label ?? tx('Số sao', 'Star rating');
+  return <div className="rating-stars" role="radiogroup" aria-label={groupLabel}>
     <Space size={2}>
       {[1, 2, 3, 4, 5].map((star) => (
         <button
           key={star}
           type="button"
           role="radio"
-          aria-label={`${star} sao`}
+          aria-label={tx(`${star} sao`, `${star} ${star === 1 ? 'star' : 'stars'}`)}
           aria-checked={value === star}
           disabled={readOnly}
           onClick={() => onChange?.(star)}

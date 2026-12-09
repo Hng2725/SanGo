@@ -14,6 +14,7 @@ import {
 import { useForm, useWatch, type Resolver } from 'react-hook-form';
 import { z } from 'zod';
 import { getErrorCode, getErrorMessage } from '@/common/api/errors';
+import { useLanguage, type Language } from '@/common/contexts/LanguageContext';
 import { useDocumentTitle } from '@/common/hooks/useDocumentTitle';
 import { useMediaQuery } from '@/common/hooks/useMediaQuery';
 import { RHFInput, RHFTextArea } from '@/components/forms/RHFFields';
@@ -27,10 +28,27 @@ import {
 } from '../api/recurringApi';
 import { formatCurrency, formatDate } from '@/common/utils/format';
 
-const conflictLabels: Record<RecurringConflictReason, string> = { BOOKED: 'Đã có người đặt hoặc giữ chỗ', MAINTENANCE: 'Sân đang bảo trì', CLOSED: 'Ngoài giờ mở cửa', PAST: 'Đã qua giờ chơi' };
+const conflictLabelsVi: Record<RecurringConflictReason, string> = {
+  BOOKED: 'Đã có người đặt hoặc giữ chỗ',
+  MAINTENANCE: 'Sân đang bảo trì',
+  CLOSED: 'Ngoài giờ mở cửa',
+  PAST: 'Đã qua giờ chơi',
+};
+
+const conflictLabelsEn: Record<RecurringConflictReason, string> = {
+  BOOKED: 'Already booked or held',
+  MAINTENANCE: 'Court under maintenance',
+  CLOSED: 'Outside opening hours',
+  PAST: 'Time slot has passed',
+};
+
+function getConflictLabel(reason: RecurringConflictReason, language: Language): string {
+  return language === 'en' ? conflictLabelsEn[reason] : conflictLabelsVi[reason];
+}
 
 export default function NewRecurringPage() {
   const { message } = App.useApp();
+  const { language, tx } = useLanguage();
   const mobile = useMediaQuery('(max-width: 991px)');
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -38,7 +56,11 @@ export default function NewRecurringPage() {
   const [confirmationError, setConfirmationError] = useState<{ message: string; blocked: boolean }>();
   const finalizingRef = useRef(false);
   const paymentRequested = params.get('step') === 'payment';
-  useDocumentTitle(paymentRequested && review ? 'Thanh toán chuyển khoản' : 'Đặt cố định hàng tuần');
+  useDocumentTitle(
+    paymentRequested && review
+      ? tx('Thanh toán chuyển khoản', 'Bank transfer payment')
+      : tx('Đặt cố định hàng tuần', 'Weekly recurring booking'),
+  );
   const form = useForm<z.input<typeof createRecurringSchema>>({ resolver: zodResolver(createRecurringSchema) as Resolver<z.input<typeof createRecurringSchema>>, defaultValues: { courtId: params.get('courtId') ?? '', firstDate: params.get('date') ?? '', startMinute: Number(params.get('startMinute') ?? 0), slotCount: Number(params.get('slotCount') ?? 1), weeks: 2, contactPhone: '', note: '', skipConflicts: false } });
   const [preview, previewState] = usePreviewRecurringMutation();
   const [getPayment, paymentState] = useGetRecurringPaymentMutation();
@@ -88,12 +110,12 @@ export default function NewRecurringPage() {
         expectedDates: review.payment.availableDates,
         paymentCode: review.payment.vietQr?.code,
       }).unwrap();
-      void message.success('Đã tạo lịch cố định');
+      void message.success(tx('Đã tạo lịch cố định', 'Recurring booking created'));
       navigate('/me/recurring', { replace: true });
     } catch (error) {
       const code = getErrorCode(error);
       setConfirmationError({
-        message: getErrorMessage(error),
+        message: getErrorMessage(error, language),
         blocked:
           code === 'SLOT_ALREADY_BOOKED' || code === 'SLOT_UNAVAILABLE' || code === 'CONFLICT',
       });
@@ -112,22 +134,36 @@ export default function NewRecurringPage() {
         summary={
           <>
             <Typography.Paragraph>
-              <strong>{payment.availableDates.length} buổi đặt cố định</strong>
+              <strong>
+                {tx(
+                  `${payment.availableDates.length} buổi đặt cố định`,
+                  `${payment.availableDates.length} recurring sessions`,
+                )}
+              </strong>
               {' · '}{payment.availableDates.map(formatDate).join(', ')}
             </Typography.Paragraph>
             {payment.skippedDates.length > 0 && (
               <Typography.Paragraph type="secondary">
-                Bỏ qua các ngày {payment.skippedDates.map(formatDate).join(', ')}.
+                {tx(
+                  `Bỏ qua các ngày ${payment.skippedDates.map(formatDate).join(', ')}.`,
+                  `Skipped dates: ${payment.skippedDates.map(formatDate).join(', ')}.`,
+                )}
               </Typography.Paragraph>
             )}
             <Typography.Paragraph type="secondary">
               {payment.vietQr?.automatic
-                ? 'SanGo sẽ kiểm tra lại các khung giờ khi xác nhận thanh toán.'
-                : 'Các khung giờ sẽ được kiểm tra lại khi bạn gửi lịch đặt.'}
+                ? tx(
+                    'SanGo sẽ kiểm tra lại các khung giờ khi xác nhận thanh toán.',
+                    'SanGo will re-check availability when payment is confirmed.',
+                  )
+                : tx(
+                    'Các khung giờ sẽ được kiểm tra lại khi bạn gửi lịch đặt.',
+                    'Time slots will be re-verified when you submit your recurring booking.',
+                  )}
             </Typography.Paragraph>
           </>
         }
-        sendWithoutTransferLabel="Gửi lịch đặt cố định"
+        sendWithoutTransferLabel={tx('Gửi lịch đặt cố định', 'Submit recurring booking')}
         payment={payment}
         error={confirmationError?.message}
         blocked={Boolean(confirmationError?.blocked)}
@@ -144,40 +180,108 @@ export default function NewRecurringPage() {
   }
 
   const selection = recurringPreviewSchema.safeParse({ courtId, firstDate, startMinute, slotCount, weeks });
-  const availabilityLabel = (item: RecurringPreviewItemDto) => item.available ? 'Còn trống' : conflictLabels[item.reason ?? 'CLOSED'];
+  const availabilityLabel = (item: RecurringPreviewItemDto) =>
+    item.available ? tx('Còn trống', 'Available') : getConflictLabel(item.reason ?? 'CLOSED', language);
   return (
     <div style={{ width: '100%', maxWidth: 720, margin: '0 auto' }}>
-      <PageHeader title="Đặt cố định hàng tuần" description="Xem trước lịch và giá từng tuần trước khi đặt." />
+      <PageHeader
+        title={tx('Đặt cố định hàng tuần', 'Weekly recurring booking')}
+        description={tx(
+          'Xem trước lịch và giá từng tuần trước khi đặt.',
+          'Preview weekly schedule and pricing before booking.',
+        )}
+      />
       <Section>
         <Form layout="vertical" component="form" onSubmitCapture={submit}>
-          {selection.success && <Typography.Paragraph>Giờ đã chọn: {formatMinute(selection.data.startMinute)} – {formatMinute(selection.data.startMinute + selection.data.slotCount * 60)} · {selection.data.slotCount} giờ mỗi tuần</Typography.Paragraph>}
-          <RHFInput control={form.control} name="firstDate" label="Ngày bắt đầu (YYYY-MM-DD)" />
+          {selection.success && (
+            <Typography.Paragraph>
+              {tx(
+                `Giờ đã chọn: ${formatMinute(selection.data.startMinute)} – ${formatMinute(selection.data.startMinute + selection.data.slotCount * 60)} · ${selection.data.slotCount} giờ mỗi tuần`,
+                `Selected time: ${formatMinute(selection.data.startMinute)} – ${formatMinute(selection.data.startMinute + selection.data.slotCount * 60)} · ${selection.data.slotCount} ${selection.data.slotCount === 1 ? 'hour' : 'hours'} per week`,
+              )}
+            </Typography.Paragraph>
+          )}
+          <RHFInput
+            control={form.control}
+            name="firstDate"
+            label={tx('Ngày bắt đầu (YYYY-MM-DD)', 'Start date (YYYY-MM-DD)')}
+          />
           <Space wrap>
-            <Form.Item label="Số tuần"><InputNumber aria-label="Số tuần" min={2} max={12} value={values.weeks} onChange={(value) => form.setValue('weeks', value ?? 2)} /></Form.Item>
-            <Form.Item label="Số khung liên tiếp"><InputNumber aria-label="Số khung liên tiếp" min={1} max={6} value={values.slotCount} onChange={(value) => form.setValue('slotCount', value ?? 1)} /></Form.Item>
+            <Form.Item label={tx('Số tuần', 'Number of weeks')}>
+              <InputNumber
+                aria-label={tx('Số tuần', 'Number of weeks')}
+                min={2}
+                max={12}
+                value={values.weeks}
+                onChange={(value) => form.setValue('weeks', value ?? 2)}
+              />
+            </Form.Item>
+            <Form.Item label={tx('Số khung liên tiếp', 'Consecutive slots')}>
+              <InputNumber
+                aria-label={tx('Số khung liên tiếp', 'Consecutive slots')}
+                min={1}
+                max={6}
+                value={values.slotCount}
+                onChange={(value) => form.setValue('slotCount', value ?? 1)}
+              />
+            </Form.Item>
           </Space>
-          <RHFInput control={form.control} name="contactPhone" label="Số điện thoại" required />
-          <RHFTextArea control={form.control} name="note" label="Ghi chú" />
-          <Form.Item><Checkbox checked={values.skipConflicts} onChange={(event) => form.setValue('skipConflicts', event.target.checked)}>Bỏ qua tuần bị trùng</Checkbox></Form.Item>
+          <RHFInput
+            control={form.control}
+            name="contactPhone"
+            label={tx('Số điện thoại', 'Phone number')}
+            required
+          />
+          <RHFTextArea control={form.control} name="note" label={tx('Ghi chú', 'Note')} />
+          <Form.Item>
+            <Checkbox
+              checked={values.skipConflicts}
+              onChange={(event) => form.setValue('skipConflicts', event.target.checked)}
+            >
+              {tx('Bỏ qua tuần bị trùng', 'Skip conflicting weeks')}
+            </Checkbox>
+          </Form.Item>
           <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
-            {previewState.error && <Alert type="error" title={getErrorMessage(previewState.error)} />}
-            {previewState.data && <>
-              {mobile ? <ul aria-label="Các tuần đặt cố định" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-                {previewState.data.items.map((item) => <li key={item.date} style={{ padding: '12px 0', borderBottom: '1px solid var(--sg-line)' }}>
-                  <Space orientation="vertical" size={4}>
-                    <Typography.Text strong>{formatDate(item.date)}</Typography.Text>
-                    <Typography.Text>{availabilityLabel(item)}</Typography.Text>
-                    <Typography.Text>{item.price === null ? '—' : formatCurrency(item.price)}</Typography.Text>
-                  </Space>
-                </li>)}
-              </ul> : <Table<RecurringPreviewItemDto> rowKey="date" pagination={false} dataSource={previewState.data.items} columns={[
-                { title: 'Ngày', dataIndex: 'date', render: (date: string) => formatDate(date) },
-                { title: 'Trạng thái', render: (_: unknown, item) => availabilityLabel(item) },
-                { title: 'Giá', align: 'right', render: (_: unknown, item) => item.price === null ? '—' : formatCurrency(item.price) },
-              ]} />}
-              <Typography.Text strong>Tổng tiền: {formatCurrency(previewState.data.totalAvailablePrice)}</Typography.Text>
-            </>}
-            {paymentState.error && <Alert type="error" title={getErrorMessage(paymentState.error)} />}
+            {previewState.error && (
+              <Alert type="error" title={getErrorMessage(previewState.error, language)} />
+            )}
+            {previewState.data && (
+              <>
+                {mobile ? (
+                  <ul
+                    aria-label={tx('Các tuần đặt cố định', 'Recurring booking weeks')}
+                    style={{ listStyle: 'none', margin: 0, padding: 0 }}
+                  >
+                    {previewState.data.items.map((item) => (
+                      <li key={item.date} style={{ padding: '12px 0', borderBottom: '1px solid var(--sg-line)' }}>
+                        <Space orientation="vertical" size={4}>
+                          <Typography.Text strong>{formatDate(item.date)}</Typography.Text>
+                          <Typography.Text>{availabilityLabel(item)}</Typography.Text>
+                          <Typography.Text>{item.price === null ? '—' : formatCurrency(item.price)}</Typography.Text>
+                        </Space>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <Table<RecurringPreviewItemDto>
+                    rowKey="date"
+                    pagination={false}
+                    dataSource={previewState.data.items}
+                    columns={[
+                      { title: tx('Ngày', 'Date'), dataIndex: 'date', render: (date: string) => formatDate(date) },
+                      { title: tx('Trạng thái', 'Status'), render: (_: unknown, item) => availabilityLabel(item) },
+                      { title: tx('Giá', 'Price'), align: 'right', render: (_: unknown, item) => item.price === null ? '—' : formatCurrency(item.price) },
+                    ]}
+                  />
+                )}
+                <Typography.Text strong>
+                  {tx('Tổng tiền:', 'Total:')} {formatCurrency(previewState.data.totalAvailablePrice)}
+                </Typography.Text>
+              </>
+            )}
+            {paymentState.error && (
+              <Alert type="error" title={getErrorMessage(paymentState.error, language)} />
+            )}
             <Button
               type="primary"
               htmlType="submit"
@@ -185,7 +289,7 @@ export default function NewRecurringPage() {
               loading={paymentState.isLoading}
               disabled={createState.isLoading}
             >
-              Đặt cố định
+              {tx('Đặt cố định', 'Book recurring')}
             </Button>
           </Space>
         </Form>

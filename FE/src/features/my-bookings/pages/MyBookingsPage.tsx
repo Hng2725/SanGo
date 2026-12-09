@@ -1,7 +1,9 @@
 import { Button, Card, Pagination, Segmented, Select, Skeleton, Space } from 'antd';
 import { Link, useSearchParams } from 'react-router';
-import { BOOKING_STATUSES, BOOKING_STATUS_LABELS, isBookingStatus, type BookingStatus, type MyBookingsQuery } from '@sango/shared';
+import { BOOKING_STATUSES, isBookingStatus, type BookingStatus, type MyBookingsQuery } from '@sango/shared';
 import { getErrorMessage } from '@/common/api/errors';
+import { useLanguage } from '@/common/contexts/LanguageContext';
+import { getBookingStatusLabel } from '@/common/i18n/labels';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Section } from '@/components/layout/Section';
@@ -17,7 +19,8 @@ function parseTab(value: string | null): BookingTab {
 }
 
 export default function MyBookingsPage() {
-  useDocumentTitle('Lịch sử đặt sân');
+  const { language, tx } = useLanguage();
+  useDocumentTitle(tx('Lịch sử đặt sân', 'Booking history'));
   const [params, setParams] = useSearchParams();
   const tab = parseTab(params.get('tab'));
   const rawStatus = params.get('status');
@@ -42,24 +45,30 @@ export default function MyBookingsPage() {
 
   return (
     <>
-      <PageHeader title="Lịch sử đặt sân" description="Theo dõi các đơn đặt sân của bạn." />
+      <PageHeader
+        title={tx('Lịch sử đặt sân', 'Booking history')}
+        description={tx('Theo dõi các đơn đặt sân của bạn.', 'Track all of your court bookings.')}
+      />
       <Section>
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Segmented
             value={tab}
             options={[
-              { label: 'Sắp tới', value: 'upcoming' },
-              { label: 'Đã qua', value: 'past' },
-              { label: 'Đã hủy – từ chối', value: 'cancelled' },
+              { label: tx('Sắp tới', 'Upcoming'), value: 'upcoming' },
+              { label: tx('Đã qua', 'Past'), value: 'past' },
+              { label: tx('Đã hủy – từ chối', 'Cancelled – Rejected'), value: 'cancelled' },
             ]}
             onChange={(value) => updateParams({ tab: String(value), status: undefined, page: '1' })}
           />
           <Select<BookingStatus>
             allowClear
-            placeholder="Lọc theo trạng thái"
+            placeholder={tx('Lọc theo trạng thái', 'Filter by status')}
             value={status ?? undefined}
             style={{ maxWidth: 240, width: '100%' }}
-            options={BOOKING_STATUSES.map((value) => ({ value, label: BOOKING_STATUS_LABELS[value] }))}
+            options={BOOKING_STATUSES.map((value) => ({
+              value,
+              label: getBookingStatusLabel(value, language),
+            }))}
             onChange={(value) => updateParams({ status: value, page: '1' })}
           />
         </Space>
@@ -70,9 +79,19 @@ export default function MyBookingsPage() {
           <Skeleton active />
         </Space>
       ) : bookings.isError ? (
-        <EmptyState description={getErrorMessage(bookings.error)} action={<Button onClick={() => bookings.refetch()}>Thử lại</Button>} />
+        <EmptyState
+          description={getErrorMessage(bookings.error, language)}
+          action={<Button onClick={() => bookings.refetch()}>{tx('Thử lại', 'Retry')}</Button>}
+        />
       ) : !bookings.data?.items.length ? (
-        <EmptyState description="Chưa có đơn đặt sân phù hợp." action={<Link to="/venues"><Button type="primary">Tìm sân</Button></Link>} />
+        <EmptyState
+          description={tx('Chưa có đơn đặt sân phù hợp.', 'No matching bookings found.')}
+          action={
+            <Link to="/venues">
+              <Button type="primary">{tx('Tìm sân', 'Find a court')}</Button>
+            </Link>
+          }
+        />
       ) : (
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           {bookings.data.items.map((booking) => (
@@ -81,7 +100,7 @@ export default function MyBookingsPage() {
                 <strong>{booking.venue.name} · {booking.court.name}</strong>
                 <span>{formatTimeRange(booking.startAt, booking.endAt)}</span>
                 <span>{formatCurrency(booking.totalPrice)}</span>
-                <Link to={`/me/bookings/${booking.id}`}>Xem chi tiết</Link>
+                <Link to={`/me/bookings/${booking.id}`}>{tx('Xem chi tiết', 'View details')}</Link>
               </Space>
             </Card>
           ))}
