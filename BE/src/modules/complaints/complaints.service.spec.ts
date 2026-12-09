@@ -281,7 +281,6 @@ describe('ComplaintsService', () => {
             email: 'owner@sango.vn',
             fullName: 'Chủ sân',
             role: 'OWNER',
-            status: 'ACTIVE',
             ownerStatus: 'APPROVED',
           },
           { isDraft: true, internalNote: 'Không được lưu' },
