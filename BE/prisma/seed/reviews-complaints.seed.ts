@@ -107,11 +107,15 @@ export async function seedReviewsAndComplaints(
     const isResolved = status === 'RESOLVED' || status === 'REJECTED';
 
     return {
+      code: `KN-${String(idx + 1).padStart(4, '0')}`,
       authorId: customer.id,
       venueId: venue.id,
       bookingId: booking && booking.customerId === customer.id ? booking.id : null,
+      type: idx % 3 === 0 ? 'COURT_QUALITY' : idx % 3 === 1 ? 'SERVICE_ATTITUDE' : 'PAYMENT_REFUND',
       title: `Phản ánh dịch vụ sân #${idx + 1}`,
       content: `Nội dung phản ánh chi tiết về chất lượng sân, ánh sáng và thái độ phục vụ ở cụm sân (mẫu #${idx + 1}).`,
+      desiredResolution: status === 'RESOLVED' ? 'PARTIAL_REFUND' : 'NOTE_ONLY',
+      requestedAmount: status === 'RESOLVED' ? 50_000 : null,
       status,
       adminResponse:
         status === 'IN_PROGRESS'
@@ -121,7 +125,16 @@ export async function seedReviewsAndComplaints(
               ? 'Đã làm việc với chủ sân và khắc phục sự cố.'
               : 'Thông tin phản ánh chưa đủ căn cứ để xử lý.'
             : null,
+      resolutionType:
+        status === 'RESOLVED' ? 'PARTIAL_REFUND' : status === 'REJECTED' ? 'NO_ACTION' : null,
+      refundAmount: status === 'RESOLVED' ? 50_000 : null,
+      refundStatus: status === 'RESOLVED' ? 'COMPLETED' : 'NONE',
+      rejectReason:
+        status === 'REJECTED' ? 'Thông tin phản ánh chưa đủ căn cứ để xử lý theo quy định.' : null,
       handledById: status !== 'OPEN' && admin ? admin.id : null,
+      firstRespondedAt: status !== 'OPEN' ? now : null,
+      firstResponseDueAt: new Date(now.getTime() + 24 * 3600_000),
+      dueAt: new Date(now.getTime() + 72 * 3600_000),
       resolvedAt: isResolved ? now : null,
     };
   });

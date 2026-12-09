@@ -247,7 +247,13 @@ export async function seedAdminDemo(prisma: PrismaClient, now = new Date()) {
           await tx.complaint.upsert({
             where: { id: `demo-admin-complaint-${index}` },
             update: complaint,
-            create: { id: `demo-admin-complaint-${index}`, ...complaint },
+            create: {
+              id: `demo-admin-complaint-${index}`,
+              code: `KN-DEMO-ADMIN-${String(index + 1).padStart(2, '0')}`,
+              firstResponseDueAt: new Date(now.getTime() + 24 * 3600000),
+              dueAt: new Date(now.getTime() + 72 * 3600000),
+              ...complaint,
+            },
           });
         }
       }

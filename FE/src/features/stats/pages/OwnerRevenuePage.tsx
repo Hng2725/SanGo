@@ -15,21 +15,18 @@ import { selectCurrentUser } from '@/features/auth/model/authSlice';
 import { useGetRevenueQuery } from '../api/statsApi';
 import { useGetOwnerPaymentSettingsQuery } from '../api/paymentSettingsApi';
 import OwnerPaymentSettings from '../components/OwnerPaymentSettings';
+import { createRevenueWorkbook } from '../utils/revenueWorkbook';
 import styles from './OwnerRevenuePage.module.css';
 
 const RevenueChart = lazy(() => import('../components/RevenueChart'));
 type Preset = 'week' | '30days' | 'month' | 'previous' | 'custom';
 
 function downloadReport(points: RevenuePoint[], from: string, to: string) {
-  const rows = [
-    ['Ngày chơi', 'Số đơn', 'Doanh thu'],
-    ...points.map((p) => [p.period, String(p.bookingCount), String(p.revenue)]),
-  ];
-  const csv = '\ufeff' + rows.map((row) => row.join(',')).join('\r\n');
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const workbook = createRevenueWorkbook(points);
+  const url = URL.createObjectURL(new Blob([workbook], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = `doanh-thu-${from}-${to}.csv`;
+  link.download = `doanh-thu-${from}-${to}.xlsx`;
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -92,7 +89,7 @@ export default function OwnerRevenuePage() {
             disabled={!currentData || isError}
             onClick={() => downloadReport(points, from, to)}
           >
-            Xuất CSV
+            Xuất Excel
           </Button>
         }
       />
