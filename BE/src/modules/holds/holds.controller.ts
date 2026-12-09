@@ -1,5 +1,12 @@
 import { Controller, Delete, Get, Header, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
-import { createHoldSchema, idSchema, type CreateHoldInput, type AuthUser } from '@sango/shared';
+import {
+  checkoutContactSchema,
+  createHoldSchema,
+  idSchema,
+  type AuthUser,
+  type CheckoutContactInput,
+  type CreateHoldInput,
+} from '@sango/shared';
 import { Roles, CurrentUser } from '../../common/decorators/auth.decorators';
 import { ZodBody, ZodParam } from '../../common/decorators/zod.decorators';
 import { HoldsService } from './holds.service';
@@ -20,6 +27,18 @@ export class HoldsController {
   @Header('Cache-Control', 'no-store')
   getPayment(@CurrentUser() user: AuthUser, @ZodParam('id', idSchema) id: string) {
     return this.holdsService.getPayment(id, user.id);
+  }
+
+  @Post(':id/payment')
+  @Roles('CUSTOMER')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  beginPayment(
+    @CurrentUser() user: AuthUser,
+    @ZodParam('id', idSchema) id: string,
+    @ZodBody(checkoutContactSchema) contact: CheckoutContactInput,
+  ) {
+    return this.holdsService.getPayment(id, user.id, contact);
   }
 
   @Delete(':id')

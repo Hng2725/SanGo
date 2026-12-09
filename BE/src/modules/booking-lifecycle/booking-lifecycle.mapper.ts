@@ -9,8 +9,10 @@ import type {
 } from '@sango/shared';
 import { getAllowedActions } from './allowed-actions';
 import { getCancelDeadline } from './cancellation-policy';
+import { paymentStatusSelect, toPaymentStatus } from '../payments/payment.mapper';
 
 export const bookingLifecycleInclude = {
+  payment: { select: paymentStatusSelect },
   court: {
     select: {
       id: true,
@@ -128,6 +130,7 @@ export function toBookingListItemDto(
     recurringSeriesId: record.recurringSeriesId,
     createdAt: record.createdAt.toISOString(),
     allowedActions,
+    payment: record.payment ? toPaymentStatus(record.payment, now) : undefined,
   };
 }
 

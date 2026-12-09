@@ -4,6 +4,7 @@ import { formatMinute, rejectBookingSchema, toVnParts, type BookingDetailDto } f
 import { getErrorMessage } from '@/common/api/errors';
 import { formatCurrency, formatDate, formatDateTime } from '@/common/utils/format';
 import { BookingStatusBadge } from '@/features/my-bookings';
+import { PaymentStatusBadge } from '@/features/booking';
 import {
   useCompleteBookingMutation,
   useConfirmBookingMutation,
@@ -83,6 +84,12 @@ function BookingSummary({ detail }: { detail: BookingDetailDto }) {
             <dd>{formatCurrency(detail.totalPrice)}</dd>
           </div>
         </dl>
+        {detail.payment && (
+          <dl className={styles.fields}>
+            <div><dt>Thanh toán</dt><dd><PaymentStatusBadge status={detail.payment.status} /></dd></div>
+            <div><dt>Nội dung chuyển khoản</dt><dd>{detail.payment.code}</dd></div>
+          </dl>
+        )}
       </section>
 
       <section className={styles.panel} aria-label="Khách đặt sân">
@@ -111,7 +118,7 @@ function BookingSummary({ detail }: { detail: BookingDetailDto }) {
 
 function BookingDetails({ bookingId }: { bookingId: string }) {
   const { message } = App.useApp();
-  const result = useGetOwnerBookingQuery(bookingId);
+  const result = useGetOwnerBookingQuery(bookingId, { refetchOnMountOrArgChange: true });
   const [confirm, confirmState] = useConfirmBookingMutation();
   const [reject, rejectState] = useRejectBookingMutation();
   const [complete, completeState] = useCompleteBookingMutation();

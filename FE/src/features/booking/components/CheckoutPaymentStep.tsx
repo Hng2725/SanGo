@@ -1,11 +1,13 @@
 import { ArrowLeftOutlined } from '@ant-design/icons';
-import { Alert, Button, Skeleton } from 'antd';
-import type { ReactNode } from 'react';
-import type { CheckoutPaymentDto } from '@sango/shared';
-import { formatCurrency } from '@/common/utils/format';
+import { Alert, Button, QRCode, Skeleton, Typography } from 'antd';
+import { useEffect, useRef, type ReactNode } from 'react';
+import type { CheckoutPaymentDto, VietQrPaymentDto } from '@sango/shared';
+import { formatCurrency, formatDateTime } from '@/common/utils/format';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Section } from '@/components/layout/Section';
 import styles from '../pages/CheckoutPage.module.css';
+import { useGetPaymentStatusQuery } from '../api/paymentApi';
+import { PaymentStatusBadge } from './PaymentStatusBadge';
 
 interface CheckoutPaymentStepProps {
   venueName: string;
@@ -21,10 +23,56 @@ interface CheckoutPaymentStepProps {
   loading: boolean;
   onBack: () => void;
   onConfirm: () => void;
+  onPaid: (bookingId: string) => void;
 }
 
 function revealPaymentStep(element: HTMLDivElement | null) {
   element?.scrollIntoView?.({ block: 'start' });
+}
+
+function VietQr({ payment, expired, onPaid }: {
+  payment: VietQrPaymentDto;
+  expired: boolean;
+  onPaid: (bookingId: string) => void;
+}) {
+  const { currentData } = useGetPaymentStatusQuery(payment.code, {
+    pollingInterval: 5000, skipPollingIfUnfocused: true,
+  });
+  const status = currentData?.status ?? payment.status;
+  const canScan = !expired && (status === 'PENDING' || status === 'MANUAL');
+  const navigated = useRef(false);
+
+  useEffect(() => {
+    if (!payment.automatic || currentData?.status !== 'PAID' || !currentData.bookingId || navigated.current) return;
+    navigated.current = true;
+    onPaid(currentData.bookingId);
+  }, [currentData, onPaid, payment.automatic]);
+
+  return (
+    <figure className={styles.paymentQr}>
+      {canScan && !payment.sandbox && (
+        <QRCode
+          value={payment.payload}
+          type="svg"
+          size={180}
+          marginSize={4}
+          color="#000"
+          bgColor="#fff"
+          role="img"
+          aria-label="Mã VietQR chuyển khoản"
+        />
+      )}
+      <figcaption aria-live="polite">
+        <PaymentStatusBadge status={status} />
+        {payment.automatic && status === 'PAID' && !currentData?.bookingId && (
+          <span className={styles.paymentResolution}>Đang hoàn tất đơn đặt sân.</span>
+        )}
+        {(status === 'REVIEW' || status === 'EXPIRED') && (
+          <span className={styles.paymentResolution}>Nếu đã chuyển tiền, liên hệ chủ sân để đối soát.</span>
+        )}
+      </figcaption>
+    </figure>
+  );
 }
 
 export function CheckoutPaymentStep({
@@ -41,8 +89,11 @@ export function CheckoutPaymentStep({
   loading,
   onBack,
   onConfirm,
+  onPaid,
 }: CheckoutPaymentStepProps) {
   const transfer = payment?.transfer;
+  const vietQr = payment?.vietQr;
+  const automatic = Boolean(vietQr?.automatic);
 
   return (
     <div className={`${styles.page} ${styles.paymentPage}`} ref={revealPaymentStep}>
@@ -64,7 +115,7 @@ export function CheckoutPaymentStep({
               }
             />
           )}
-          {expired ? (
+          {expired && !automatic ? (
             <p className={styles.paymentHint}>
               Nếu đã chuyển khoản, hãy liên hệ chủ sân trước khi đặt lại.
             </p>
@@ -80,6 +131,11 @@ export function CheckoutPaymentStep({
                 </div>
                 {transfer ? (
                   <>
+                    {vietQr?.sandbox && (
+                      <Alert type="warning" showIcon title="Thanh toán thử nghiệm SePay"
+                        description="Chỉ dùng giao dịch mô phỏng trên Sandbox. Không chuyển tiền vào tài khoản này."
+                      />
+                    )}
                     <div className={styles.transferDetails}>
                       <dl className={styles.bankDetails}>
                         <div>
@@ -90,21 +146,26 @@ export function CheckoutPaymentStep({
                           <dt>Số tài khoản</dt>
                           <dd className="num">{transfer.accountNumber}</dd>
                         </div>
+                        {vietQr && (
+                          <div>
+                            <dt>Nội dung chuyển khoản</dt>
+                            <dd className="num">
+                              <Typography.Text copyable>
+                                {vietQr.transferContent ?? vietQr.code}
+                              </Typography.Text>
+                            </dd>
+                            <dd className={styles.paymentDeadline}>Chuyển khoản trước {formatDateTime(vietQr.expiresAt)}</dd>
+                          </div>
+                        )}
                       </dl>
-                      {transfer.qrImageDataUrl && (
-                        <figure className={styles.paymentQr}>
-                          <img
-                            src={transfer.qrImageDataUrl}
-                            alt="Mã QR chuyển khoản"
-                            width={180}
-                            height={180}
-                          />
-                          <figcaption>Mã QR của chủ sân</figcaption>
-                        </figure>
-                      )}
+                      {vietQr && <VietQr key={vietQr.code} payment={vietQr} expired={expired} onPaid={onPaid} />}
                     </div>
                     <p className={styles.paymentHint}>
-                      Sau khi chuyển khoản, bấm Xác nhận thanh toán để gửi đơn cho chủ sân kiểm tra.
+                      {vietQr?.sandbox
+                        ? 'SanGo sẽ mở đơn sau khi nhận được giao dịch thử nghiệm khớp với lượt đặt.'
+                        : automatic
+                        ? 'Quét mã bằng app ngân hàng và giữ nguyên nội dung chuyển khoản. SanGo sẽ tự mở đơn sau khi nhận được xác nhận.'
+                        : 'Gửi đơn rồi liên hệ chủ sân để thanh toán và đối soát.'}
                     </p>
                   </>
                 ) : (
@@ -126,14 +187,14 @@ export function CheckoutPaymentStep({
             >
               Quay lại
             </Button>
-            {payment && (
+            {payment && !automatic && (
               <Button
                 type="primary"
                 loading={loading}
                 disabled={blocked || expired}
                 onClick={onConfirm}
               >
-                {transfer ? 'Xác nhận thanh toán' : sendWithoutTransferLabel}
+                {sendWithoutTransferLabel}
               </Button>
             )}
           </div>

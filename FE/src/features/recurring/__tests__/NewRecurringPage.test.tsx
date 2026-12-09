@@ -61,7 +61,6 @@ describe('NewRecurringPage', () => {
         transfer: {
           accountNumber: '0012345678',
           bankName: 'Vietcombank',
-          qrImageDataUrl: 'data:image/png;base64,AA==',
         },
       }),
     });
@@ -83,7 +82,6 @@ describe('NewRecurringPage', () => {
     expect(await screen.findByRole('heading', { name: 'Thanh toán chuyển khoản' })).toBeVisible();
     expect(screen.getByText('600.000 ₫')).toBeVisible();
     expect(screen.getByText('0012345678')).toBeVisible();
-    expect(screen.getByRole('img', { name: 'Mã QR chuyển khoản' })).toBeVisible();
     expect(create).not.toHaveBeenCalled();
     expect(getPayment).toHaveBeenCalledWith({
       courtId: 'court-1',
@@ -92,13 +90,14 @@ describe('NewRecurringPage', () => {
       slotCount: 1,
       weeks: 2,
       skipConflicts: false,
+      contact: { contactPhone: '0912345678', note: 'Đặt sân hàng tuần' },
     });
 
     await user.click(screen.getByRole('button', { name: 'Quay lại' }));
     expect(screen.getByRole('textbox', { name: /Số điện thoại/ })).toHaveValue('0912345678');
     expect(screen.getByRole('textbox', { name: 'Ghi chú' })).toHaveValue('Đặt sân hàng tuần');
     await user.click(screen.getByRole('button', { name: 'Đặt cố định' }));
-    await user.click(await screen.findByRole('button', { name: 'Xác nhận thanh toán' }));
+    await user.click(await screen.findByRole('button', { name: 'Gửi lịch đặt cố định' }));
     expect(await screen.findByText('Danh sách lịch cố định')).toBeVisible();
     expect(create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       contactPhone: '0912345678',

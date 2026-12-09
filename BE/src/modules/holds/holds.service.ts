@@ -4,6 +4,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import {
   enumerateSlotStarts,
   HOLD_TTL_MINUTES,
+  type CheckoutContactInput,
   type CheckoutPaymentDto,
   type CreateHoldInput,
   type HoldDto,
@@ -13,6 +14,7 @@ import { isPrismaUniqueError } from '../../common/utils/prisma-errors';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BookingsService } from '../bookings/bookings.service';
 import { SlotLockService } from '../bookings/slot-lock.service';
+import { PaymentsService } from '../payments/payments.service';
 import { PricingService } from '../pricing/pricing.service';
 import { OwnerPaymentSettingsService } from '../stats/owner-payment-settings.service';
 
@@ -34,9 +36,14 @@ export class HoldsService {
     private readonly slotLockService: SlotLockService,
     private readonly pricingService: PricingService,
     private readonly paymentSettings: OwnerPaymentSettingsService,
+    private readonly payments: PaymentsService,
   ) {}
 
-  async getPayment(holdId: string, userId: string): Promise<CheckoutPaymentDto> {
+  async getPayment(
+    holdId: string,
+    userId: string,
+    contact?: CheckoutContactInput,
+  ): Promise<CheckoutPaymentDto> {
     return this.prisma.$transaction(async (tx) => {
       // Use the same customer → court lock order as hold replacement and booking.
       await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
@@ -91,7 +98,25 @@ export class HoldsService {
       const transfer = await this.paymentSettings.get(hold.court.venue.ownerId, tx);
       if (hold.expiresAt <= new Date()) throw invalidPaymentHold();
 
-      return { totalPrice: quote.total, transfer };
+      const vietQr = await this.payments.quote(tx, {
+        customerId: userId,
+        ownerId: hold.court.venue.ownerId,
+        quoteKey: `hold:${holdId}`,
+        amount: quote.total,
+        expiresAt: new Date(Math.min(+hold.expiresAt, +hold.startAt)),
+        transfer,
+        checkoutRequest: contact && {
+          kind: 'booking',
+          input: {
+            ...contact,
+            holdId,
+            courtId: hold.courtId,
+            startAt: hold.startAt.toISOString(),
+            endAt: hold.endAt.toISOString(),
+          },
+        },
+      });
+      return { totalPrice: quote.total, transfer, vietQr };
     });
   }
 
@@ -201,6 +226,7 @@ export class HoldsService {
           'Bạn không có quyền xóa giữ chỗ này',
         );
       }
+      if (await this.payments.keepsHold(tx, holdId, userId)) return;
       await tx.$queryRaw`SELECT id FROM "Court" WHERE id = ${hold.courtId} FOR UPDATE`;
       await tx.bookingHold.delete({ where: { id: holdId } });
     });

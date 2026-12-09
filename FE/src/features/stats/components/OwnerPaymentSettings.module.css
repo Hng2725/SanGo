@@ -4,52 +4,17 @@
   column-gap: 16px;
 }
 
-.qrPanel {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 16px;
-  padding: 16px;
-  border: 1px solid var(--sg-line);
-  border-radius: 10px;
-  background: var(--sg-base);
-}
-
-.preview {
-  display: block;
-  width: min(100%, 132px);
-  aspect-ratio: 1;
-  object-fit: contain;
-  border-radius: 8px;
-  background: white;
-}
-
-.qrControls {
-  display: grid;
-  flex: 1 1 215px;
-  min-width: 0;
-  gap: 8px;
-}
-
-.qrControls p {
-  margin: 0;
-  color: var(--sg-stone);
-  font-size: 13px;
-}
-
-.qrControls input.fileInput[type='file'] {
-  display: none;
-}
-
-.qrActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .footer {
   display: grid;
   justify-items: start;
   gap: 12px;
   margin-top: 18px;
+}
+
+.bankHub {
+  display: grid;
+  gap: 12px;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--sg-line);
 }
